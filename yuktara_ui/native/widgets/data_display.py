@@ -1,0 +1,550 @@
+"""Data display, feedback, disclosure, and scrollable container widgets."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from math import isfinite
+from typing import Callable, Sequence
+
+from ..design_rules import LayoutRules
+from ..layout import Alignment, Insets, LayoutNode, Size
+from ..theme import NativeTheme
+from ._base import _node, _text_node
+from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_UP, _unmodified
+
+
+def _rules(theme: NativeTheme) -> LayoutRules:
+    return getattr(theme, "rules", LayoutRules())
+
+
+def _attach_activate_key(node: LayoutNode, callback: Callable[[], None] | None) -> None:
+    if callback is None:
+        return
+
+    def key_down(event) -> bool:
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", key)
+        mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+        if code in _ACTIVATE_KEYS and _unmodified(mod):
+            callback()
+            return True
+        return False
+
+    node.on_key_down = key_down
+
+
+@dataclass
+class Badge:
+    """Compact status pill or numeric counter."""
+    text: str
+    variant: str = "neutral"  # "neutral" | "primary" | "success" | "warning" | "danger"
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    VARIANTS = frozenset({"neutral", "primary", "success", "warning", "danger"})
+
+    def __post_init__(self):
+        if not isinstance(self.text, str) or not self.text.strip():
+            raise ValueError("Badge text must be a non-empty string")
+        if self.variant not in self.VARIANTS:
+            raise ValueError(f"Unsupported badge variant: {self.variant}")
+
+    def build(self) -> LayoutNode:
+        t = self.theme
+        r = _rules(t)
+        palette = {
+            "neutral": (t.surface_container_high, t.on_surface),
+            "primary": (t.primary_soft, t.primary),
+            "success": (t.success_soft, t.success),
+            "warning": (t.warning_soft, t.warning_text),
+            "danger": (t.danger_soft, t.danger),
+        }
+        bg, fg = palette[self.variant]
+        return _text_node(
+            self.text,
+            color=fg,
+            size=t.type_label_small,
+            weight="semibold",
+            font=t.font,
+            padding=Insets.symmetric(horizontal=r.space(2), vertical=r.space(1)),
+            background=bg,
+            radius=t.radius_pill,
+            wrap=False,
+            role="status",
+            label=self.text,
+            key=self.key,
+        )
+
+
+@dataclass
+class Chip:
+    """Interactive filter or selection chip with optional removable action."""
+    label: str
+    selected: bool = False
+    disabled: bool = False
+    variant: str = "filled"
+    on_click: Callable[[], None] | None = None
+    on_delete: Callable[[], None] | None = None
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    VARIANTS = frozenset({"filled", "outlined", "assist", "filter"})
+
+    def __post_init__(self):
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("Chip label must be a non-empty string")
+        if not isinstance(self.selected, bool) or not isinstance(self.disabled, bool):
+            raise TypeError("selected and disabled must be booleans")
+        if self.variant not in self.VARIANTS:
+            raise ValueError(f"Unsupported Chip variant: {self.variant}")
+
+    def build(self) -> LayoutNode:
+        t = self.theme
+        r = _rules(t)
+        bg = (
+            t.disabled_surface if self.disabled else
+            (t.primary_soft if self.selected else t.surface_container_low)
+        )
+        fg = (
+            t.disabled_text if self.disabled else
+            (t.primary if self.selected else t.on_surface)
+        )
+        border = t.primary if (self.selected and not self.disabled) else t.outline_variant
+        caption = _text_node(
+            self.label,
+            color=fg,
+            size=t.type_label_medium,
+            weight="semibold" if self.selected else "medium",
+            font=t.font,
+            wrap=False,
+            role="button",
+            label=self.label,
+            selected=self.selected,
+            disabled=self.disabled,
+            on_click=None if self.disabled else (lambda event=None: self.on_click(event) if self.on_click else None),
+        )
+        children = [caption]
+        if self.on_delete is not None:
+            close_btn = _text_node(
+                "×",
+                color=fg,
+                size=t.type_label_medium,
+                weight="semibold",
+                font=t.font,
+                padding=Insets.symmetric(horizontal=r.space(1)),
+                wrap=False,
+                role="button",
+                label=f"Remove {self.label}",
+                disabled=self.disabled,
+                on_click=None if self.disabled else (lambda _e=None: self.on_delete()),
+            )
+            children.append(close_btn)
+        pill = LayoutNode.row(
+            *children,
+            spacing=r.space(1.5),
+            height=r.control_height("small"),
+            min_height=32,
+            padding=Insets.symmetric(horizontal=r.space(3), vertical=r.space(1)),
+            background=bg,
+            border_color=border,
+            border_width=1,
+            radius=t.radius_pill,
+            cross_align=Alignment.CENTER,
+            key=self.key,
+            accessibility_role="button",
+            accessibility_label=self.label,
+            accessibility_selected=self.selected,
+            accessibility_disabled=self.disabled,
+            on_click=None if self.disabled else (lambda event=None: self.on_click(event) if self.on_click else None),
+        )
+        if not self.disabled and self.on_click is not None:
+            _attach_activate_key(pill, self.on_click)
+        return pill
+
+
+@dataclass
+class ProgressBar:
+    """Determinate linear progress bar snapped to layout rules."""
+    value: float = 0.0
+    minimum: float = 0.0
+    maximum: float = 100.0
+    width: float | None = None
+    height: float | None = None
+    label: str = "Progress"
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    def __post_init__(self):
+        if self.maximum <= self.minimum:
+            raise ValueError("ProgressBar maximum must exceed minimum")
+        if not isfinite(self.value) or not (self.minimum <= self.value <= self.maximum):
+            raise ValueError("ProgressBar value must be within minimum and maximum")
+        if self.width is not None and (
+            isinstance(self.width, bool)
+            or not isfinite(self.width)
+            or self.width <= 0
+        ):
+            raise ValueError("ProgressBar width must be positive")
+        self._node: LayoutNode | None = None
+
+    @property
+    def fraction(self) -> float:
+        return (self.value - self.minimum) / (self.maximum - self.minimum)
+
+    def set_value(self, value: float) -> None:
+        clamped = min(self.maximum, max(self.minimum, float(value)))
+        self.value = clamped
+        if self._node is not None:
+            self._node.accessibility_range_value = clamped
+            self._node.accessibility_value = f"{round(self.fraction * 100)}%"
+
+    def _paint(self, renderer, node: LayoutNode) -> None:
+        if not hasattr(renderer, "draw_rect"):
+            return
+        b = node.bounds
+        rad = b.height / 2.0
+        renderer.draw_rect(b.x, b.y, b.width, b.height, self.theme.surface_container_highest, radius=rad)
+        fill_w = b.width * self.fraction
+        if fill_w > 0:
+            renderer.draw_rect(b.x, b.y, fill_w, b.height, self.theme.primary, radius=rad)
+
+    def build(self) -> LayoutNode:
+        r = _rules(self.theme)
+        bar_h = self.height if self.height is not None else r.space(2)
+        track = LayoutNode.box(
+            width=f"{(1.0 - self.fraction) * 100}%",
+            height=bar_h,
+            background=self.theme.surface_container_highest,
+            radius=bar_h / 2.0,
+        )
+        fill = LayoutNode.box(
+            width=f"{self.fraction * 100}%",
+            height=bar_h,
+            background=self.theme.primary,
+            radius=bar_h / 2.0,
+        )
+        node = LayoutNode.row(
+            fill,
+            track,
+            spacing=0,
+            width=self.width,
+            height=bar_h,
+            cross_align=Alignment.STRETCH,
+            key=self.key,
+            accessibility_role="progressbar",
+            accessibility_label=self.label,
+            accessibility_value=f"{round(self.fraction * 100)}%",
+            accessibility_range_min=self.minimum,
+            accessibility_range_max=self.maximum,
+            accessibility_range_value=self.value,
+            accessibility_read_only=True,
+        )
+        if self.width is None:
+            node.intrinsic_size = Size(240, bar_h)
+        self._node = node
+        return node
+
+
+@dataclass
+class AccordionItem:
+    title: str
+    content: object
+    expanded: bool = False
+    disabled: bool = False
+
+    def __post_init__(self):
+        if not isinstance(self.title, str) or not self.title.strip():
+            raise ValueError("AccordionItem title must be a non-empty string")
+        if self.content is None:
+            raise ValueError("AccordionItem content cannot be None")
+
+
+@dataclass
+class Accordion:
+    """Collapsible disclosure sections with single or multi-expand modes."""
+    items: Sequence[AccordionItem]
+    allow_multiple: bool = False
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    def __post_init__(self):
+        if isinstance(self.items, (str, bytes)):
+            raise TypeError("Accordion items must be AccordionItem instances")
+        self.items = tuple(self.items)
+        if not self.items or any(not isinstance(it, AccordionItem) for it in self.items):
+            raise ValueError("Accordion requires at least one AccordionItem")
+        self._expanded = [it.expanded for it in self.items]
+        if not self.allow_multiple and sum(self._expanded) > 1:
+            first = self._expanded.index(True)
+            self._expanded = [i == first for i in range(len(self.items))]
+        self._root: LayoutNode | None = None
+
+    def _toggle(self, index: int) -> None:
+        if self.items[index].disabled:
+            return
+        if self.allow_multiple:
+            self._expanded[index] = not self._expanded[index]
+        else:
+            target = not self._expanded[index]
+            self._expanded = [i == index and target for i in range(len(self.items))]
+        if self._root is not None:
+            self._root.children = self._build_sections()
+
+    def _build_sections(self) -> list[LayoutNode]:
+        t = self.theme
+        r = _rules(t)
+        sections: list[LayoutNode] = []
+        for idx, item in enumerate(self.items):
+            is_open = self._expanded[idx]
+            chevron = "▾" if is_open else "▸"
+            title_node = _text_node(
+                item.title,
+                color=t.disabled_text if item.disabled else t.on_surface,
+                size=t.type_title_medium,
+                weight="semibold",
+                font=t.font,
+                role="heading",
+                label=item.title,
+            )
+            title_node.weight = 1.0
+            glyph_node = _text_node(
+                chevron,
+                color=t.disabled_text if item.disabled else t.muted,
+                size=t.type_body_medium,
+                font=t.font,
+                wrap=False,
+            )
+            action = None if item.disabled else (lambda i=idx: self._toggle(i))
+            header = LayoutNode.row(
+                title_node,
+                glyph_node,
+                spacing=r.space(2),
+                height=r.control_height("large"),
+                padding=Insets.symmetric(horizontal=r.space(4), vertical=r.space(2)),
+                background=t.surface_container_low,
+                cross_align=Alignment.CENTER,
+                accessibility_role="button",
+                accessibility_label=item.title,
+                accessibility_expanded=is_open,
+                accessibility_disabled=item.disabled,
+                on_click=None if action is None else (lambda _e=None, fn=action: fn()),
+            )
+            _attach_activate_key(header, action)
+            section_children = [header]
+            if is_open:
+                section_children.append(
+                    LayoutNode.box(
+                        _node(item.content),
+                        padding=Insets.all(r.space(4)),
+                        background=t.surface,
+                        accessibility_role="region",
+                        accessibility_label=item.title,
+                    )
+                )
+            sections.append(
+                LayoutNode.column(
+                    *section_children,
+                    spacing=0,
+                    border_color=t.outline_variant,
+                    border_width=1,
+                    radius=t.radius_medium,
+                    cross_align=Alignment.STRETCH,
+                    accessibility_role="group",
+                )
+            )
+        return sections
+
+    def build(self) -> LayoutNode:
+        r = _rules(self.theme)
+        self._root = LayoutNode.column(
+            *self._build_sections(),
+            spacing=r.space(2),
+            cross_align=Alignment.STRETCH,
+            key=self.key,
+            accessibility_role="group",
+            accessibility_label="Accordion",
+        )
+        return self._root
+
+
+@dataclass
+class DataTable:
+    """Structured tabular data view with aligned columns and row selection."""
+    columns: Sequence[str]
+    rows: Sequence[Sequence[object]]
+    selected_row: int | None = None
+    on_row_select: Callable[[int], None] | None = None
+    column_widths: Sequence[float] | None = None
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    def __post_init__(self):
+        if isinstance(self.columns, (str, bytes)):
+            raise TypeError("DataTable columns must be a sequence of column headers")
+        self.columns = tuple(str(c) for c in self.columns)
+        if not self.columns:
+            raise ValueError("DataTable requires at least one column")
+        self.rows = tuple(tuple(row) for row in self.rows)
+        for row in self.rows:
+            if len(row) != len(self.columns):
+                raise ValueError("Every DataTable row must match the column count")
+        if self.column_widths is not None and len(self.column_widths) != len(self.columns):
+            raise ValueError("column_widths must match column count")
+        self._row_nodes: list[LayoutNode] = []
+
+    def _select_row(self, index: int) -> None:
+        self.selected_row = index
+        t = self.theme
+        for idx, row_node in enumerate(self._row_nodes):
+            selected = idx == index
+            row_node.background = t.primary_soft if selected else (
+                t.surface if idx % 2 == 0 else t.surface_container_lowest
+            )
+            row_node.accessibility_selected = selected
+        if self.on_row_select is not None:
+            self.on_row_select(index)
+
+    def build(self) -> LayoutNode:
+        t = self.theme
+        r = _rules(t)
+        self._row_nodes = []
+
+        def cell_node(value: object, col_idx: int, *, is_header: bool) -> LayoutNode:
+            width = self.column_widths[col_idx] if self.column_widths is not None else None
+            if isinstance(value, (str, int, float)) or value is None:
+                text = "" if value is None else str(value)
+                node = _text_node(
+                    text,
+                    color=t.muted if is_header else t.on_surface,
+                    size=t.type_label_medium if is_header else t.type_body_medium,
+                    weight="semibold" if is_header else "normal",
+                    font=t.font,
+                    wrap=False,
+                    role="columnheader" if is_header else "cell",
+                    label=text,
+                )
+            else:
+                node = _node(value)
+            if width is not None:
+                node.width = width
+            else:
+                node.weight = 1.0
+            return node
+
+        header_row = LayoutNode.row(
+            *[cell_node(col, idx, is_header=True) for idx, col in enumerate(self.columns)],
+            spacing=r.space(3),
+            height=r.control_height("medium"),
+            padding=Insets.symmetric(horizontal=r.space(4), vertical=r.space(2)),
+            background=t.surface_container_low,
+            border_color=t.outline_variant,
+            border_width=1,
+            cross_align=Alignment.CENTER,
+            accessibility_role="row",
+        )
+
+        body_rows: list[LayoutNode] = []
+        for row_idx, row_values in enumerate(self.rows):
+            selected = self.selected_row == row_idx
+            row_bg = t.primary_soft if selected else (
+                t.surface if row_idx % 2 == 0 else t.surface_container_lowest
+            )
+            action = (
+                (lambda i=row_idx: self._select_row(i))
+                if self.on_row_select is not None else None
+            )
+            row_node = LayoutNode.row(
+                *[cell_node(val, c_idx, is_header=False) for c_idx, val in enumerate(row_values)],
+                spacing=r.space(3),
+                height=r.control_height("medium"),
+                padding=Insets.symmetric(horizontal=r.space(4), vertical=r.space(2)),
+                background=row_bg,
+                border_color=t.border,
+                border_width=1,
+                cross_align=Alignment.CENTER,
+                accessibility_role="row",
+                accessibility_selected=selected,
+                on_click=None if action is None else (lambda _e=None, fn=action: fn()),
+            )
+            _attach_activate_key(row_node, action)
+            self._row_nodes.append(row_node)
+            body_rows.append(row_node)
+
+        return LayoutNode.column(
+            header_row,
+            *body_rows,
+            spacing=0,
+            border_color=t.outline_variant,
+            border_width=1,
+            radius=t.radius_medium,
+            cross_align=Alignment.STRETCH,
+            key=self.key,
+            accessibility_role="table",
+            accessibility_label="Data table",
+        )
+
+
+@dataclass
+class ScrollView:
+    """Scrollable viewport supporting mouse wheel and PageUp/PageDown keys."""
+    child: object
+    height: float = 320.0
+    width: float | None = None
+    step: float = 40.0
+    axis: str = "vertical"
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    def __post_init__(self):
+        if self.child is None:
+            raise ValueError("ScrollView child cannot be None")
+        if not isfinite(self.height) or self.height <= 0:
+            raise ValueError("ScrollView height must be positive")
+        if self.axis not in {"vertical", "horizontal"}:
+            raise ValueError("ScrollView axis must be vertical or horizontal")
+        self.scroll_y: float = 0.0
+        self._viewport: LayoutNode | None = None
+
+    def scroll_by(self, delta_y: float) -> None:
+        vp = self._viewport
+        if vp is None:
+            return
+        max_scroll = 0.0
+        if vp.children:
+            content_h = vp.children[0].bounds.height
+            max_scroll = max(0.0, content_h - vp.content_bounds.height)
+        self.scroll_y = max(0.0, min(max_scroll, self.scroll_y + delta_y))
+        vp.text_scroll_y = self.scroll_y
+
+    def _on_key(self, event) -> bool:
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", key)
+        mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+        if not _unmodified(mod):
+            return False
+        if code == _KEY_DOWN:
+            self.scroll_by(self.step)
+            return True
+        if code == _KEY_UP:
+            self.scroll_by(-self.step)
+            return True
+        if code == _KEY_PAGE_DOWN:
+            self.scroll_by(self.height * 0.85)
+            return True
+        if code == _KEY_PAGE_UP:
+            self.scroll_by(-self.height * 0.85)
+            return True
+        return False
+
+    def build(self) -> LayoutNode:
+        vp = LayoutNode.scroll(
+            _node(self.child),
+            width=self.width,
+            height=self.height,
+            scroll_axis=self.axis,
+            key=self.key,
+            accessibility_role="region",
+            accessibility_label="Scrollable view",
+            on_key_down=self._on_key,
+        )
+        self._viewport = vp
+        return vp

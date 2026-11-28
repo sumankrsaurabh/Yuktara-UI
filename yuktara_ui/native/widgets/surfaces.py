@@ -1,0 +1,358 @@
+"""Surface-based containers: Surface, Card, AppBar and ListTile."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from math import isfinite
+from typing import Callable, Sequence
+
+from ..design_rules import LayoutRules
+from ..layout import Alignment, Insets, LayoutNode
+from ..theme import NativeTheme
+from ._base import _insets, _node, _text_node
+from ._keycodes import _ACTIVATE_KEYS, _unmodified
+
+
+def _rules(theme: NativeTheme) -> LayoutRules:
+    return getattr(theme, "rules", LayoutRules())
+
+
+def _nonnegative_number(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite non-negative number")
+    result = float(value)
+    if not isfinite(result) or result < 0.0:
+        raise ValueError(f"{name} must be a finite non-negative number")
+    return result
+
+
+@dataclass
+class Surface:
+    """A semantic container surface using the shared elevation/surface scale."""
+    children: Sequence[object] = ()
+    variant: str = "base"
+    padding: float | Insets | None = None
+    spacing: float | None = None
+    radius: float | None = None
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    VARIANTS = frozenset({"lowest", "low", "base", "high", "highest", "outlined"})
+
+    def __post_init__(self):
+        if self.variant not in self.VARIANTS:
+            raise ValueError(f"Unsupported surface variant: {self.variant}")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("theme must be a NativeTheme instance")
+        r = _rules(self.theme)
+        if isinstance(self.children, (str, bytes)):
+            raise TypeError("Surface children must be a sequence of widgets or LayoutNodes")
+        object.__setattr__(self, "children", tuple(self.children))
+        resolved_pad = r.space(4) if self.padding is None else self.padding
+        resolved_spacing = r.space(2) if self.spacing is None else self.spacing
+        object.__setattr__(self, "padding", _insets(resolved_pad, "Surface padding"))
+        object.__setattr__(self, "spacing", _nonnegative_number(resolved_spacing, "Surface spacing"))
+        if self.radius is not None:
+            object.__setattr__(self, "radius", _nonnegative_number(self.radius, "Surface radius"))
+
+    def build(self) -> LayoutNode:
+        t = self.theme
+        backgrounds = {
+            "lowest": t.surface_container_lowest,
+            "low": t.surface_container_low,
+            "base": t.surface_container,
+            "high": t.surface_container_high,
+            "highest": t.surface_container_highest,
+            "outlined": t.surface,
+        }
+        outlined = self.variant == "outlined"
+        return LayoutNode.column(
+            *[_node(child) for child in self.children],
+            spacing=self.spacing,
+            padding=self.padding,
+            background=backgrounds[self.variant],
+            radius=self.radius if self.radius is not None else t.radius_extra_large,
+            border_color=t.outline_variant if outlined else None,
+            border_width=1 if outlined else 0,
+            cross_align=Alignment.STRETCH,
+            key=self.key,
+            accessibility_role="group",
+        )
+
+
+@dataclass
+class ListTile:
+    """Single-row list item with leading, title, subtitle and trailing content."""
+    title: str
+    subtitle: str | None = None
+    leading: object | None = None
+    trailing: object | None = None
+    selected: bool = False
+    disabled: bool = False
+    dense: bool = False
+    on_click: Callable | None = None
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    def __post_init__(self):
+        if not isinstance(self.title, str) or not self.title.strip():
+            raise ValueError("ListTile title must be a non-empty string")
+        if self.subtitle is not None and not isinstance(self.subtitle, str):
+            raise TypeError("ListTile subtitle must be a string or None")
+        if any(not isinstance(value, bool) for value in (self.selected, self.disabled, self.dense)):
+            raise TypeError("selected, disabled and dense must be booleans")
+        if self.on_click is not None and not callable(self.on_click):
+            raise TypeError("on_click must be callable")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("theme must be a NativeTheme instance")
+
+    def build(self) -> LayoutNode:
+        t = self.theme
+        r = _rules(t)
+        title = _text_node(
+            self.title,
+            color=t.disabled_text if self.disabled else (t.primary if self.selected else t.on_surface),
+            size=t.type_body_medium if self.dense else t.type_body_large,
+            weight="semibold" if self.selected else "medium",
+            font=t.font,
+            role="text",
+            label=self.title,
+        )
+        text_children = [title]
+        if self.subtitle is not None:
+            subtitle = _text_node(
+                self.subtitle,
+                color=t.disabled_text if self.disabled else t.muted,
+                size=t.type_body_small,
+                font=t.font,
+                role="text",
+                label=self.subtitle,
+            )
+            text_children.append(subtitle)
+        text_block = LayoutNode.column(
+            *text_children,
+            spacing=r.space(1),
+            cross_align=Alignment.START,
+        )
+        text_block.weight = 1.0
+
+        children = []
+        if self.leading is not None:
+            children.append(_node(self.leading))
+        children.append(text_block)
+        if self.trailing is not None:
+            children.append(_node(self.trailing))
+
+        clickable = self.on_click is not None and not self.disabled
+        background = (
+            t.disabled_surface if self.disabled else
+            (t.primary_soft if self.selected else t.surface)
+        )
+        tile_row = LayoutNode.row(
+            *children,
+            spacing=r.space(3),
+            padding=Insets.symmetric(
+                horizontal=r.space(4),
+                vertical=r.space(2) if self.dense else r.space(3),
+            ),
+            background=background,
+            radius=t.radius_medium,
+            cross_align=Alignment.CENTER,
+            key=self.key,
+            accessibility_role="button" if self.on_click is not None else "listitem",
+            accessibility_label=self.title,
+            accessibility_value=self.subtitle,
+            accessibility_selected=self.selected,
+            accessibility_disabled=self.disabled,
+            accessibility_actions=("activate",) if clickable else (),
+        )
+        if clickable:
+            last_event = {"ref": None}
+
+            def activate(event=None) -> None:
+                if event is not None and last_event["ref"] is event:
+                    return
+                last_event["ref"] = event
+                self.on_click(event)
+
+            def attach(node: LayoutNode) -> None:
+                if (
+                    node is not tile_row
+                    and node.on_click is None
+                    and node.on_pointer_up is None
+                    and node.on_key_down is None
+                ):
+                    node.on_pointer_up = activate
+                for child in node.children:
+                    attach(child)
+
+            attach(tile_row)
+            tile_row.on_click = activate
+
+            def on_key(event) -> bool:
+                key = getattr(event, "key", None)
+                code = getattr(key, "keycode", key)
+                mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+                if code in _ACTIVATE_KEYS and _unmodified(mod):
+                    activate(event)
+                    return True
+                return False
+
+            tile_row.on_key_down = on_key
+        return tile_row
+
+
+@dataclass
+class AppBar:
+    """A shared application toolbar with optional leading and trailing actions."""
+    title: str
+    subtitle: str | None = None
+    leading: object | None = None
+    actions: Sequence[object] = ()
+    variant: str = "surface"
+    size: str = "regular"
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    VARIANTS = frozenset({"surface", "flat", "outlined"})
+    SIZES = frozenset({"compact", "regular", "prominent"})
+
+    def __post_init__(self):
+        if not isinstance(self.title, str) or not self.title.strip():
+            raise ValueError("AppBar title must be a non-empty string")
+        if self.subtitle is not None and not isinstance(self.subtitle, str):
+            raise TypeError("AppBar subtitle must be a string or None")
+        if self.variant not in self.VARIANTS:
+            raise ValueError(f"Unsupported AppBar variant: {self.variant}")
+        if self.size not in self.SIZES:
+            raise ValueError(f"Unsupported AppBar size: {self.size}")
+        if isinstance(self.actions, (str, bytes)):
+            raise TypeError("AppBar actions must be a sequence of widgets")
+        normalized_actions = tuple(self.actions)
+        if any(action is None for action in normalized_actions):
+            raise ValueError("AppBar actions cannot contain None")
+        object.__setattr__(self, "actions", normalized_actions)
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("theme must be a NativeTheme instance")
+
+    def build(self) -> LayoutNode:
+        t = self.theme
+        r = _rules(t)
+        heights = {
+            "compact": r.appbar_height_compact,
+            "regular": r.appbar_height_regular,
+            "prominent": r.appbar_height_prominent,
+        }
+        title_sizes = {
+            "compact": t.type_title_medium,
+            "regular": t.type_title_large,
+            "prominent": t.type_headline_medium,
+        }
+        background = {
+            "surface": t.surface_container_low,
+            "flat": t.background,
+            "outlined": t.surface,
+        }[self.variant]
+        children = []
+        if self.leading is not None:
+            children.append(_node(self.leading))
+        title_children = [
+            _text_node(
+                self.title,
+                color=t.on_surface,
+                size=title_sizes[self.size],
+                weight="semibold",
+                font=t.font,
+                role="heading",
+                label=self.title,
+            )
+        ]
+        if self.subtitle is not None:
+            title_children.append(
+                _text_node(
+                    self.subtitle,
+                    color=t.muted,
+                    size=t.type_body_small,
+                    font=t.font,
+                    role="text",
+                    label=self.subtitle,
+                )
+            )
+        title_block = LayoutNode.column(
+            *title_children,
+            spacing=r.space(1),
+            cross_align=Alignment.START,
+        )
+        title_block.weight = 1.0
+        children.append(title_block)
+        children.extend(_node(action) for action in self.actions)
+        return LayoutNode.row(
+            *children,
+            height=heights[self.size],
+            spacing=r.space(2),
+            padding=Insets.symmetric(horizontal=r.space(4), vertical=r.space(2)),
+            background=background,
+            border_color=t.outline_variant if self.variant == "outlined" else None,
+            border_width=1 if self.variant == "outlined" else 0,
+            cross_align=Alignment.CENTER,
+            key=self.key,
+            accessibility_role="toolbar",
+            accessibility_label=self.title,
+        )
+
+
+@dataclass
+class Card:
+    """Content container with tokenized outlined, filled, flat and elevated roles."""
+    children: Sequence[object] = ()
+    padding: float | Insets | None = None
+    spacing: float | None = None
+    background: int | None = None
+    radius: float | None = None
+    bordered: bool = True
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    variant: str | None = None
+    key: str | None = None
+
+    VARIANTS = frozenset({"outlined", "filled", "flat", "elevated"})
+
+    def __post_init__(self):
+        if self.variant is not None and self.variant not in self.VARIANTS:
+            raise ValueError(f"Unsupported card variant: {self.variant}")
+        if not isinstance(self.bordered, bool):
+            raise TypeError("Card bordered must be a boolean")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("theme must be a NativeTheme instance")
+        r = _rules(self.theme)
+        if isinstance(self.children, (str, bytes)):
+            raise TypeError("Card children must be a sequence of widgets or LayoutNodes")
+        object.__setattr__(self, "children", tuple(self.children))
+        resolved_spacing = r.space(2.5) if self.spacing is None else self.spacing
+        resolved_padding = r.space(4) if self.padding is None else self.padding
+        object.__setattr__(self, "spacing", _nonnegative_number(resolved_spacing, "Card spacing"))
+        if self.radius is not None:
+            object.__setattr__(self, "radius", _nonnegative_number(self.radius, "Card radius"))
+        object.__setattr__(self, "padding", _insets(resolved_padding, "Card padding"))
+
+    def build(self) -> LayoutNode:
+        t = self.theme
+        variant = self.variant or ("outlined" if self.bordered else "flat")
+        backgrounds = {
+            "outlined": t.surface,
+            "filled": t.surface_container_low,
+            "flat": t.surface,
+            "elevated": t.surface_container_low,
+        }
+        has_border = variant == "outlined" if self.variant is not None else self.bordered
+        border_color = t.outline_variant if self.variant is not None else t.border
+        return LayoutNode.column(
+            *[_node(child) for child in self.children],
+            spacing=self.spacing,
+            padding=self.padding,
+            background=self.background if self.background is not None else backgrounds[variant],
+            radius=self.radius if self.radius is not None else t.radius_large,
+            border_color=border_color if has_border else None,
+            border_width=1 if has_border else 0,
+            cross_align=Alignment.STRETCH,
+            key=self.key,
+            accessibility_role="group",
+        )

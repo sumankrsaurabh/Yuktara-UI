@@ -1,0 +1,466 @@
+"""Date and file selection widgets: Calendar, DatePicker and FilePicker."""
+from __future__ import annotations
+
+import calendar as _calendar
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from math import isfinite
+from typing import Callable, Sequence
+
+from ..design_rules import LayoutRules
+from ..layout import Alignment, Insets, LayoutNode
+from ..theme import NativeTheme
+from ._base import _text_node
+from ._keycodes import _ACTIVATE_KEYS, _unmodified
+from .buttons import Button
+from .containers import Grid
+
+
+def _rules(theme: NativeTheme) -> LayoutRules:
+    return getattr(theme, "rules", LayoutRules())
+
+
+def _positive_number(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite positive number")
+    result = float(value)
+    if not isfinite(result) or result <= 0.0:
+        raise ValueError(f"{name} must be a finite positive number")
+    return result
+
+
+def _validate_date(value: object, name: str) -> date:
+    if not isinstance(value, date) or isinstance(value, datetime):
+        raise TypeError(f"{name} must be a datetime.date (not datetime)")
+    return value
+
+
+def _attach_activate_key(node: LayoutNode, callback: Callable[[], None] | None) -> None:
+    if callback is None:
+        return
+
+    def key_down(event) -> bool:
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", key)
+        mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+        if code in _ACTIVATE_KEYS and _unmodified(mod):
+            callback()
+            return True
+        return False
+
+    node.on_key_down = key_down
+
+
+@dataclass
+class Calendar:
+    """Month calendar with date constraints and native day selection."""
+    value: date | None = None
+    month: date | None = None
+    min_date: date | None = None
+    max_date: date | None = None
+    on_change: Callable[[date], None] | None = None
+    first_weekday: int = 0
+    width: float | None = None
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    def __post_init__(self):
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("theme must be a NativeTheme instance")
+        r = _rules(self.theme)
+        if isinstance(self.first_weekday, bool) or self.first_weekday not in range(7):
+            raise ValueError("first_weekday must be between 0 (Monday) and 6 (Sunday)")
+        object.__setattr__(
+            self,
+            "width",
+            _positive_number(r.calendar_width if self.width is None else self.width, "Calendar width"),
+        )
+        for name, value in (
+            ("value", self.value),
+            ("month", self.month),
+            ("min_date", self.min_date),
+            ("max_date", self.max_date),
+        ):
+            if value is not None:
+                _validate_date(value, f"Calendar {name}")
+        if self.min_date and self.max_date and self.min_date > self.max_date:
+            raise ValueError("min_date cannot be after max_date")
+        if self.on_change is not None and not callable(self.on_change):
+            raise TypeError("on_change must be callable")
+        self.month = self._month_start(self.month or self.value or date.today())
+        self._root: LayoutNode | None = None
+
+    @staticmethod
+    def _month_start(value: date) -> date:
+        return date(value.year, value.month, 1)
+
+    def _shift_month(self, delta: int) -> None:
+        month_index = self.month.month - 1 + delta
+        year = self.month.year + month_index // 12
+        month = month_index % 12 + 1
+        self.month = date(year, month, 1)
+        self._sync()
+
+    def _select(self, value: date) -> None:
+        if (self.min_date and value < self.min_date) or (self.max_date and value > self.max_date):
+            return
+        self.value = value
+        self._sync()
+        if self.on_change is not None:
+            self.on_change(value)
+
+    def _build_nodes(self) -> list[LayoutNode]:
+        t = self.theme
+        r = _rules(t)
+        card_pad = r.space(2.5)
+        inner_width = max(1.0, self.width - 2.0 * card_pad)
+        month_label = date(self.month.year, self.month.month, 1).strftime("%B %Y")
+        previous = Button(
+            "‹",
+            on_click=lambda _event=None: self._shift_month(-1),
+            variant="ghost",
+            size="small",
+            theme=t,
+            accessibility_hint="Previous month",
+        ).build()
+        previous.accessibility_label = "Previous month"
+        next_button = Button(
+            "›",
+            on_click=lambda _event=None: self._shift_month(1),
+            variant="ghost",
+            size="small",
+            theme=t,
+            accessibility_hint="Next month",
+        ).build()
+        next_button.accessibility_label = "Next month"
+        heading = _text_node(
+            month_label,
+            color=t.foreground,
+            size=t.type_title_medium,
+            weight="semibold",
+            font=t.font,
+            align="center",
+            wrap=False,
+            role="heading",
+            label=month_label,
+        )
+        heading.weight = 1.0
+        header = LayoutNode.row(
+            previous,
+            heading,
+            next_button,
+            spacing=r.space(1.5),
+            width=inner_width,
+            cross_align=Alignment.CENTER,
+        )
+
+        names = list(_calendar.day_abbr)
+        names = names[self.first_weekday:] + names[:self.first_weekday]
+        weekdays = Grid(
+            children=[
+                _text_node(
+                    name,
+                    color=t.muted,
+                    size=t.type_label_small,
+                    weight="semibold",
+                    font=t.font,
+                    align="center",
+                    wrap=False,
+                )
+                for name in names
+            ],
+            columns=7,
+            column_gap=2,
+            row_gap=2,
+            width=inner_width,
+            accessibility_label="Days of week",
+        ).build()
+
+        cal = _calendar.Calendar(firstweekday=self.first_weekday)
+        weeks = cal.monthdatescalendar(self.month.year, self.month.month)
+        while len(weeks) < 6:
+            last_day = weeks[-1][-1]
+            weeks.append([last_day.fromordinal(last_day.toordinal() + i) for i in range(1, 8)])
+
+        day_nodes: list[LayoutNode] = []
+        cell_height = r.control_height("small")
+        cell_font_size = t.type_label_medium
+        cell_v_pad = max(0.0, (cell_height - cell_font_size * 1.35) / 2.0)
+        for week in weeks[:6]:
+            for day in week:
+                in_month = day.month == self.month.month
+                disabled = (
+                    (self.min_date is not None and day < self.min_date)
+                    or (self.max_date is not None and day > self.max_date)
+                    or not in_month
+                )
+                selected = self.value == day
+                text = str(day.day) if in_month else ""
+                action = None if disabled else (lambda value=day: self._select(value))
+                node = _text_node(
+                    text,
+                    color=(
+                        t.on_primary if selected else
+                        t.disabled_text if disabled else t.foreground
+                    ),
+                    size=cell_font_size,
+                    weight="semibold" if selected else "normal",
+                    font=t.font,
+                    padding=Insets.symmetric(vertical=cell_v_pad, horizontal=0.0),
+                    align="center",
+                    wrap=False,
+                    background=t.primary if selected else None,
+                    radius=t.radius_small,
+                    height=cell_height,
+                    role="button" if in_month else "text",
+                    label=day.isoformat() if in_month else "",
+                    disabled=disabled,
+                    selected=selected,
+                    on_click=None if action is None else (lambda _event=None, fn=action: fn()),
+                )
+                _attach_activate_key(node, action)
+                day_nodes.append(
+                    LayoutNode.box(
+                        node,
+                        accessibility_role="button" if in_month else "text",
+                        accessibility_label=day.isoformat() if in_month else "",
+                        accessibility_disabled=disabled,
+                        accessibility_selected=selected,
+                    )
+                )
+
+        days = Grid(
+            children=day_nodes,
+            columns=7,
+            column_gap=2,
+            row_gap=2,
+            min_column_width=None,
+            width=inner_width,
+            accessibility_label="Month days",
+        ).build()
+        return [header, weekdays, days]
+
+    def _sync(self) -> None:
+        if self._root is not None:
+            self._root.children = self._build_nodes()
+
+    def build(self) -> LayoutNode:
+        r = _rules(self.theme)
+        self._root = LayoutNode.column(
+            *self._build_nodes(),
+            spacing=r.space(2),
+            padding=Insets.all(r.space(2.5)),
+            width=self.width,
+            background=self.theme.surface,
+            radius=self.theme.radius_medium,
+            border_color=self.theme.border,
+            border_width=1,
+            key=self.key,
+            accessibility_role="group",
+            accessibility_label="Calendar",
+        )
+        return self._root
+
+
+@dataclass
+class DatePicker:
+    """Inline expandable date picker. The selected value is a ``datetime.date``."""
+    value: date | str | None = None
+    placeholder: str = "Select date"
+    min_date: date | None = None
+    max_date: date | None = None
+    on_change: Callable[[date], None] | None = None
+    first_weekday: int = 0
+    width: float | None = None
+    expanded: bool = False
+    disabled: bool = False
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    def __post_init__(self):
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("theme must be a NativeTheme instance")
+        r = _rules(self.theme)
+        if isinstance(self.value, str):
+            self.value = date.fromisoformat(self.value)
+        if self.value is not None:
+            _validate_date(self.value, "DatePicker value")
+        for name, bound in (("min_date", self.min_date), ("max_date", self.max_date)):
+            if bound is not None:
+                _validate_date(bound, f"DatePicker {name}")
+        if self.min_date and self.max_date and self.min_date > self.max_date:
+            raise ValueError("min_date cannot be after max_date")
+        if self.value is not None and (
+            (self.min_date and self.value < self.min_date)
+            or (self.max_date and self.value > self.max_date)
+        ):
+            raise ValueError("DatePicker value is outside the allowed date range")
+        if isinstance(self.first_weekday, bool) or self.first_weekday not in range(7):
+            raise ValueError("first_weekday must be between 0 (Monday) and 6 (Sunday)")
+        object.__setattr__(
+            self,
+            "width",
+            _positive_number(r.calendar_width if self.width is None else self.width, "DatePicker width"),
+        )
+        if not isinstance(self.expanded, bool) or not isinstance(self.disabled, bool):
+            raise TypeError("expanded and disabled must be booleans")
+        if self.on_change is not None and not callable(self.on_change):
+            raise TypeError("on_change must be callable")
+        if self.disabled:
+            self.expanded = False
+        self._root: LayoutNode | None = None
+
+    def _picked(self, value: date) -> None:
+        if self.disabled:
+            return
+        self.value = value
+        self.expanded = False
+        self._sync()
+        if self.on_change is not None:
+            self.on_change(value)
+
+    def _toggle(self, _event=None) -> None:
+        if self.disabled:
+            return
+        self.expanded = not self.expanded
+        self._sync()
+
+    def _sync(self) -> None:
+        if self._root is None:
+            return
+        label = self.value.isoformat() if self.value else self.placeholder
+        trigger = Button(
+            label + ("  ▴" if self.expanded else "  ▾"),
+            on_click=self._toggle,
+            variant="outline",
+            disabled=self.disabled,
+            theme=self.theme,
+        ).build()
+        trigger.width = self.width
+        trigger.accessibility_label = self.placeholder
+        trigger.accessibility_value = self.value.isoformat() if self.value else None
+        trigger.accessibility_expanded = self.expanded
+        children = [trigger]
+        if self.expanded and not self.disabled:
+            children.append(
+                Calendar(
+                    value=self.value,
+                    min_date=self.min_date,
+                    max_date=self.max_date,
+                    on_change=self._picked,
+                    first_weekday=self.first_weekday,
+                    width=self.width,
+                    theme=self.theme,
+                ).build()
+            )
+        self._root.children = children
+
+    def build(self) -> LayoutNode:
+        r = _rules(self.theme)
+        self._root = LayoutNode.column(
+            spacing=r.space(1.5),
+            width=self.width,
+            key=self.key,
+            accessibility_role="group",
+            accessibility_label="Date picker",
+        )
+        self._sync()
+        return self._root
+
+
+@dataclass
+class FilePicker:
+    """Button that launches an SDL-backed open/save/folder dialog service."""
+    dialog_service: object
+    mode: str = "open"
+    label: str = "Choose file"
+    filters: Sequence[tuple[str, str]] = ()
+    default_location: str | None = None
+    allow_many: bool = False
+    disabled: bool = False
+    on_change: Callable[[tuple[str, ...]], None] | None = None
+    on_error: Callable[[], None] | None = None
+    theme: NativeTheme = field(default_factory=NativeTheme)
+    key: str | None = None
+
+    _DIALOG_METHODS = {
+        "open": "show_open_file_dialog",
+        "save": "show_save_file_dialog",
+        "folder": "show_open_folder_dialog",
+    }
+
+    def __post_init__(self):
+        if self.mode not in self._DIALOG_METHODS:
+            raise ValueError("FilePicker mode must be open, save or folder")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("FilePicker label must not be empty")
+        if isinstance(self.filters, (str, bytes)):
+            raise TypeError("filters must be (display_name, extension_pattern) pairs")
+        normalized_filters = tuple(
+            tuple(item) if isinstance(item, (tuple, list)) else ()
+            for item in self.filters
+        )
+        for item in normalized_filters:
+            if len(item) != 2 or not all(isinstance(value, str) and value for value in item):
+                raise ValueError("filters must be (display_name, extension_pattern) pairs")
+        object.__setattr__(self, "filters", normalized_filters)
+        if self.mode == "folder" and self.filters:
+            raise ValueError("Folder pickers do not accept file filters")
+        if self.mode == "save" and self.allow_many:
+            raise ValueError("Save file pickers do not support allow_many=True")
+        if not isinstance(self.allow_many, bool) or not isinstance(self.disabled, bool):
+            raise TypeError("allow_many and disabled must be booleans")
+        if self.on_change is not None and not callable(self.on_change):
+            raise TypeError("on_change must be callable")
+        if self.on_error is not None and not callable(self.on_error):
+            raise TypeError("on_error must be callable")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("theme must be a NativeTheme instance")
+        method_name = self._DIALOG_METHODS[self.mode]
+        if not callable(getattr(self.dialog_service, method_name, None)):
+            raise TypeError(f"dialog_service must implement {method_name}()")
+        self.value: tuple[str, ...] = ()
+        self._button: LayoutNode | None = None
+
+    def _completed(self, paths, _filter_index=-1) -> None:
+        if paths is None:
+            if self.on_error is not None:
+                self.on_error()
+            return
+        paths = tuple(paths)
+        if not paths:
+            return
+        self.value = paths
+        if self._button is not None:
+            self._button.text = ", ".join(paths)
+            self._button.accessibility_value = self._button.text
+        if self.on_change is not None:
+            self.on_change(paths)
+
+    def _open(self, _event=None) -> None:
+        if self.disabled:
+            return
+        method_name = self._DIALOG_METHODS[self.mode]
+        method = getattr(self.dialog_service, method_name, None)
+        if not callable(method):
+            raise TypeError(f"dialog_service must implement {method_name}()")
+        kwargs: dict[str, object] = {"default_location": self.default_location}
+        if self.mode != "folder":
+            kwargs["filters"] = self.filters
+        if self.mode in {"open", "folder"}:
+            kwargs["allow_many"] = self.allow_many
+        method(self._completed, **kwargs)
+
+    def build(self) -> LayoutNode:
+        display = ", ".join(self.value) if self.value else self.label
+        self._button = Button(
+            display,
+            on_click=self._open,
+            variant="outline",
+            disabled=self.disabled,
+            theme=self.theme,
+            key=self.key,
+        ).build()
+        self._button.accessibility_label = self.label
+        self._button.accessibility_value = display if self.value else None
+        return self._button
