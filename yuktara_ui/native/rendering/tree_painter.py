@@ -147,7 +147,7 @@ class LayoutTreePainter:
             max(0.0, bounds.height - node.border_width),
             apply_opacity(node.border_color, opacity),
             stroke_width=node.border_width,
-            radius=node.radius,
+            radius=max(0.0, node.radius - inset),
         )
 
     def _paint_node_text(self, node, opacity):

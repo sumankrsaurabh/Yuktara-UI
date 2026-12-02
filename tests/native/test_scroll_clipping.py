@@ -41,7 +41,7 @@ def test_wheel_scrolls_nearest_scroll_ancestor():
     assert scroll.scroll_y == 40
 
 
-def test_touch_drag_scrolls_and_stops_on_release():
+def test_touch_drag_scrolls_and_stops_on_release_without_runtime_hook():
     child=LayoutNode("box",height=300,intrinsic_size=Size(100,300))
     scroll=LayoutNode.scroll(child,width=100,height=100)
     LayoutEngine().layout(scroll,Rect(0,0,100,100))
@@ -49,6 +49,37 @@ def test_touch_drag_scrolls_and_stops_on_release():
     dispatcher.dispatch(InputEvent(EventType.POINTER_DOWN,pointer=PointerEvent(10,70,source="touch",pointer_id=2)))
     dispatcher.dispatch(InputEvent(EventType.POINTER_MOTION,pointer=PointerEvent(10,30,source="touch",pointer_id=2)))
     assert scroll.scroll_y == 40
+
+
+def test_touch_drag_reports_smoothed_velocity_for_runtime_inertia():
+    child = LayoutNode("box", height=300, intrinsic_size=Size(100, 300))
+    scroll = LayoutNode.scroll(child, width=100, height=100)
+    LayoutEngine().layout(scroll, Rect(0, 0, 100, 100))
+    ended = []
+    dispatcher = InputDispatcher(
+        scroll,
+        on_touch_scroll_end=lambda chain, vx, vy: ended.append((chain, vx, vy)),
+    )
+    dispatcher.dispatch(InputEvent(
+        EventType.POINTER_DOWN,
+        timestamp_ns=1_000_000_000,
+        pointer=PointerEvent(10, 70, source="touch", pointer_id=2),
+    ))
+    dispatcher.dispatch(InputEvent(
+        EventType.POINTER_MOTION,
+        timestamp_ns=1_016_000_000,
+        pointer=PointerEvent(10, 30, source="touch", pointer_id=2),
+    ))
+    dispatcher.dispatch(InputEvent(
+        EventType.POINTER_UP,
+        timestamp_ns=1_016_000_000,
+        pointer=PointerEvent(10, 30, source="touch", pointer_id=2),
+    ))
+
+    assert len(ended) == 1
+    assert ended[0][0] == [scroll]
+    assert ended[0][1] == 0.0
+    assert ended[0][2] == pytest.approx(720.0)
     dispatcher.dispatch(InputEvent(EventType.POINTER_UP,pointer=PointerEvent(10,30,source="touch",pointer_id=2)))
     dispatcher.dispatch(InputEvent(EventType.POINTER_MOTION,pointer=PointerEvent(10,10,source="touch",pointer_id=2)))
     assert scroll.scroll_y == 40
@@ -62,6 +93,37 @@ class FakeRenderer:
     def save(self): self.ops.append(("save",))
     def clip_rect(self,*args): self.ops.append(("clip",args))
     def restore(self): self.ops.append(("restore",))
+
+
+def test_runtime_applies_bounded_decay_after_touch_drag():
+    from yuktara_ui.native.runtime import NativeRuntime
+
+    content = LayoutNode("box", height=400, intrinsic_size=Size(100, 400))
+    scroll = LayoutNode.scroll(content, width=100, height=100)
+    runtime = NativeRuntime(lambda: scroll, FakeRenderer(), 100, 100)
+    runtime.start()
+    runtime.dispatch(InputEvent(
+        EventType.POINTER_DOWN,
+        timestamp_ns=1_000_000_000,
+        pointer=PointerEvent(0.5, 0.8, source="touch", pointer_id=4),
+    ))
+    runtime.dispatch(InputEvent(
+        EventType.POINTER_MOTION,
+        timestamp_ns=1_016_000_000,
+        pointer=PointerEvent(0.5, 0.4, source="touch", pointer_id=4),
+    ))
+    position = scroll.scroll_y
+    assert position == 40
+    runtime.dispatch(InputEvent(
+        EventType.POINTER_UP,
+        timestamp_ns=1_016_000_000,
+        pointer=PointerEvent(0.5, 0.4, source="touch", pointer_id=4),
+    ))
+
+    assert runtime.animations.active_count == 1
+    runtime.advance_time(100)
+    assert position < scroll.scroll_y <= scroll.max_scroll_y
+    runtime.stop()
 
 
 def test_painter_clips_scroll_children_and_paints_thumb():

@@ -287,7 +287,12 @@ class SDL3Window:
             None,
             [_SDLWindowsMessageHook, ctypes.c_void_p],
         )
-        set_hook(callback, None)
+        native_callback = (
+            callback
+            if callback is not None
+            else ctypes.cast(None, _SDLWindowsMessageHook)
+        )
+        set_hook(native_callback, None)
         self._windows_message_hook = callback
 
     def _get_windows_handle(self):

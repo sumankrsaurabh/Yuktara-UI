@@ -124,7 +124,7 @@ class NativeRuntime:
             self.layout_engine.adaptive_info = self.adaptive_info
         self.painter = LayoutTreePainter(renderer)
         self.scheduler = scheduler or Scheduler()
-        self.animation_clock = AnimationClock()
+        self.animation_clock = AnimationClock(reduced_motion=reduced_motion)
         self._root_builder = build
         self.component = Component(self._build_root, scheduler=self.scheduler,
                                    on_invalidate=self._component_changed)
@@ -232,6 +232,7 @@ class NativeRuntime:
                 self.dispatcher = InputDispatcher(
                     self.component.node,
                     overlays=self.overlays,
+                    on_touch_scroll_end=self._continue_touch_scroll,
                 )
                 self.render()
         except Exception:
@@ -250,7 +251,11 @@ class NativeRuntime:
         self.reconcile_count += 1
         if component.node is not None:
             if self.dispatcher is None:
-                self.dispatcher = InputDispatcher(component.node, overlays=self.overlays)
+                self.dispatcher = InputDispatcher(
+                    component.node,
+                    overlays=self.overlays,
+                    on_touch_scroll_end=self._continue_touch_scroll,
+                )
             else:
                 self.dispatcher.update_root(component.node)
             self._prune_interaction_motion()
@@ -307,6 +312,40 @@ class NativeRuntime:
             self._pending_render = True
         else:
             self.render()
+
+    def _continue_touch_scroll(self, chain, velocity_x: float, velocity_y: float) -> None:
+        """Continue a touch drag with bounded friction, starting at the inner viewport."""
+        self._assert_owner_thread()
+        threshold = 80.0
+        max_velocity = 6000.0
+        for scroll in chain:
+            started = False
+            for axis, velocity, maximum in (
+                ("scroll_x", velocity_x, scroll.max_scroll_x),
+                ("scroll_y", velocity_y, scroll.max_scroll_y),
+            ):
+                if abs(velocity) < threshold or maximum <= 0:
+                    continue
+                position = getattr(scroll, axis)
+                if velocity < 0 and position <= 0:
+                    continue
+                if velocity > 0 and position >= maximum:
+                    continue
+                velocity = max(-max_velocity, min(max_velocity, velocity))
+                self.animate_decay(
+                    scroll,
+                    axis,
+                    velocity,
+                    spec=DecaySpec(
+                        friction=5.5,
+                        velocity_threshold=24.0,
+                        minimum=0.0,
+                        maximum=maximum,
+                    ),
+                )
+                started = True
+            if started:
+                break
 
     def animate(
         self,
@@ -369,7 +408,10 @@ class NativeRuntime:
 
     def set_reduced_motion(self, enabled: bool):
         self._assert_owner_thread()
+        if not isinstance(enabled, bool):
+            raise TypeError("reduced_motion must be a boolean")
         self.animations.set_reduced_motion(enabled)
+        self.animation_clock.set_reduced_motion(enabled)
 
     @classmethod
     def _supports_interaction_motion(cls, node) -> bool:

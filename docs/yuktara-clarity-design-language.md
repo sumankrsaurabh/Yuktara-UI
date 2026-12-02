@@ -81,6 +81,6 @@ GPU acceleration, platform-native blur/material effects or certified OS
 accessibility bridges. Do not simulate those capabilities with arbitrary
 transparency or claim platform parity before those implementations and tests
 exist. Yuktara's Aurora Prism finish expresses its identity through three
-theme-driven teal, blue and violet edge facets over a translucent surface. It
-does not claim backdrop blur or drop-shadow rendering. The optional glass surface uses a translucent tint and highlight stroke;
-it does not claim backdrop blur or drop-shadow rendering.
+theme-driven teal, blue and violet edge facets over a translucent surface and
+does not claim backdrop blur. The standard glass surface uses a restrained
+translucent fill and does not imply a platform-native material.

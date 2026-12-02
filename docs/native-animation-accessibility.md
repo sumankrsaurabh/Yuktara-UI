@@ -41,6 +41,18 @@ receive inherited alpha on regular fills, borders and text as a fallback.
 Custom paint callbacks should use the renderer's current canvas/layer when the
 renderer supports compositing.
 
+## Spring and inertial motion
+
+Use `runtime.animate_spring(...)` for a damped response with configurable
+`SpringSpec` and initial velocity. `runtime.animate_decay(...)` continues a
+gesture under friction, optionally clamped to bounds. All motion uses the host
+frame clock and respects reduced-motion settings.
+
+Touch drags in scroll views estimate release velocity from timestamped pointer
+samples and continue the innermost scrollable viewport with bounded friction.
+Mouse-wheel movement remains immediate, and pointer cancellation never starts a
+fling.
+
 ## Reduced motion
 
 Pass `reduced_motion=True` to `NativeRuntime`, or update the preference later:

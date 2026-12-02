@@ -52,6 +52,7 @@ class Table:
     column_widths: Sequence[float] | None = None
     row_height: float | None = None
     header_height: float | None = None
+    compact: bool = False
     cell_padding: float = 8
     border_color: int | None = None
     striped: bool = True
@@ -60,6 +61,10 @@ class Table:
     key: str | None = None
 
     def __post_init__(self):
+        if not isinstance(self.compact, bool):
+            raise TypeError("Table compact must be a boolean")
+        if self.compact and self.row_height is None:
+            object.__setattr__(self, "row_height", 32.0)
         if isinstance(self.rows, (str, bytes)):
             raise TypeError("Table rows must be a sequence of rows")
         normalized_rows = tuple(

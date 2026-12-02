@@ -353,6 +353,56 @@ class SkiaRenderer:
         else:
             self._canvas.drawRect(rect, paint)
 
+    def draw_radial_gradient_rect(
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        center_x: float,
+        center_y: float,
+        gradient_radius: float,
+        colors: tuple[int, ...],
+        *,
+        radius: float = 0.0,
+    ) -> None:
+        """Draw a rounded rectangle with a native Skia radial color gradient."""
+        x = _finite_number(x, "x")
+        y = _finite_number(y, "y")
+        width = _finite_number(width, "width")
+        height = _finite_number(height, "height")
+        center_x = _finite_number(center_x, "center_x")
+        center_y = _finite_number(center_y, "center_y")
+        gradient_radius = _finite_number(gradient_radius, "gradient_radius")
+        radius = _finite_number(radius, "radius")
+        if width < 0 or height < 0 or gradient_radius < 0 or radius < 0:
+            raise ValueError("Gradient dimensions and radii cannot be negative.")
+        if width == 0 or height == 0 or gradient_radius == 0:
+            return
+        if isinstance(colors, (str, bytes)) or len(colors) < 2:
+            raise ValueError("Gradient colors must contain at least two ARGB colors.")
+        if any(isinstance(color, bool) or not isinstance(color, int) for color in colors):
+            raise TypeError("Gradient colors must be ARGB integers.")
+
+        skia = self._module()
+        shader = skia.GradientShader.MakeRadial(
+            skia.Point(center_x, center_y),
+            gradient_radius,
+            list(colors),
+            None,
+            skia.TileMode.kClamp,
+        )
+        if shader is None:
+            raise RuntimeError("Skia could not create a radial gradient shader.")
+        paint = skia.Paint(AntiAlias=True)
+        paint.setShader(shader)
+        rect = skia.Rect.MakeXYWH(x, y, width, height)
+        if radius:
+            clamped_radius = min(radius, width / 2.0, height / 2.0)
+            self._canvas.drawRoundRect(rect, clamped_radius, clamped_radius, paint)
+        else:
+            self._canvas.drawRect(rect, paint)
+
     def draw_stroke_rect(
         self,
         x: float,

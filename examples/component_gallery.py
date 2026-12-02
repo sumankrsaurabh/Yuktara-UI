@@ -1,0 +1,668 @@
+"""Interactive native gallery for Yuktara UI's component library."""
+from __future__ import annotations
+
+import struct
+import zlib
+
+from yuktara_ui import (
+    Accordion,
+    AccordionItem,
+    Alignment,
+    AdaptiveLayout,
+    AdaptiveVariant,
+    AdaptiveWorkspace,
+    Alert,
+    AppBar,
+    Avatar,
+    Badge,
+    BottomSheet,
+    Box,
+    BoxWithConstraints,
+    Breadcrumbs,
+    Button,
+    Callout,
+    Calendar,
+    Card,
+    Center,
+    Checkbox,
+    Chip,
+    CircularProgressIndicator,
+    Composable,
+    Container,
+    ContextMenu,
+    DatePicker,
+    DataTable,
+    Dialog,
+    DisclosureGroup,
+    Divider,
+    Dropdown,
+    EmptyState,
+    FilePicker,
+    FlowColumn,
+    FlowRow,
+    FloatingActionButton,
+    Form,
+    GoldenSplit,
+    Grid,
+    GridItem,
+    GroupBox,
+    Icon,
+    IconButton,
+    Image,
+    KeyValueList,
+    Label,
+    LazyColumn,
+    LazyRow,
+    ListDetailItem,
+    ListDetailPane,
+    ListItem,
+    ListTile,
+    MenuItem,
+    MetricCard,
+    NavigationDrawer,
+    NavigationItem,
+    NavigationScaffold,
+    NativeTheme,
+    Pagination,
+    Positioned,
+    Popover,
+    ProgressBar,
+    ProgressSteps,
+    RadioGroup,
+    RangeSlider,
+    Responsive,
+    ResponsiveVariant,
+    RichText,
+    Scaffold,
+    ScrollView,
+    SearchBar,
+    SecureField,
+    Section,
+    SegmentedControl,
+    Skeleton,
+    Slider,
+    Snackbar,
+    Spacer,
+    StatusIndicator,
+    Stepper,
+    Surface,
+    Switch,
+    TabItem,
+    Table,
+    Tabs,
+    Text,
+    TextArea,
+    TextField,
+    Toast,
+    Tooltip,
+    TreeItem,
+    TreeView,
+    column,
+    row,
+    run_app,
+    stack,
+)
+
+PAGES = ("Overview", "Controls", "Layout", "Data", "Patterns", "Navigation", "More")
+THEME = NativeTheme()
+
+
+def _png_preview() -> bytes:
+    width, height = 96, 54
+    scanlines = b"".join(
+        b"\0" + b"".join(
+            bytes((24 + x * 90 // width, 105 + y * 75 // height, 170, 255))
+            for x in range(width)
+        )
+        for y in range(height)
+    )
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">2I5B", width, height, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(scanlines))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _node(widget):
+    build = getattr(widget, "build", None)
+    return build() if callable(build) else widget
+
+
+def _sample(name: str, *widgets, description: str | None = None):
+    children = [Text(name, role="title")]
+    if description:
+        children.append(Text(description, role="caption"))
+    children.extend(_node(widget) for widget in widgets)
+    return Card(children, variant="filled", padding=16, spacing=12).build()
+
+
+def _section(title: str, *samples):
+    return column(
+        Text(title, role="h3"),
+        *samples,
+        spacing=12,
+    )
+
+
+class _DialogPreview:
+    def show_open_file_dialog(self, callback, **_kwargs):
+        callback(())
+
+
+class ComponentGallery(Composable):
+    """Browse live examples of Yuktara UI's native components."""
+
+    def _overview(self):
+        card_variants = row(
+            *(
+                self._variant_card(title, description, variant)
+                for title, description, variant in (
+                    ("Outlined", "A crisp border for clear separation.", "outlined"),
+                    ("Glass", "Soft blur with a translucent surface.", "glass"),
+                    ("Elevated", "A raised tone for stronger hierarchy.", "elevated"),
+                )
+            ),
+            spacing=12,
+        )
+        return column(
+            _section(
+                "Surfaces and typography",
+                _sample(
+                    "Card variants",
+                    card_variants,
+                ),
+                _sample(
+                    "Text styles",
+                    Label("A clear headline", role="headline"),
+                    RichText("Rich text keeps paragraph content native and selectable."),
+                    Text("Body, caption, and semantic label roles", role="caption"),
+                ),
+                _sample(
+                    "Icons and identity",
+                    row(
+                        Icon("activity", label="Activity"),
+                        Avatar("Avery Johnson", initials="AJ"),
+                        Badge("All systems ready", variant="success"),
+                        spacing=16,
+                    ),
+                ),
+            ),
+            _section(
+                "Actions",
+                _sample(
+                    "Buttons",
+                    row(
+                        Button("Primary"),
+                        Button("Secondary", variant="secondary"),
+                        Button("Outline", variant="outline"),
+                        Button("Disabled", disabled=True),
+                        spacing=8,
+                        wrap=True,
+                        wrap_spacing=8,
+                    ),
+                    row(
+                        IconButton("search", "Search"),
+                        FloatingActionButton("Create", icon="plus"),
+                        FloatingActionButton("New project", icon="plus", extended=True),
+                        spacing=12,
+                    ),
+                ),
+                _sample(
+                    "Chips",
+                    row(
+                        Chip("All", selected=True, variant="filter"),
+                        Chip("Design", variant="assist"),
+                        Chip("Remove me", on_delete=lambda: None),
+                        spacing=8,
+                        wrap=True,
+                    ),
+                ),
+                _sample(
+                    "App bar and list item",
+                    AppBar(
+                        "Workspace",
+                        subtitle="Component gallery",
+                        actions=(IconButton("settings", "Settings"),),
+                    ).build(),
+                    ListTile(
+                        "Design system",
+                        subtitle="Updated just now",
+                        leading=Avatar("Design system", initials="Y"),
+                        trailing=Badge("Synced", variant="success"),
+                    ).build(),
+                    ListItem(
+                        "Compatibility alias",
+                        subtitle="ListItem maps to ListTile",
+                    ).build(),
+                ),
+            ),
+            spacing=20,
+        )
+
+    @staticmethod
+    def _variant_card(title, description, variant):
+        card = Card(
+            (
+                Text(title, role="title"),
+                Text(description, role="caption"),
+            ),
+            variant=variant,
+            padding=16,
+            spacing=8,
+        ).build()
+        card.weight = 1.0
+        card.min_height = 104
+        return card
+
+    def _controls(self):
+        return column(
+            _section(
+                "Text input",
+                _sample("Text field", TextField(value="Yuktara UI", placeholder="Name")),
+                _sample("Search bar", SearchBar(value="native widgets", placeholder="Search")),
+                _sample("Multiline text", TextArea(value="A native multiline editor.")),
+                _sample("Secure field", SecureField(value="example-password")),
+            ),
+            _section(
+                "Selection",
+                _sample(
+                    "Checkbox and switch",
+                    Checkbox("Enable notifications", checked=True),
+                    Switch("Sync across devices", checked=True),
+                ),
+                _sample("Radio group", RadioGroup(("Daily", "Weekly", "Monthly"), value="Weekly")),
+                _sample(
+                    "Segmented control and dropdown",
+                    SegmentedControl(("Day", "Week", "Month"), value="Week"),
+                    Dropdown(("Recently updated", "Name", "Owner"), value="Recently updated"),
+                ),
+                _sample("Tabs", Tabs((TabItem("Overview"), TabItem("Activity"), TabItem("Settings")))),
+            ),
+            _section(
+                "Value and date controls",
+                _sample("Slider", Slider(value=42, label="Volume")),
+                _sample("Range slider", RangeSlider(start=20, end=72, label="Price range")),
+                _sample("Stepper", Stepper(value=3, minimum=0, maximum=10, label="Items")),
+                _sample("Date picker", DatePicker(placeholder="Choose a date")),
+                _sample("Calendar", Calendar()),
+            ),
+            spacing=20,
+        )
+
+    def _layout(self):
+        return column(
+            _section(
+                "Composition",
+                _sample("Rows and columns", row(Text("Left"), Divider(vertical=True), Text("Right"))),
+                _sample(
+                    "Stack, box, and center",
+                    Box(stack(Text("Layered content")), fill_max_size=False),
+                    Center(Text("Centered content")),
+                ),
+                _sample(
+                    "Positioned content",
+                    stack(
+                        Box(Text("Base layer")),
+                        Positioned(Text("Top right"), right=0, top=0),
+                    ),
+                ),
+                _sample("Container", Container(child=Text("Constrained content"), padding=12, radius=8)),
+                _sample(
+                    "Grid and explicit placement",
+                    Grid(
+                        (
+                            GridItem(Text("One"), row=0, column=0),
+                            GridItem(Text("Two"), row=0, column=1),
+                            GridItem(Text("Spans two"), row=1, column=0, column_span=2),
+                        ),
+                        columns=2,
+                        column_gap=12,
+                        row_gap=12,
+                    ),
+                ),
+                _sample(
+                    "Flow layouts",
+                    FlowRow((Chip("Responsive"), Chip("Wrapping"), Chip("Content"))).build(),
+                    FlowColumn((Text("Flow"), Text("column"))).build(),
+                ),
+                _sample(
+                    "Golden split and spacing",
+                    GoldenSplit(
+                        Card((Text("Primary pane"),), variant="filled").build(),
+                        Card((Text("Secondary pane"),), variant="outlined").build(),
+                    ).build(),
+                    row(Text("Flexible spacer"), Spacer(), Text("Aligned end"), spacing=8),
+                ),
+            ),
+            _section(
+                "Adaptive and scrolling",
+                _sample(
+                    "Adaptive layout",
+                    AdaptiveLayout(
+                        (
+                            AdaptiveVariant(0, 0, Text("Compact layout")),
+                            AdaptiveVariant(700, 0, Text("Expanded layout")),
+                        )
+                    ).build(),
+                ),
+                _sample(
+                    "Responsive layout",
+                    Responsive(
+                        (
+                            ResponsiveVariant(0, Text("Compact")),
+                            ResponsiveVariant(600, Text("Wide")),
+                        )
+                    ).build(),
+                ),
+                _sample(
+                    "Lazy lists",
+                    LazyColumn(count=3, item_content=lambda i: Text(f"Lazy item {i + 1}"), height=140).build(),
+                    LazyRow(count=3, item_content=lambda i: Chip(f"Lazy {i + 1}"), width=360).build(),
+                ),
+                _sample(
+                    "Adaptive workspace",
+                    AdaptiveWorkspace(
+                        content=Text("Main content"),
+                        sidebar=Text("Sidebar"),
+                        inspector=Text("Inspector"),
+                    ).build(),
+                ),
+                _sample(
+                    "List-detail pane",
+                    ListDetailPane(
+                        (
+                            ListDetailItem("Overview", Text("Project overview")),
+                            ListDetailItem("Activity", Text("Recent activity")),
+                        ),
+                        selected="Overview",
+                    ).build(),
+                ),
+                _sample(
+                    "Box constraints and scroll",
+                    BoxWithConstraints(
+                        content=lambda constraints: Text(
+                            f"Available width: {constraints.max_width:g}"
+                        )
+                    ).build(),
+                    ScrollView(column(Text("Scroll content"), Text("More content")), height=120).build(),
+                ),
+                _sample(
+                    "Responsive navigation scaffold",
+                    NavigationScaffold(
+                        (NavigationItem("Home", icon="house"), NavigationItem("Projects", icon="folder")),
+                        content=Text("Navigation content"),
+                        selected="Home",
+                    ).build(),
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _data(self):
+        return column(
+            _section(
+                "Tables and hierarchy",
+                _sample(
+                    "Data table",
+                    DataTable(
+                        columns=("Name", "Role"),
+                        rows=(("Ada Lovelace", "Engineer"), ("Linus Torvalds", "Developer")),
+                    ).build(),
+                ),
+                _sample(
+                    "Table",
+                    Table(
+                        headers=("Component", "Status"),
+                        rows=(("Native renderer", "Ready"), ("Accessibility", "In progress")),
+                    ).build(),
+                ),
+                _sample(
+                    "Tree view",
+                    TreeView(
+                        (
+                            TreeItem(
+                                "Project",
+                                children=(TreeItem("Components"), TreeItem("Tests")),
+                                key="project",
+                            ),
+                        ),
+                        expanded=("project",),
+                    ).build(),
+                ),
+                _sample(
+                    "Accordion",
+                    Accordion(
+                        (
+                            AccordionItem("What is Yuktara UI?", Text("A native Python UI framework."), expanded=True),
+                            AccordionItem("How does it render?", Text("Through its native rendering runtime.")),
+                        )
+                    ).build(),
+                ),
+                _sample(
+                    "Disclosure group",
+                    DisclosureGroup("Implementation details", Text("Retained layout and native painting."), expanded=True).build(),
+                ),
+                _sample(
+                    "Image",
+                    Image(_png_preview(), alt="Generated blue and teal color preview", width=288, height=162, fit="cover").build(),
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _patterns(self):
+        return column(
+            _section(
+                "Status and feedback",
+                _sample("Progress", ProgressBar(value=68), CircularProgressIndicator(value=0.68)),
+                _sample(
+                    "Metric cards",
+                    row(
+                        MetricCard("Components", 72, "Across the native library", icon="layout-grid").build(),
+                        MetricCard("Runtime", "Native", "SDL3 and Skia", icon="activity").build(),
+                        spacing=12,
+                    ),
+                ),
+                _sample(
+                    "Status and badges",
+                    StatusIndicator("All systems operational", status="success").build(),
+                    Badge("Stable", variant="success"),
+                ),
+                _sample(
+                    "Callout and alert",
+                    Callout("Tip", "Browse categories to see more components.", intent="info").build(),
+                    Alert("This is an inline native alert.", title="Heads up", variant="info").build(),
+                ),
+                _sample(
+                    "Empty state and skeleton",
+                    EmptyState(
+                        "Nothing here yet",
+                        description="Create an item to get started.",
+                        icon="folder",
+                        action=Button("Create item"),
+                    ).build(),
+                    Skeleton(180, 16).build(),
+                ),
+                _sample(
+                    "Metadata and breadcrumbs",
+                    KeyValueList((("Framework", "Yuktara UI"), ("Renderer", "Skia"))).build(),
+                    Breadcrumbs(("Home", "Components", "Patterns")).build(),
+                ),
+                _sample(
+                    "Pagination and progress steps",
+                    Pagination(page=2, page_count=5).build(),
+                    ProgressSteps(("Design", "Build", "Ship"), current=1).build(),
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _navigation(self):
+        items = (
+            NavigationItem("Overview", icon="house", badge="1"),
+            NavigationItem("Components", icon="layout-grid"),
+            NavigationItem("Settings", icon="settings"),
+        )
+        return column(
+            _section(
+                "Navigation",
+                _sample(
+                    "Navigation drawer",
+                    NavigationDrawer(items, selected="Overview", header=Text("Yuktara")).build(),
+                ),
+                _sample(
+                    "Tabs and breadcrumbs",
+                    Tabs(("General", "Appearance", "Advanced")),
+                    Breadcrumbs(("Workspace", "Design system", "Components")),
+                ),
+            ),
+            _section(
+                "Overlay surfaces",
+                _sample(
+                    "Dialog",
+                    Dialog("Save changes?", content="Your work is ready to save.", actions=(Button("Cancel", variant="outline"), Button("Save"))).build(),
+                ),
+                _sample(
+                    "Popover, tooltip, and context menu",
+                    Popover(Text("Quick actions")).build(),
+                    Tooltip("A short helpful hint").build(),
+                    ContextMenu((MenuItem("Open"), MenuItem("Rename"))).build(),
+                ),
+                _sample(
+                    "Toast and snackbar",
+                    Toast("Settings saved", variant="success").build(),
+                    Snackbar("A new version is available", action_label="Refresh").build(),
+                ),
+                _sample(
+                    "Bottom sheet",
+                    BottomSheet(Text("A sheet is presented by the overlay host."), title="Quick view").build(),
+                    description="The component builds native content; the runtime controls presentation.",
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _more(self):
+        return column(
+            _section(
+                "Forms and grouping",
+                _sample(
+                    "Form",
+                    Form(
+                        (
+                            Section(TextField(value="Avery"), title="Profile"),
+                            Section(Switch("Product updates", checked=True), title="Preferences"),
+                        )
+                    ).build(),
+                ),
+                _sample(
+                    "Sections and group boxes",
+                    Section(
+                        column(Text("Account details"), Text("Manage your profile.")),
+                        title="Account",
+                        footer=Text("Changes are saved automatically.", role="caption"),
+                    ).build(),
+                    GroupBox(Text("Grouped settings"), title="Preferences").build(),
+                ),
+                _sample(
+                    "Scaffold",
+                    Scaffold(
+                        content=Text("Scaffold content"),
+                        top_bar=AppBar("Example"),
+                        bottom_bar=Text("Status bar"),
+                        floating_action_button=FloatingActionButton("Add"),
+                    ).build(),
+                ),
+            ),
+            _section(
+                "Platform integration",
+                _sample(
+                    "File picker",
+                    FilePicker(_DialogPreview(), label="Choose a file", disabled=True).build(),
+                    description="The live picker uses the SDL window's native dialog service.",
+                ),
+                _sample(
+                    "Text and layout primitives",
+                    Text("Text factory"),
+                    Label("Label component", role="body"),
+                    Divider(),
+                    column(Text("Column"), row(Text("Row"), Text("children"))),
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _page(self, name: str):
+        pages = {
+            "Overview": self._overview,
+            "Controls": self._controls,
+            "Layout": self._layout,
+            "Data": self._data,
+            "Patterns": self._patterns,
+            "Navigation": self._navigation,
+            "More": self._more,
+        }
+        return pages[name]()
+
+    def render(self):
+        selected = self.state("Overview", key="gallery-page")
+        page = selected.value
+        scroll_view = ScrollView(
+            column(
+                Text(page, role="h3"),
+                self._page(page),
+                spacing=16,
+                padding=4,
+            ),
+            height=320,
+        ).build()
+        scroll_view.height = None
+        scroll_view.weight = 1.0
+        scroll_view.flex_basis = 0
+        navigation = row(
+            *(
+                Button(
+                    name,
+                    variant="primary" if page == name else "outline",
+                    size="small",
+                    on_click=lambda _event, value=name: setattr(selected, "value", value),
+                )
+                for name in PAGES
+            ),
+            spacing=8,
+            wrap=True,
+            wrap_spacing=8,
+        )
+        return column(
+            row(
+                column(
+                    Text("Yuktara UI", role="headline"),
+                    Text("Native component gallery", role="body"),
+                    spacing=4,
+                ),
+                Spacer(),
+                Badge("Native components", variant="primary"),
+                cross_align=Alignment.CENTER,
+                spacing=16,
+            ),
+            navigation,
+            scroll_view,
+            width="100%",
+            height="100%",
+            padding=24,
+            spacing=16,
+        )
+
+
+def main() -> None:
+    run_app(ComponentGallery().build, title="Yuktara UI Component Gallery")
+
+
+if __name__ == "__main__":
+    main()

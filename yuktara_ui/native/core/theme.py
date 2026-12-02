@@ -88,11 +88,6 @@ class NativeTheme:
     surface_container_highest: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_HIGHEST
     glass_surface: int = tokens.TOKEN_COLOR_LIGHT_GLASS_SURFACE
     glass_border: int = tokens.TOKEN_COLOR_LIGHT_GLASS_BORDER
-    liquid_surface: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_SURFACE
-    liquid_cyan: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_CYAN
-    liquid_blue: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_BLUE
-    liquid_violet: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_VIOLET
-    liquid_edge: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_EDGE
     outline: int = tokens.TOKEN_COLOR_LIGHT_OUTLINE
     outline_variant: int = tokens.TOKEN_COLOR_LIGHT_OUTLINE_VARIANT
     inverse_surface: int = tokens.TOKEN_COLOR_LIGHT_INVERSE_SURFACE
@@ -191,6 +186,40 @@ class NativeTheme:
     def is_dark(self) -> bool:
         return "dark" in self.name.lower()
 
+    @property
+    def minimum_pointer_target(self) -> float:
+        """Compatibility alias for the pointer-target metric."""
+        return self.rules.min_pointer_target
+
+    @property
+    def toast_duration_ms(self) -> int:
+        """Canonical passive-feedback duration."""
+        return int(tokens.TOKEN_FEEDBACK_TOAST_DURATION)
+
+    @property
+    def motion_base_ms(self) -> int:
+        """Canonical base motion duration."""
+        return int(tokens.TOKEN_MOTION_BASE)
+
+    @property
+    def easing_standard(self) -> str:
+        """Canonical standard easing curve."""
+        return str(tokens.TOKEN_MOTION_EASING_STANDARD)
+
+    @property
+    def scheme(self) -> str:
+        """Return the semantic color scheme represented by this theme."""
+        name = self.name.lower()
+        for scheme in (
+            "light-high-contrast",
+            "dark-high-contrast",
+            "light",
+            "dark",
+        ):
+            if scheme in name:
+                return scheme
+        return "dark" if self.is_dark else "light"
+
     def text_font(self, size: float | None = None, *, weight: str = "normal") -> FontConfig:
         """Derive a FontConfig preserving registered font paths and fallbacks."""
         return replace(
@@ -254,14 +283,50 @@ class NativeTheme:
             surface_container_highest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGHEST,
             glass_surface=tokens.TOKEN_COLOR_DARK_GLASS_SURFACE,
             glass_border=tokens.TOKEN_COLOR_DARK_GLASS_BORDER,
-            liquid_surface=tokens.TOKEN_COLOR_DARK_LIQUID_SURFACE,
-            liquid_cyan=tokens.TOKEN_COLOR_DARK_LIQUID_CYAN,
-            liquid_blue=tokens.TOKEN_COLOR_DARK_LIQUID_BLUE,
-            liquid_violet=tokens.TOKEN_COLOR_DARK_LIQUID_VIOLET,
-            liquid_edge=tokens.TOKEN_COLOR_DARK_LIQUID_EDGE,
             outline=tokens.TOKEN_COLOR_DARK_OUTLINE,
             outline_variant=tokens.TOKEN_COLOR_DARK_OUTLINE_VARIANT,
             inverse_surface=tokens.TOKEN_COLOR_DARK_INVERSE_SURFACE,
             inverse_on_surface=tokens.TOKEN_COLOR_DARK_INVERSE_ON_SURFACE,
             scrim=tokens.TOKEN_COLOR_DARK_SCRIM,
         )
+
+    @classmethod
+    def for_scheme(cls, scheme: str) -> "NativeTheme":
+        """Build a native theme from a semantic color scheme."""
+        from ..colors import ColorTheme
+
+        return ColorTheme.for_scheme(scheme).to_native_theme()
+
+    @classmethod
+    def resolve(
+        cls,
+        appearance: str = "system",
+        *,
+        system_dark: bool = False,
+        high_contrast: bool = False,
+    ) -> "NativeTheme":
+        """Resolve an appearance preference into a native theme."""
+        from ..colors import resolve_scheme
+
+        return cls.for_scheme(
+            resolve_scheme(
+                appearance,
+                system_dark=system_dark,
+                high_contrast=high_contrast,
+            )
+        )
+
+    @classmethod
+    def high_contrast(cls) -> "NativeTheme":
+        """Return the light high-contrast theme."""
+        return cls.for_scheme("light-high-contrast")
+
+    @classmethod
+    def type_role(cls, role: str) -> tuple[float, float]:
+        """Return a typography role's size and line-height pair."""
+        from ...design_rules import TYPE_ROLES
+
+        try:
+            return TYPE_ROLES[role]
+        except KeyError:
+            raise ValueError(f"unknown type role {role!r}; expected one of {sorted(TYPE_ROLES)}") from None

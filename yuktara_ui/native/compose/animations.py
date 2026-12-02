@@ -18,26 +18,58 @@ from .state import State, mutable_state_of, remember
 class AnimationClock:
     """Stepped once per SDL3 frame with delta_seconds."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, reduced_motion: bool = False) -> None:
+        if not isinstance(reduced_motion, bool):
+            raise TypeError("reduced_motion must be a boolean")
         self._animations: dict[int, Callable[[float], bool]] = {}
+        self._finish_callbacks: dict[int, Callable[[], None]] = {}
         self._next_id = 0
+        self.reduced_motion = reduced_motion
 
-    def register(self, step_fn: Callable[[float], bool]) -> int:
+    def register(
+        self,
+        step_fn: Callable[[float], bool],
+        *,
+        on_finish: Callable[[], None] | None = None,
+    ) -> int:
         if not callable(step_fn):
             raise TypeError("animation step must be callable")
+        if on_finish is not None and not callable(on_finish):
+            raise TypeError("animation finish callback must be callable or None")
         self._next_id += 1
-        self._animations[self._next_id] = step_fn
-        return self._next_id
+        handle = self._next_id
+        if self.reduced_motion:
+            if on_finish is not None:
+                on_finish()
+            return handle
+        self._animations[handle] = step_fn
+        if on_finish is not None:
+            self._finish_callbacks[handle] = on_finish
+        return handle
 
     def cancel(self, handle: int | None) -> bool:
         if handle is None:
             return False
+        self._finish_callbacks.pop(handle, None)
         return self._animations.pop(handle, None) is not None
 
     def clear(self) -> int:
         count = len(self._animations)
         self._animations.clear()
+        self._finish_callbacks.clear()
         return count
+
+    def set_reduced_motion(self, enabled: bool) -> None:
+        if not isinstance(enabled, bool):
+            raise TypeError("reduced_motion must be a boolean")
+        if enabled == self.reduced_motion:
+            return
+        self.reduced_motion = enabled
+        if enabled:
+            callbacks = tuple(self._finish_callbacks.values())
+            self.clear()
+            for callback in callbacks:
+                callback()
 
     def tick(self, dt: float) -> int:
         if isinstance(dt, bool) or not isinstance(dt, (int, float)):
@@ -52,6 +84,9 @@ class AnimationClock:
             stepped += 1
             if not step_fn(dt) and self._animations.get(handle) is step_fn:
                 del self._animations[handle]
+                finish = self._finish_callbacks.pop(handle, None)
+                if finish is not None:
+                    finish()
         return stepped
 
 
@@ -149,10 +184,15 @@ def animate_float_as_state(
                 state.value = float(target)
             return not settled
 
-        if duration_ms <= 0:
+        if duration_ms <= 0 or clock.reduced_motion:
             state.value = float(target)
             vel[0] = 0.0
             active_animation[0] = None
         else:
-            active_animation[0] = clock.register(step)
+            def finish() -> None:
+                state.value = float(target)
+                vel[0] = 0.0
+                active_animation[0] = None
+
+            active_animation[0] = clock.register(step, on_finish=finish)
     return state

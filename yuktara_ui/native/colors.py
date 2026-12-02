@@ -172,11 +172,6 @@ class ThemeColors:
     scrim: Color
     glass_surface: Color
     glass_border: Color
-    liquid_surface: Color
-    liquid_cyan: Color
-    liquid_blue: Color
-    liquid_violet: Color
-    liquid_edge: Color
 
     def intent(self, name: str) -> IntentColors:
         table = {
@@ -407,10 +402,18 @@ def contrast_failures(colors: ThemeColors) -> list[ContrastResult]:
     return [result for result in audit_contrast(colors) if not result.passed]
 
 
+def fallback_argb(role: str, alpha: float | None = None) -> int:
+    """Return a light-palette ARGB color for renderers without a resolved theme."""
+    color = getattr(colors_for_scheme("light"), role)
+    if not isinstance(color, Color):
+        raise ValueError(f"{role!r} is not a semantic color role")
+    return color.to_argb() if alpha is None else color.with_alpha(alpha).to_argb()
+
+
 __all__ = [
     "Appearance", "Color", "ColorScheme", "ColorTheme", "CONTRAST_LARGE_UI",
     "CONTRAST_PAIRS", "CONTRAST_TEXT", "ContrastResult", "Intent", "IntentColors",
     "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors", "apply_state_layer",
     "audit_contrast", "colors_for_scheme", "contrast_failures", "contrast_ratio",
-    "resolve_scheme",
+    "fallback_argb", "resolve_scheme",
 ]

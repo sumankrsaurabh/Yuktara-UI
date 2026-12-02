@@ -454,4 +454,4 @@ def test_run_runtime_redraws_inside_windows_modal_resize_loop(monkeypatch):
     assert len(presentations) == 1
     assert len(hook_calls) == 2
     assert hook_calls[0] is not None
-    assert hook_calls[1] is None
+    assert not hook_calls[1]

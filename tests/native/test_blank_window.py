@@ -1,8 +1,6 @@
-from types import SimpleNamespace
-
 import pytest
 
-from examples.blank_window import App
+from examples.component_gallery import ComponentGallery, PAGES
 from yuktara_ui import (
     Alignment,
     Box,
@@ -40,7 +38,7 @@ def test_default_window_size_uses_sixteen_nine_fallback(monkeypatch):
 
 
 def test_text_composable_builds_a_heading_node():
-    root = App()
+    root = ComponentGallery().build()
 
     LayoutEngine().layout(root, Rect(0, 0, 800, 600))
     nodes = []
@@ -53,8 +51,8 @@ def test_text_composable_builds_a_heading_node():
     assert any(node.accessibility_role == "heading" for node in nodes)
 
 
-def test_blank_window_gallery_covers_the_main_component_families():
-    root = App()
+def test_component_gallery_covers_every_catalog_page():
+    root = ComponentGallery().build()
     nodes = []
     pending = [root]
     while pending:
@@ -62,42 +60,16 @@ def test_blank_window_gallery_covers_the_main_component_families():
         nodes.append(node)
         pending.extend(node.children)
 
-    labels = {node.accessibility_label for node in nodes if node.accessibility_label}
     text_labels = {node.text for node in nodes if node.text is not None}
-    assert {
-        "Actions",
-        "Text and forms",
-        "Selection",
-        "Content and surfaces",
-        "Navigation",
-        "Feedback and progress",
-        "Data and disclosure",
-        "Date and time",
-        "Forms and groups",
-        "Menus and overlays",
-        "Sheet surface",
-    } <= text_labels
-    assert "Create" in text_labels
-    assert "Email address" in labels
-    assert "Volume" in labels
-    assert "Avery Johnson" in labels
-    assert "Illustrated landscape at sunset" in labels
-    assert "Overview" in text_labels
-    assert "Upload progress" in labels
-    assert "Table" in labels
-    assert "Date and time" in text_labels
-    assert "Choose a file" in labels
-    assert "Price range" in labels
-    assert "Delete this project?" in labels
+    assert set(PAGES) <= text_labels
+    assert "Yuktara UI" in text_labels
+    assert "Card variants" in text_labels
     assert any(node.kind == "scroll" for node in nodes)
-    file_picker = next(node for node in nodes if node.accessibility_label == "Choose a file")
-    file_picker.on_click(None)
-    assert file_picker.accessibility_value == "example.pdf"
 
 
 @pytest.mark.parametrize("width,height", [(820, 461), (1067, 600), (1366, 768)])
 def test_gallery_fits_desktop_windows(width, height):
-    root = App()
+    root = ComponentGallery().build()
     LayoutEngine().layout(root, Rect(0, 0, width, height))
     nodes = []
     pending = [root]
@@ -116,70 +88,27 @@ def test_gallery_fits_desktop_windows(width, height):
     assert viewport.bounds.bottom <= height - 24
 
 
-def test_gallery_search_category_and_appearance_controls_are_live():
-    root = App()
-
-    def collect_nodes(start):
-        nodes = []
-        pending = [start]
-        while pending:
-            node = pending.pop()
-            nodes.append(node)
-            pending.extend(node.children)
-        return nodes
-
-    dark_button = next(
-        node for node in collect_nodes(root)
-        if node.accessibility_label == "Dark"
-    )
-    dark_button.on_click(None)
+def test_gallery_navigation_changes_the_selected_page():
+    gallery = ComponentGallery()
+    root = gallery.build()
+    pending = [root]
+    nodes = []
+    while pending:
+        node = pending.pop()
+        nodes.append(node)
+        pending.extend(node.children)
+    navigation = next(node for node in nodes if node.text == "Controls")
+    navigation.on_click(None)
     flush_recompositions()
-    root = root._recompose_scope._node
-    assert root.background == NativeTheme.dark().background
-    heading = next(node for node in collect_nodes(root) if node.text == "Yuktara UI")
-    assert heading.text_color == NativeTheme.dark().foreground
-
-    high_contrast_control = next(
-        node for node in collect_nodes(root)
-        if node.accessibility_label == "High contrast"
-    )
-    high_contrast_control.on_click(None)
-    flush_recompositions()
-    root = root._recompose_scope._node
-    assert root._recompose_scope is not None
-    assert NativeTheme.dark().primary != next(
-        node.background for node in collect_nodes(root)
-        if node.accessibility_label == "Create"
-    )
-
-    actions_button = next(
-        node for node in collect_nodes(root)
-        if node.accessibility_label == "Actions" and callable(node.on_click)
-    )
-    actions_button.on_click(None)
-    flush_recompositions()
-    root = root._recompose_scope._node
-    visible_text = {node.text for node in collect_nodes(root) if node.text is not None}
-    assert "Actions" in visible_text
-    assert "Text and forms" not in visible_text
-
-    all_button = next(
-        node for node in collect_nodes(root)
-        if node.accessibility_label == "All" and callable(node.on_click)
-    )
-    all_button.on_click(None)
-    flush_recompositions()
-    root = root._recompose_scope._node
-    search_field = next(
-        node for node in collect_nodes(root)
-        if node.accessibility_label == "Search components and examples"
-    )
-    search_field.on_text_input(SimpleNamespace(text="Date and time"))
-    flush_recompositions()
-    root = root._recompose_scope._node
-    visible_text = {node.text for node in collect_nodes(root) if node.text is not None}
-    assert "Date and time" in visible_text
-    assert "Create" not in visible_text
+    root = gallery.build()
+    pending = [root]
+    nodes = []
+    while pending:
+        node = pending.pop()
+        nodes.append(node)
+        pending.extend(node.children)
+    assert any(node.text == "Controls" for node in nodes)
+    assert any(node.text == "Text input" for node in nodes)
 
 
 def test_box_centers_text_and_validates_content():
@@ -215,9 +144,9 @@ def test_run_app_applies_automatic_window_size_and_theme(monkeypatch):
     monkeypatch.setattr(application, "DesktopApp", FakeDesktopApp)
     monkeypatch.setattr(application, "_default_window_size", lambda: (960, 540))
     theme = NativeTheme()
-    run_app(App, title="Example", theme=theme)
+    run_app(ComponentGallery, title="Example", theme=theme)
 
     assert captured["title"] == "Example"
     assert (captured["width"], captured["height"]) == (960, 540)
     assert captured["theme"] is theme
-    assert captured["screen"] is App
+    assert captured["screen"] is ComponentGallery

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
 from ..layout.engine import hit_test
 from ..layout.node import LayoutNode
@@ -41,14 +42,25 @@ class InputDispatcher:
         "combobox", "tab", "radio-group", "radiogroup", "segment",
     })
 
-    def __init__(self, root: LayoutNode, overlays=None):
+    def __init__(
+        self,
+        root: LayoutNode,
+        overlays=None,
+        *,
+        on_touch_scroll_end: Callable[[list[LayoutNode], float, float], None] | None = None,
+    ):
         self.root = root
         self.overlays = overlays
+        if on_touch_scroll_end is not None and not callable(on_touch_scroll_end):
+            raise TypeError("on_touch_scroll_end must be callable or None")
+        self.on_touch_scroll_end = on_touch_scroll_end
         self._pressed: dict[tuple[str, int], LayoutNode] = {}
         self._hover: dict[tuple[str, int], LayoutNode] = {}
         self._touch_scroll: dict[tuple[str, int], list[LayoutNode]] = {}
         self._touch_origins: dict[tuple[str, int], tuple[float, float]] = {}
         self._touch_positions: dict[tuple[str, int], tuple[float, float]] = {}
+        self._touch_timestamps: dict[tuple[str, int], int] = {}
+        self._touch_velocity: dict[tuple[str, int], tuple[float, float]] = {}
         self._touch_dragged: set[tuple[str, int]] = set()
         self.focused: LayoutNode | None = None
         self._keyboard_modality = False
@@ -121,6 +133,8 @@ class InputDispatcher:
         self._touch_scroll.pop(key, None)
         self._touch_origins.pop(key, None)
         self._touch_positions.pop(key, None)
+        self._touch_timestamps.pop(key, None)
+        self._touch_velocity.pop(key, None)
         self._touch_dragged.discard(key)
 
     @staticmethod
@@ -415,7 +429,18 @@ class InputDispatcher:
                     dx = previous_pos[0] - p.x
                     dy = previous_pos[1] - p.y
                     self._scroll_chain_by(self._touch_scroll[key], dx, dy)
+                    previous_time = self._touch_timestamps.get(key, 0)
+                    elapsed_ns = event.timestamp_ns - previous_time
+                    if elapsed_ns > 0:
+                        seconds = elapsed_ns / 1_000_000_000
+                        old_vx, old_vy = self._touch_velocity.get(key, (0.0, 0.0))
+                        blend = min(1.0, seconds * 18.0)
+                        self._touch_velocity[key] = (
+                            old_vx + ((dx / seconds) - old_vx) * blend,
+                            old_vy + ((dy / seconds) - old_vy) * blend,
+                        )
                 self._touch_positions[key] = (p.x, p.y)
+                self._touch_timestamps[key] = event.timestamp_ns
             current_hover = previous
             if captured is None:
                 previous, current_hover = self._update_hover(key, target, event)
@@ -432,13 +457,22 @@ class InputDispatcher:
                     self._touch_scroll[key] = scroll_chain
                     self._touch_origins[key] = (p.x, p.y)
                     self._touch_positions[key] = (p.x, p.y)
+                    self._touch_timestamps[key] = event.timestamp_ns
             handled = self._invoke(target, "on_pointer_down", event) if target else False
             return DispatchResult(target, previous, previous, handled or target is not None)
 
         if event.type == EventType.POINTER_UP:
             pressed = self._pressed.pop(key, None)
             was_touch_drag = key in self._touch_dragged
+            scroll_chain = self._touch_scroll.get(key)
+            velocity = self._touch_velocity.get(key, (0.0, 0.0))
             self._clear_touch_state(key)
+            if (
+                was_touch_drag
+                and scroll_chain
+                and self.on_touch_scroll_end is not None
+            ):
+                self.on_touch_scroll_end(scroll_chain, *velocity)
             handled = False
             if pressed is not None:
                 cb = getattr(pressed, "on_pointer_up", None)

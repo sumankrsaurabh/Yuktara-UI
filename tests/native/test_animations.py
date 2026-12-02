@@ -257,6 +257,34 @@ def test_animate_float_as_state_accepts_spring_spec_and_named_easing():
     runtime.stop()
 
 
+def test_reduced_motion_finishes_compose_animations_and_skips_new_tweens():
+    from yuktara_ui.native.compose.animations import animate_float_as_state
+    from yuktara_ui.native.compose.state import composable, mutable_state_of
+
+    target = mutable_state_of(0.0)
+
+    @composable
+    def screen():
+        value = animate_float_as_state(target.value, duration_ms=100)
+        return LayoutNode.box(opacity=value.value)
+
+    runtime = NativeRuntime(screen, FakeRenderer(), 120, 80)
+    runtime.start()
+    target.value = 1.0
+    runtime.process_pending()
+    assert runtime.animation_clock._animations
+
+    runtime.set_reduced_motion(True)
+    assert runtime.root.opacity == 1.0
+    assert runtime.animation_clock._animations == {}
+
+    target.value = 0.0
+    runtime.process_pending()
+    assert runtime.root.opacity == 0.0
+    assert runtime.animation_clock._animations == {}
+    runtime.stop()
+
+
 def test_easing_curves_have_expected_endpoints():
     for easing in ("ease_in_sine", "ease_out_quint", "ease_out_back", "ease_out_bounce"):
         assert AnimationManager.EASINGS[easing](0.0) == pytest.approx(0.0)

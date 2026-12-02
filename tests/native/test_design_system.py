@@ -335,11 +335,7 @@ def test_surface_variants_use_semantic_container_roles():
     assert glass.border_color == theme.glass_border
     assert glass.radius == theme.radius_2xl + theme.space_4
     assert glass.border_width == 1.5
-    liquid = Surface(variant="liquid", theme=theme).build()
-    assert liquid.background == theme.liquid_surface
-    assert liquid.radius == theme.radius_2xl + theme.space_4
-    assert liquid.backdrop_blur > 0
-    assert callable(liquid.paint_callback)
+    assert glass.backdrop_blur > 0
 
 
 @pytest.mark.parametrize(("inner", "inset"), [(4, 8), (8, 16), (0, 0)])
@@ -367,29 +363,6 @@ def test_card_uses_the_smallest_inset_for_asymmetric_nested_corners():
     ).build()
 
     assert card.radius == theme.radius_small + 8
-
-
-def test_liquid_surface_paints_a_tinted_wash_and_specular_highlight():
-    theme = NativeTheme()
-    node = Surface(variant="liquid", theme=theme).build()
-    node.bounds = type(node.bounds)(0, 0, 320, 120)
-    calls = []
-
-    class Renderer:
-        def draw_linear_gradient_rect(self, *args, **kwargs):
-            calls.append((args, kwargs))
-
-    node.paint_callback(Renderer(), node)
-    assert len(calls) == 2
-    assert [color & 0xFFFFFF for color in calls[0][0][4]] == [
-        theme.liquid_cyan & 0xFFFFFF,
-        theme.liquid_blue & 0xFFFFFF,
-        theme.liquid_violet & 0xFFFFFF,
-    ]
-    assert calls[0][1]["radius"] > calls[1][1]["radius"]
-    assert calls[0][1]["vertical"] is True
-    assert calls[0][0][3] > calls[1][0][3]
-    assert calls[1][0][3] == pytest.approx(2)
 
 
 def test_skia_renderer_draws_rounded_linear_gradient():
@@ -451,6 +424,58 @@ def test_skia_renderer_draws_rounded_linear_gradient():
     assert calls[1][1:] == ((10, 20, 100, 8), 4, 4, calls[0][1])
 
 
+def test_skia_renderer_draws_rounded_radial_gradient():
+    from yuktara_ui.native.rendering.renderer import SkiaRenderer
+
+    calls = []
+
+    class Paint:
+        def __init__(self, **_kwargs):
+            pass
+
+        def setShader(self, shader):
+            self.shader = shader
+
+    class Rect:
+        @staticmethod
+        def MakeXYWH(*args):
+            return args
+
+    class Point:
+        def __init__(self, x, y):
+            self.x, self.y = x, y
+
+    class GradientShader:
+        @staticmethod
+        def MakeRadial(center, radius, colors, positions, tile_mode):
+            result = (center, radius, colors, positions, tile_mode)
+            calls.append(("gradient", result))
+            return result
+
+    class Canvas:
+        def drawRoundRect(self, rect, rx, ry, paint):
+            calls.append(("round_rect", rect, rx, ry, paint.shader))
+
+    class FakeSkia:
+        class TileMode:
+            kClamp = "clamp"
+
+    FakeSkia.Paint = Paint
+    FakeSkia.Rect = Rect
+    FakeSkia.Point = Point
+    FakeSkia.GradientShader = GradientShader
+
+    renderer = object.__new__(SkiaRenderer)
+    renderer._skia = FakeSkia
+    renderer._canvas = Canvas()
+    colors = (0x8800AFA0, 0x20477CF5, 0x008A5CF6)
+    renderer.draw_radial_gradient_rect(10, 20, 100, 80, 50, 60, 120, colors, radius=8)
+    assert calls[0][0] == "gradient"
+    assert calls[0][1][2] == list(colors)
+    assert calls[1][0] == "round_rect"
+    assert calls[1][1:] == ((10, 20, 100, 80), 8, 8, calls[0][1])
+
+
 def test_surface_rejects_invalid_variant_and_negative_padding():
     with pytest.raises(ValueError, match="variant"):
         Surface(variant="unsupported")
@@ -462,24 +487,23 @@ def test_surface_rejects_invalid_variant_and_negative_padding():
     ("outlined", "surface", True),
     ("filled", "surface_container_low", False),
     ("flat", "surface", False),
-    ("elevated", "surface_container_low", False),
+    ("elevated", "surface_container_high", False),
     ("glass", "glass_surface", True),
-    ("liquid", "liquid_surface", True),
 ])
 def test_card_variants_use_shared_surface_and_shape_tokens(variant, background, bordered):
     from yuktara_ui.native import Card
     theme = NativeTheme()
     node = Card(variant=variant, theme=theme).build()
     assert node.background == getattr(theme, background)
-    expected_inner_radius = (
-        theme.radius_extra_large if variant in {"glass", "liquid"} else theme.radius_small
-    )
+    expected_inner_radius = theme.radius_extra_large if variant == "glass" else theme.radius_small
     assert node.radius == expected_inner_radius + theme.space_4
     assert node.border_width == (
-        1.5 if variant in {"glass", "liquid"} else 1 if bordered else 0
+        1.5 if variant == "glass" else 1 if bordered else 0
     )
+    if variant == "glass":
+        assert node.backdrop_blur > 0
     assert node.accessibility_role == "group"
-    assert callable(node.paint_callback) is (variant == "liquid")
+    assert node.paint_callback is None
 
 
 def test_card_legacy_bordered_flag_remains_compatible():
@@ -514,6 +538,9 @@ def test_card_outline_paints_above_children_without_changing_content_insets():
     assert card.padding.left == card.padding.right == 0
     assert renderer.mock_calls[-1][0] == "draw_stroke_rect"
     assert renderer.draw_stroke_rect.call_args.kwargs["stroke_width"] == card.border_width
+    assert renderer.draw_stroke_rect.call_args.kwargs["radius"] == max(
+        0, card.radius - card.border_width / 2
+    )
 
 
 @pytest.mark.parametrize("kwargs,match", [

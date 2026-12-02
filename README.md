@@ -68,11 +68,32 @@ run_app(App)
 # run_app(App, renderer_backend="opengl")
 ```
 
-Run the included button showcase, which demonstrates text-button variants,
-sizes and states, icon-button styles, and floating action buttons:
+For shorter Jetpack Compose-style code, use the object-oriented Compose DSL:
+
+```python
+from yuktara_ui import Composable, UI, run_app
+
+
+class Counter(Composable):
+    def render(self):
+        count = self.state(0)
+        return UI.Column(
+            UI.Text(f"Count: {count.value}", role="headline"),
+            UI.Button(
+                "Increment",
+                on_click=lambda _event: count.update(lambda value: value + 1),
+            ),
+        )
+
+
+run_app(Counter().build)
+```
+
+Run the interactive native component gallery to explore the library's
+controls, layouts, data views, navigation, product patterns, and surfaces:
 
 ```bash
-python examples/blank_window.py
+python -m examples.component_gallery
 ```
 
 ## Development checks

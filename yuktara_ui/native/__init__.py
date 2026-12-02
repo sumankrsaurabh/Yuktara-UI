@@ -74,6 +74,7 @@ from .colors import (
     colors_for_scheme,
     contrast_failures,
     contrast_ratio,
+    fallback_argb,
     resolve_scheme,
 )
 from .composition_local import CompositionLocal, CompositionLocalProvider, LocalRules, LocalTheme
@@ -86,6 +87,7 @@ __all__ += [
     "IntentColors", "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors",
     "apply_state_layer", "audit_contrast", "colors_for_scheme", "contrast_failures",
     "contrast_ratio", "resolve_scheme",
+    "fallback_argb",
     "Alignment", "Constraints", "Insets", "MainAxisAlignment",
     "Point", "Rect", "Size", "LayoutEngine", "LayoutNode",
     "Modifier", "CompositionLocal", "CompositionLocalProvider", "LocalRules", "LocalTheme",
@@ -105,6 +107,27 @@ __all__ += [
     "AnimationClock", "DEFAULT_CLOCK", "animate_float_as_state",
     "RecomposeScope", "State", "Subscription", "composable",
     "flush_recompositions", "mutable_state_of", "remember",
+]
+
+from .compose.dsl import (
+    UI,
+    ComposeBox,
+    ComposeButton,
+    ComposeColumn,
+    ComposeRow,
+    ComposeText,
+    Composable,
+    StatefulComposable,
+)
+__all__ += [
+    "UI",
+    "ComposeBox",
+    "ComposeButton",
+    "ComposeColumn",
+    "Composable",
+    "ComposeRow",
+    "StatefulComposable",
+    "ComposeText",
 ]
 
 from .text import (ParagraphStyle, TextCluster, TextLayout, TextLine, TextMeasurer,

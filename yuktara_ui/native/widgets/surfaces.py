@@ -27,44 +27,9 @@ def _nonnegative_number(value: float, name: str) -> float:
     return result
 
 
-def _paint_liquid_highlight(renderer, node: LayoutNode, theme: NativeTheme) -> None:
-    bounds = node.bounds
-    inset = max(2.0, node.radius * 0.12)
-    width = max(0.0, bounds.width - inset * 2)
-    height = max(0.0, bounds.height - inset * 2)
-    if width < 24 or height < 12:
-        return
-
-    def tinted(color: int, alpha: int) -> int:
-        return (alpha << 24) | (color & 0xFFFFFF)
-
-    gradient = getattr(renderer, "draw_linear_gradient_rect", None)
-    if callable(gradient):
-        gradient(
-            bounds.x + inset, bounds.y + inset, width, height,
-            (
-                tinted(theme.liquid_cyan, 0x12),
-                tinted(theme.liquid_blue, 0x08),
-                tinted(theme.liquid_violet, 0x12),
-            ),
-            radius=max(0.0, node.radius - inset),
-            vertical=True,
-        )
-        gradient(
-            bounds.x + inset * 2, bounds.y + inset,
-            max(0.0, width - inset * 4), min(2.0, height / 8),
-            (
-                tinted(theme.liquid_cyan, 0x88),
-                tinted(theme.liquid_blue, 0x38),
-                tinted(theme.liquid_violet, 0x05),
-            ),
-            radius=1.0,
-        )
-
-
 @dataclass
 class Surface:
-    """A semantic themed surface, including Yuktara's liquid-glass finish."""
+    """A semantic themed surface."""
     children: Sequence[object] = ()
     variant: str = "base"
     padding: float | Insets | None = None
@@ -74,7 +39,7 @@ class Surface:
     key: str | None = None
 
     VARIANTS = frozenset({
-        "lowest", "low", "base", "high", "highest", "outlined", "glass", "liquid",
+        "lowest", "low", "base", "high", "highest", "outlined", "glass",
     })
 
     def __post_init__(self):
@@ -95,6 +60,12 @@ class Surface:
 
     def build(self) -> LayoutNode:
         t = self.theme
+        radius = (
+            self.radius if self.radius is not None else nested_radius(
+                t.radius_2xl if self.variant == "glass" else t.radius_small,
+                min(self.padding.top, self.padding.right, self.padding.bottom, self.padding.left),
+            )
+        )
         backgrounds = {
             "lowest": t.surface_container_lowest,
             "low": t.surface_container_low,
@@ -103,28 +74,16 @@ class Surface:
             "highest": t.surface_container_highest,
             "outlined": t.surface,
             "glass": t.glass_surface,
-            "liquid": t.liquid_surface,
         }
         outlined = self.variant == "outlined"
-        glass = self.variant in {"glass", "liquid"}
+        glass = self.variant == "glass"
         node = LayoutNode.column(
             *[_node(child) for child in self.children],
             spacing=self.spacing,
             padding=self.padding,
             background=backgrounds[self.variant],
-            radius=(
-                self.radius if self.radius is not None else nested_radius(
-                    t.radius_2xl if glass else t.radius_small,
-                    min(
-                        self.padding.top,
-                        self.padding.right,
-                        self.padding.bottom,
-                        self.padding.left,
-                    ),
-                )
-            ),
+            radius=radius,
             border_color=(
-                t.liquid_edge if self.variant == "liquid" else
                 t.glass_border if glass else
                 t.outline_variant if outlined else None
             ),
@@ -134,11 +93,7 @@ class Surface:
             accessibility_role="group",
         )
         if glass:
-            node.backdrop_blur = 12.0 if self.variant == "glass" else 22.0
-        if self.variant == "liquid":
-            node.paint_callback = lambda renderer, painted_node: _paint_liquid_highlight(
-                renderer, painted_node, t
-            )
+            node.backdrop_blur = 18.0
         return node
 
 
@@ -413,7 +368,7 @@ class AppBar:
 
 @dataclass
 class Card:
-    """Content container with semantic fills and an optional liquid-glass finish."""
+    """Content container with semantic fills."""
     children: Sequence[object] = ()
     padding: float | Insets | None = None
     spacing: float | None = None
@@ -424,7 +379,7 @@ class Card:
     variant: str | None = None
     key: str | None = None
 
-    VARIANTS = frozenset({"outlined", "filled", "flat", "elevated", "glass", "liquid"})
+    VARIANTS = frozenset({"outlined", "filled", "flat", "elevated", "glass"})
 
     def __post_init__(self):
         if self.variant is not None and self.variant not in self.VARIANTS:
@@ -451,20 +406,18 @@ class Card:
             "outlined": t.surface,
             "filled": t.surface_container_low,
             "flat": t.surface,
-            "elevated": t.surface_container_low,
+            "elevated": t.surface_container_high,
             "glass": t.glass_surface,
-            "liquid": t.liquid_surface,
         }
         has_border = (
-            variant in {"outlined", "glass", "liquid"}
+            variant in {"outlined", "glass"}
             if self.variant is not None else self.bordered
         )
         border_color = (
-            t.liquid_edge if variant == "liquid" else
             t.glass_border if variant == "glass" else
             t.outline_variant if self.variant is not None else t.border
         )
-        border_width = 1.5 if variant in {"glass", "liquid"} else 1 if has_border else 0
+        border_width = 1.5 if variant == "glass" else 1 if has_border else 0
         node = LayoutNode.column(
             *[_node(child) for child in self.children],
             spacing=self.spacing,
@@ -475,7 +428,7 @@ class Card:
                     if self.radius is not None
                     else nested_radius(
                         t.radius_extra_large
-                        if variant in {"glass", "liquid"}
+                        if variant == "glass"
                         else t.radius_small,
                         min(
                             self.padding.top,
@@ -491,10 +444,6 @@ class Card:
             key=self.key,
             accessibility_role="group",
         )
-        if variant in {"glass", "liquid"}:
-            node.backdrop_blur = 12.0 if variant == "glass" else 22.0
-        if variant == "liquid":
-            node.paint_callback = lambda renderer, painted_node: _paint_liquid_highlight(
-                renderer, painted_node, t
-            )
+        if variant == "glass":
+            node.backdrop_blur = 18.0
         return node

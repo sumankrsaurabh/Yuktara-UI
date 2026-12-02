@@ -44,13 +44,8 @@
       "inverse-surface": { "$type": "color", "$value": "#1E293B" },
       "inverse-on-surface": { "$type": "color", "$value": "#F5F7FA" },
       "scrim": { "$type": "color", "$value": "#00000066" },
-      "glass-surface": { "$type": "color", "$value": "#FFFFFFDF" },
-      "glass-border": { "$type": "color", "$value": "#FFFFFFBF" },
-      "liquid-surface": { "$type": "color", "$value": "#F4FFFF66" },
-      "liquid-cyan": { "$type": "color", "$value": "#42E8D0" },
-      "liquid-blue": { "$type": "color", "$value": "#54A8FF" },
-      "liquid-violet": { "$type": "color", "$value": "#9B7BFF" },
-      "liquid-edge": { "$type": "color", "$value": "#D7FFFF99" }
+      "glass-surface": { "$type": "color", "$value": "#FFFFFF66" },
+      "glass-border": { "$type": "color", "$value": "#FFFFFF99" }
     },
     "dark": {
       "background": { "$type": "color", "$value": "#11161F" },
@@ -95,13 +90,8 @@
       "inverse-surface": { "$type": "color", "$value": "#E8EEF7" },
       "inverse-on-surface": { "$type": "color", "$value": "#1B2330" },
       "scrim": { "$type": "color", "$value": "#00000099" },
-      "glass-surface": { "$type": "color", "$value": "#26303FDD" },
-      "glass-border": { "$type": "color", "$value": "#90A0B080" },
-      "liquid-surface": { "$type": "color", "$value": "#20345366" },
-      "liquid-cyan": { "$type": "color", "$value": "#42E8D0" },
-      "liquid-blue": { "$type": "color", "$value": "#54A8FF" },
-      "liquid-violet": { "$type": "color", "$value": "#9B7BFF" },
-      "liquid-edge": { "$type": "color", "$value": "#D7FFFF99" }
+      "glass-surface": { "$type": "color", "$value": "#26303FAD" },
+      "glass-border": { "$type": "color", "$value": "#B9D7FF80" }
     }
   },
   "shape": {
