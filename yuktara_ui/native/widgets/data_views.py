@@ -1,13 +1,17 @@
 """Data views: Table and TreeView."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Sequence
 
+from ..design_rules import LayoutRules
 from ..layout import Alignment, Insets, LayoutNode
 from ..theme import NativeTheme
 from ._base import _node, _text_node
+from ._lucide import lucide_icon_node
 from ._keycodes import (
     _ACTIVATE_KEYS,
     _KEY_DOWN,
@@ -36,6 +40,10 @@ def _nonnegative_number(value: float, name: str) -> float:
     return result
 
 
+def _rules(theme: NativeTheme) -> LayoutRules:
+    return getattr(theme, "rules", LayoutRules())
+
+
 @dataclass
 class Table:
     """Accessible table built from native rows and weighted cell containers."""
@@ -44,10 +52,10 @@ class Table:
     column_widths: Sequence[float] | None = None
     row_height: float | None = None
     header_height: float | None = None
-    cell_padding: float = 9
+    cell_padding: float = 8
     border_color: int | None = None
     striped: bool = True
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     accessibility_label: str = "Table"
     key: str | None = None
 
@@ -97,6 +105,7 @@ class Table:
 
     def build(self) -> LayoutNode:
         t = self.theme
+        rules = _rules(t)
         col_count = len(self.headers) if self.headers is not None else len(self.rows[0])
         weights = self.column_widths or (1.0,) * col_count
         border = self.border_color if self.border_color is not None else t.border
@@ -122,7 +131,10 @@ class Table:
                 cell = LayoutNode.box(
                     child,
                     weight=weights[column_index],
-                    padding=Insets.all(self.cell_padding),
+                    padding=Insets.symmetric(
+                        horizontal=self.cell_padding,
+                        vertical=rules.space(2),
+                    ),
                     background=(
                         t.surface_variant if header else
                         (t.surface if not self.striped or index % 2 == 0 else t.background)
@@ -133,13 +145,18 @@ class Table:
                     accessibility_label=cell_label,
                 )
                 cells.append(cell)
-            return LayoutNode.row(
+            row = LayoutNode.row(
                 *cells,
                 spacing=0,
                 height=(self.header_height if header else self.row_height),
                 cross_align=Alignment.STRETCH,
                 accessibility_role="row",
             )
+            minimum = self.header_height if header else self.row_height
+            row.min_height = (
+                minimum if minimum is not None else rules.control_height("large")
+            )
+            return row
 
         if self.headers is not None:
             row_nodes.append(make_row(self.headers, header=True))
@@ -147,6 +164,8 @@ class Table:
         return LayoutNode.column(
             *row_nodes,
             spacing=0,
+            background=t.surface,
+            radius=t.radius_small,
             key=self.key,
             accessibility_role="table",
             accessibility_label=self.accessibility_label,
@@ -183,8 +202,8 @@ class TreeView:
     expanded: Sequence[str] = ()
     on_select: Callable[[TreeItem], None] | None = None
     width: float | None = None
-    indent: float = 18
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    indent: float = 16
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     accessibility_label: str = "Tree view"
     key: str | None = None
 
@@ -308,23 +327,48 @@ class TreeView:
         for row_index, (item, key, item_parent, item_depth) in enumerate(entries):
             has_children = bool(item.children)
             is_expanded = key in self._expanded
-            marker = ("▾ " if is_expanded else "▸ ") if has_children else "  "
             selected = self.selected == key
-            row_node = _text_node(
-                marker + item.label,
+            marker = (
+                lucide_icon_node(
+                    "chevron-down" if is_expanded else "chevron-right",
+                    self.theme.type_label_large,
+                    self.theme.muted,
+                )
+                if has_children
+                else LayoutNode.box(
+                    width=self.theme.type_label_large,
+                    height=self.theme.type_label_large,
+                )
+            )
+            marker.accessibility_hidden = True
+            label = _text_node(
+                item.label,
                 color=(
                     self.theme.disabled_text if item.disabled else
                     self.theme.primary if selected else self.theme.foreground
                 ),
                 size=self.theme.type_body_medium,
                 font=self.theme.font,
-                padding=Insets(5, 8, 5, 8 + item_depth * self.indent),
+                wrap=False,
+            )
+            label.weight = 1.0
+            row_node = LayoutNode.row(
+                marker,
+                label,
+                spacing=self.theme.space_2,
+                padding=Insets(
+                    _rules(self.theme).space(2),
+                    _rules(self.theme).space(2),
+                    _rules(self.theme).space(2),
+                    _rules(self.theme).space(2) + item_depth * self.indent,
+                ),
                 background=self.theme.primary_soft if selected else None,
                 radius=self.theme.radius_small,
-                role="treeitem",
-                label=item.label,
-                selected=selected,
-                disabled=item.disabled,
+                cross_align=Alignment.CENTER,
+                accessibility_role="treeitem",
+                accessibility_label=item.label,
+                accessibility_selected=selected,
+                accessibility_disabled=item.disabled,
                 key=key,
                 on_click=(
                     None if item.disabled else
@@ -347,12 +391,14 @@ class TreeView:
             self._root.children = self._flatten(self.items)
 
     def build(self) -> LayoutNode:
+        rules = _rules(self.theme)
         self._root = LayoutNode.column(
             *self._flatten(self.items),
-            spacing=2,
+            spacing=rules.space(1),
             width=self.width,
-            padding=Insets.all(5),
+            padding=Insets.all(rules.space(2)),
             background=self.theme.surface,
+            radius=self.theme.radius_small,
             key=self.key,
             accessibility_role="tree",
             accessibility_label=self.accessibility_label,

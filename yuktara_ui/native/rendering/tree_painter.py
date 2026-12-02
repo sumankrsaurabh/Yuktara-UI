@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from ..typography import FontConfig
+from ..._generated_design_tokens import TOKEN_COLOR_LIGHT_FOREGROUND, TOKEN_COLOR_LIGHT_MUTED
+from .backend import RenderBackend
 
 
 def parse_color(value):
@@ -35,7 +37,12 @@ def apply_opacity(color, opacity):
 class LayoutTreePainter:
     """Paint backgrounds and text in tree order; children appear above parents."""
 
-    def __init__(self, renderer, *, default_text_color=0xFF202735):
+    def __init__(
+        self,
+        renderer: RenderBackend,
+        *,
+        default_text_color=TOKEN_COLOR_LIGHT_FOREGROUND,
+    ):
         self.renderer = renderer
         self.default_text_color = default_text_color
 
@@ -60,37 +67,88 @@ class LayoutTreePainter:
             child_opacity = opacity
 
         try:
+            background_bounds = (
+                node.background_bounds
+                if node.fit_background_to_content
+                and node.background_bounds.height > 0
+                else r
+            )
+            if node.backdrop_blur > 0 and r.width > 0 and r.height > 0:
+                blur_backdrop = getattr(self.renderer, "draw_backdrop_blur", None)
+                if callable(blur_backdrop):
+                    blur_backdrop(
+                        background_bounds.x,
+                        background_bounds.y,
+                        background_bounds.width,
+                        background_bounds.height,
+                        sigma=node.backdrop_blur,
+                        radius=node.radius,
+                    )
             if node.background is not None and r.width > 0 and r.height > 0:
                 self.renderer.draw_rect(
-                    r.x, r.y, r.width, r.height,
+                    background_bounds.x, background_bounds.y,
+                    background_bounds.width, background_bounds.height,
                     apply_opacity(node.background, opacity),
                     radius=node.radius,
                 )
-            if (node.border_color is not None and node.border_width > 0
-                    and r.width > 0 and r.height > 0):
-                draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
-                if callable(draw_stroke):
-                    inset = node.border_width / 2
-                    draw_stroke(
-                        r.x + inset, r.y + inset,
-                        max(0.0, r.width - node.border_width),
-                        max(0.0, r.height - node.border_width),
-                        apply_opacity(node.border_color, opacity),
-                        stroke_width=node.border_width,
-                        radius=node.radius,
-                    )
-
             if node.paint_callback is not None:
                 node.paint_callback(self.renderer, node)
 
             if node.text is not None:
                 self._paint_node_text(node, opacity)
 
-            self._paint_children(node, child_opacity)
+            clip_rounded_rect = getattr(self.renderer, "clip_rounded_rect", None)
+            clip_children = (
+                node.background is not None
+                and node.radius > 0
+                and bool(node.children)
+                and callable(clip_rounded_rect)
+                and callable(getattr(self.renderer, "save", None))
+                and callable(getattr(self.renderer, "restore", None))
+            )
+            if clip_children:
+                clip_bounds = background_bounds
+                self.renderer.save()
+                try:
+                    clip_rounded_rect(
+                        clip_bounds.x,
+                        clip_bounds.y,
+                        clip_bounds.width,
+                        clip_bounds.height,
+                        node.radius,
+                    )
+                    self._paint_children(node, child_opacity)
+                finally:
+                    self.renderer.restore()
+            else:
+                self._paint_children(node, child_opacity)
+            self._paint_node_border(node, background_bounds, opacity)
             self._paint_focus_ring(node, opacity)
         finally:
             if layered:
                 self.renderer.restore()
+
+    def _paint_node_border(self, node, bounds, opacity):
+        """Paint outlines above descendants so child surfaces cannot obscure them."""
+        draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
+        if (
+            node.border_color is None
+            or node.border_width <= 0
+            or bounds.width <= 0
+            or bounds.height <= 0
+            or not callable(draw_stroke)
+        ):
+            return
+        inset = node.border_width / 2
+        draw_stroke(
+            bounds.x + inset,
+            bounds.y + inset,
+            max(0.0, bounds.width - node.border_width),
+            max(0.0, bounds.height - node.border_width),
+            apply_opacity(node.border_color, opacity),
+            stroke_width=node.border_width,
+            radius=node.radius,
+        )
 
     def _paint_node_text(self, node, opacity):
         font = FontConfig(family=node.font_family, size=node.font_size, weight=node.font_weight)
@@ -112,7 +170,14 @@ class LayoutTreePainter:
 
         try:
             origin_x = area.x - node.text_scroll_x
-            origin_y = area.y - node.text_scroll_y
+            vertical_offset = 0.0
+            if layout is not None and node.text_vertical_align != "start":
+                remaining_height = max(0.0, area.height - layout.height)
+                if node.text_vertical_align == "center":
+                    vertical_offset = remaining_height / 2
+                else:
+                    vertical_offset = remaining_height
+            origin_y = area.y + vertical_offset - node.text_scroll_y
             self._paint_text_selection(node, opacity, layout, origin_x, origin_y)
 
             if layout is not None:
@@ -134,7 +199,21 @@ class LayoutTreePainter:
                         base_x = area.x
                     x = base_x + line.x_offset - node.text_scroll_x
 
-                    if line.paint_runs:
+                    clusters = getattr(line, "clusters", ())
+                    if node.text_letter_spacing and clusters:
+                        for cluster in clusters:
+                            start = cluster.start - line.start
+                            end = cluster.end - line.start
+                            text = line.text[start:end]
+                            if text:
+                                self.renderer.draw_text(
+                                    text,
+                                    x + cluster.x,
+                                    origin_y + line.baseline,
+                                    color=default_color,
+                                    font=font,
+                                )
+                    elif line.paint_runs:
                         self._paint_text_runs(line, x, origin_y, default_color, opacity)
                     elif line.glyph_runs:
                         if not callable(draw_glyph_run):
@@ -334,7 +413,7 @@ class LayoutTreePainter:
 
     def _paint_focus_ring(self, node, opacity):
         draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
-        if not node.accessibility_focused or node.focus_ring_width <= 0 or not callable(draw_stroke):
+        if not node.focus_visible or node.focus_ring_width <= 0 or not callable(draw_stroke):
             return
         r = node.bounds
         if r.width <= 0 or r.height <= 0 or opacity <= 0:
@@ -353,7 +432,7 @@ class LayoutTreePainter:
         """Paint a subtle vertical/horizontal thumb when content overflows."""
         if not hasattr(self.renderer, "draw_rect"):
             return
-        thumb = 0x9964748B
+        thumb = apply_opacity(TOKEN_COLOR_LIGHT_MUTED, 0.5)
         v = node.content_bounds
         if node.max_scroll_y > 0 and v.height > 0:
             thickness = 4.0

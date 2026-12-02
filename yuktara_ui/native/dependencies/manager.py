@@ -488,6 +488,51 @@ def system_sdl3_library() -> str | None:
     return None
 
 
+def available_sdl3_runtime() -> str | None:
+    """Find a supported system or cached SDL3 runtime without provisioning it."""
+    system_library = system_sdl3_library()
+    if system_library:
+        return system_library
+
+    target_dir = (
+        cache_root()
+        / "native"
+        / "SDL3"
+        / SDL3_VERSION
+        / platform.system().lower()
+        / _architecture().lower()
+    )
+    system = platform.system()
+    if system == "Windows":
+        candidates = [target_dir / "SDL3.dll"]
+    elif system == "Darwin":
+        candidates = [
+            target_dir / "SDL3.framework" / "Versions" / "Current" / "SDL3",
+            target_dir / "SDL3.framework" / "SDL3",
+            target_dir / "SDL3.framework" / "Versions" / "A" / "SDL3",
+            target_dir / "libSDL3.dylib",
+        ]
+    elif system == "Linux":
+        install_dir = target_dir / "install"
+        candidates = list(install_dir.rglob("libSDL3.so"))
+        candidates.extend(install_dir.rglob("libSDL3.so.*"))
+    else:
+        return None
+
+    minimum = _version_code(tuple(map(int, SDL3_VERSION.split("."))))
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            library = ctypes.CDLL(str(candidate))
+        except OSError:
+            continue
+        version = _read_sdl_version(library)
+        if version is not None and version >= minimum:
+            return str(candidate)
+    return None
+
+
 def ensure_sdl3_runtime() -> str:
     """Return a path to SDL3 3.4.20, provisioning it if necessary."""
     system_library = system_sdl3_library()
@@ -539,5 +584,6 @@ def setup_all(*, include_dev: bool = False) -> dict[str, str]:
 __all__ = [
     "DependencyError", "SDL3_VERSION", "SKIA_PYTHON_VERSION", "PYTEST_VERSION",
     "auto_install_enabled", "cache_root", "ensure_python_distribution",
-    "ensure_skia_python", "ensure_sdl3_runtime", "setup_all", "system_sdl3_library",
+    "available_sdl3_runtime", "ensure_skia_python", "ensure_sdl3_runtime",
+    "setup_all", "system_sdl3_library",
 ]

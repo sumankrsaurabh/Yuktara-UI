@@ -7,6 +7,7 @@ import pytest
 from yuktara_ui.design_rules import LayoutRules
 from yuktara_ui.native import (
     BoxWithConstraints,
+    Button,
     CompositionLocal,
     CompositionLocalProvider,
     Constraints,
@@ -15,6 +16,8 @@ from yuktara_ui.native import (
     LocalRules,
     LocalTheme,
     NativeTheme,
+    Surface,
+    TextField,
 )
 
 
@@ -38,6 +41,21 @@ def test_local_theme_and_rules_are_available_during_composition():
         assert LocalRules.current is rules
     assert LocalTheme.current is not theme
     assert LocalRules.current is not rules
+
+
+def test_builtin_components_inherit_the_provided_theme_by_default():
+    theme = NativeTheme.dark()
+    with LocalTheme.provides(theme):
+        button = Button("Save")
+        surface = Surface(variant="low")
+        field = TextField()
+
+    assert button.theme is theme
+    assert button.build().background == theme.primary
+    assert surface.theme is theme
+    assert surface.build().background == theme.surface_container_low
+    assert field.theme is theme
+    assert field.build().background == theme.surface_container_lowest
 
 
 def test_lazy_column_composes_only_window_and_keeps_locals_for_scroll_recomposition():
@@ -74,6 +92,29 @@ def test_lazy_column_empty_and_validation_edges():
         LazyColumn(count=-1, item_content=lambda _index: None)
     with pytest.raises(ValueError):
         LazyColumn(count=1, item_content=lambda _index: None, overscan=-1)
+
+
+def test_lazy_row_virtualizes_visible_items_and_scrolls_horizontally():
+    from yuktara_ui.native import LazyRow
+
+    composed = []
+    lazy = LazyRow(
+        count=100,
+        item_content=lambda index: composed.append(index) or LayoutNode("box"),
+        item_width=20,
+        width=40,
+        height=30,
+        spacing=0,
+        overscan=0,
+    )
+    viewport = lazy.build()
+
+    assert composed == [0, 1, 2]
+    lazy.scroll_to(60)
+
+    assert composed[-3:] == [3, 4, 5]
+    assert viewport.scroll_x == 60
+    assert viewport.scroll_axis == "horizontal"
 
 
 def test_lazy_column_uses_captured_local_spacing_after_provider_exits():

@@ -1,5 +1,5 @@
 """Compatibility export for the integrated native runtime."""
 
-from .compose.runtime import DesktopApp, NativeRuntime
+from .compose.runtime import DesktopApp, NativeRuntime, RuntimeDiagnostics
 
-__all__ = ["NativeRuntime", "DesktopApp"]
+__all__ = ["NativeRuntime", "DesktopApp", "RuntimeDiagnostics"]

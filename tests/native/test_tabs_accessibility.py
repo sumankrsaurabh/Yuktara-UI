@@ -98,4 +98,5 @@ def test_tabs_use_shared_theme_metrics():
     assert tablist.spacing == theme.space_1
     assert tab.padding.left == theme.space_4
     assert tab.padding.top == theme.space_3
+    assert tab.text_vertical_align == "center"
     assert tab.font_size == theme.type_label_large

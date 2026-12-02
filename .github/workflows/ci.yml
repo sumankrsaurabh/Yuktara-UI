@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
         run: python -m pytest -q tests/native
 
       - name: Compile package and examples
-        run: python -m compileall -q yuktara_ui examples/native
+        run: python -m compileall -q yuktara_ui examples scripts
 
       - name: Verify public package import
         run: python -c "import yuktara_ui; print('Yuktara UI import successful')"

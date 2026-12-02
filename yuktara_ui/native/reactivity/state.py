@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import Context, copy_context
 from dataclasses import dataclass, field
+from threading import RLock
 from typing import Callable, Generic, TypeVar
 
 from ..layout import LayoutNode
@@ -12,6 +13,7 @@ T = TypeVar("T")
 
 _ACTIVE_SCOPE: RecomposeScope | None = None
 _DIRTY_SCOPES: list[RecomposeScope] = []
+_DIRTY_SCOPES_LOCK = RLock()
 
 
 class Subscription:
@@ -89,6 +91,7 @@ class RecomposeScope:
     _slots: dict[int, object] = field(default_factory=dict, repr=False)
     _slot_cursor: int = field(default=0, repr=False)
     _context: Context = field(default_factory=copy_context, repr=False)
+    _on_invalidate: Callable[[RecomposeScope], None] | None = field(default=None, repr=False)
 
     def _clear_subscriptions(self) -> None:
         for state in self._subscriptions:
@@ -96,15 +99,32 @@ class RecomposeScope:
         self._subscriptions.clear()
 
     def invalidate(self) -> None:
-        if not self._dirty:
+        with _DIRTY_SCOPES_LOCK:
+            if self._dirty:
+                return
             self._dirty = True
             _DIRTY_SCOPES.append(self)
+        if self._on_invalidate is not None:
+            self._on_invalidate(self)
+
+    def set_invalidation_callback(
+        self, callback: Callable[[RecomposeScope], None] | None
+    ) -> None:
+        if callback is not None and not callable(callback):
+            raise TypeError("invalidation callback must be callable or None")
+        self._on_invalidate = callback
+        if self._node is not None:
+            for child in self._node.children:
+                child_scope = getattr(child, "_recompose_scope", None)
+                if child_scope is not None:
+                    child_scope.set_invalidation_callback(callback)
 
     def compose(self) -> LayoutNode:
         global _ACTIVE_SCOPE
         self._clear_subscriptions()
         self._slot_cursor = 0
-        self._dirty = False
+        with _DIRTY_SCOPES_LOCK:
+            self._dirty = False
         prev_scope = _ACTIVE_SCOPE
         _ACTIVE_SCOPE = self
         try:
@@ -112,12 +132,23 @@ class RecomposeScope:
         finally:
             _ACTIVE_SCOPE = prev_scope
 
+        if self._node is not None:
+            for child in self._node.children:
+                child_scope = getattr(child, "_recompose_scope", None)
+                if child_scope is not None and child_scope._parent is self._node:
+                    child_scope._parent = None
         if self._node is not None and self._parent is not None:
             for idx, child in enumerate(self._parent.children):
                 if child is self._node:
                     self._parent.children[idx] = new_node
                     break
         self._node = new_node
+        new_node._recompose_scope = self
+        for child in new_node.children:
+            child_scope = getattr(child, "_recompose_scope", None)
+            if child_scope is not None:
+                child_scope._parent = new_node
+                child_scope.set_invalidation_callback(self._on_invalidate)
         return new_node
 
 
@@ -139,8 +170,11 @@ def remember(factory: Callable[[], T], *keys: object) -> T:
 def flush_recompositions() -> int:
     """Recompose all invalidated scopes before the next layout/paint pass."""
     count = 0
-    while _DIRTY_SCOPES:
-        scope = _DIRTY_SCOPES.pop(0)
+    while True:
+        with _DIRTY_SCOPES_LOCK:
+            if not _DIRTY_SCOPES:
+                break
+            scope = _DIRTY_SCOPES.pop(0)
         if scope._dirty:
             scope.compose()
             count += 1

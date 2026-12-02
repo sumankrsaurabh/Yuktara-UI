@@ -1,14 +1,17 @@
 """Navigation widgets: NavigationItem, NavigationDrawer and the adaptive NavigationScaffold."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Sequence
 
-from ..design_rules import LayoutRules
-from ..layout import Alignment, Insets, LayoutNode
+from ..design_rules import LayoutRules, nested_radius
+from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment
 from ..theme import NativeTheme
 from ._base import _node
+from ._lucide import lucide_icon_node
 from ._keycodes import _ACTIVATE_KEYS, _unmodified
 from .adaptive import AdaptiveLayout, AdaptiveVariant
 
@@ -73,7 +76,7 @@ class NavigationDrawer:
     footer: object | None = None
     width: float | None = None
     compact: bool = False
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -127,53 +130,97 @@ class NavigationDrawer:
                 t.disabled_text if item.disabled else
                 t.primary if selected else t.foreground
             )
+            for child in node.children:
+                child.text_color = node.text_color
             node.accessibility_selected = selected
 
     def build(self) -> LayoutNode:
         t = self.theme
         r = _rules(t)
-        children = []
+        drawer_children = []
         if self.header is not None:
-            children.append(_node(self.header))
+            drawer_children.append(_node(self.header))
         self._item_nodes = {}
         for item in self.items:
             key = self._key(item)
             selected = self.selected in {key, item.label}
-            prefix = (item.icon + "  ") if item.icon else ""
-            suffix = ("   " + item.badge) if item.badge else ""
-            label = (item.icon or item.label) if self.compact else prefix + item.label + suffix
             action = None if item.disabled else (lambda value=item: self._select(value))
-            node = LayoutNode(
-                "text",
-                key=key,
-                text=label,
-                font_family=t.font.family,
-                font_size=t.type_body_medium,
-                text_color=(
-                    t.disabled_text if item.disabled else
-                    (t.primary if selected else t.foreground)
-                ),
-                text_align="center" if self.compact else "start",
-                padding=Insets.symmetric(vertical=r.space(2.5), horizontal=r.space(3)),
-                background=t.primary_soft if selected else None,
-                radius=t.radius_small,
-                accessibility_role="navigationitem",
-                accessibility_label=item.label,
-                accessibility_disabled=item.disabled,
-                accessibility_selected=selected,
-                on_click=None if action is None else (lambda _event=None, fn=action: fn()),
+            foreground = (
+                t.disabled_text if item.disabled else
+                (t.primary if selected else t.foreground)
             )
+            if item.icon:
+                icon_node = lucide_icon_node(item.icon, r.icon_md, foreground)
+                item_children = [icon_node]
+                if not self.compact:
+                    label = item.label + (f"   {item.badge}" if item.badge else "")
+                    item_children.append(LayoutNode(
+                        "text", text=label, font_family=t.font.family,
+                        font_size=t.type_body_medium, text_color=foreground,
+                        text_wrap=False,
+                    ))
+                node = LayoutNode.row(
+                    *item_children,
+                    spacing=r.space(2),
+                    key=key,
+                    cross_align=Alignment.CENTER,
+                    main_align=MainAxisAlignment.CENTER if self.compact else MainAxisAlignment.START,
+                    padding=Insets.symmetric(vertical=r.space(2), horizontal=r.space(3)),
+                    background=t.primary_soft if selected else None,
+                    radius=t.radius_small,
+                    accessibility_role="navigationitem",
+                    accessibility_label=item.label,
+                    accessibility_disabled=item.disabled,
+                    accessibility_selected=selected,
+                    on_click=None if action is None else (
+                        lambda _event=None, fn=action: fn()
+                    ),
+                )
+            else:
+                node = LayoutNode(
+                    "text",
+                    key=key,
+                    text=item.label + (f"   {item.badge}" if item.badge else ""),
+                    font_family=t.font.family,
+                    font_size=t.type_body_medium,
+                    text_color=foreground,
+                    text_align="center" if self.compact else "start",
+                    padding=Insets.symmetric(vertical=r.space(2), horizontal=r.space(3)),
+                    background=t.primary_soft if selected else None,
+                    radius=t.radius_small,
+                    accessibility_role="navigationitem",
+                    accessibility_label=item.label,
+                    accessibility_disabled=item.disabled,
+                    accessibility_selected=selected,
+                    on_click=None if action is None else (
+                        lambda _event=None, fn=action: fn()
+                    ),
+                )
             _attach_activate_key(node, action)
+            node.min_height = max(t.minimum_touch_target, r.control_height("medium"))
+            node.focus_ring_color = t.focus
+            if not item.disabled:
+                node.on_pointer_enter = lambda _event=None, target=node: setattr(
+                    target, "background", t.primary_soft
+                )
+                node.on_pointer_leave = lambda _event=None, target=node, value=item: setattr(
+                    target,
+                    "background",
+                    t.primary_soft
+                    if self.selected in {self._key(value), value.label}
+                    else None,
+                )
             self._item_nodes[key] = node
-            children.append(node)
+            drawer_children.append(node)
         if self.footer is not None:
-            children.append(_node(self.footer))
+            drawer_children.append(_node(self.footer))
         self._root = LayoutNode.column(
-            *children,
-            spacing=r.space(1.5),
-            padding=Insets.all(r.space(2.5)),
+            *drawer_children,
+            spacing=r.space(2),
+            padding=Insets.all(r.space(2)),
             width=self.width,
             background=t.surface,
+            radius=nested_radius(r.radius_sm, r.space(2)),
             border_color=t.border,
             border_width=1,
             key=self.key,
@@ -197,7 +244,7 @@ class NavigationScaffold:
     drawer_width: float | None = None
     rail_width: float | None = None
     bottom_height: float | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -267,48 +314,100 @@ class NavigationScaffold:
                     t.disabled_text if item.disabled else
                     t.primary if selected else t.foreground
                 )
+                for child in node.children:
+                    child.text_color = node.text_color
                 node.accessibility_selected = selected
 
     def _navigation_item_node(self, item: NavigationItem, mode: str) -> LayoutNode:
         t = self.theme
         r = _rules(t)
         selected = self.selected in {self._key(item), item.label}
-        if mode == "rail":
-            label = item.icon or item.label[:1]
-            padding = Insets.symmetric(vertical=r.space(3), horizontal=r.space(2.5))
-            text_align = "center"
-        elif mode == "bottom":
-            label = ((item.icon + "\n") if item.icon else "") + item.label
-            padding = Insets.symmetric(vertical=r.space(2), horizontal=r.space(1))
-            text_align = "center"
-        else:
-            prefix = (item.icon + "  ") if item.icon else ""
-            suffix = ("   " + item.badge) if item.badge else ""
-            label = prefix + item.label + suffix
-            padding = Insets.symmetric(vertical=r.space(2.5), horizontal=r.space(3))
-            text_align = "start"
         action = None if item.disabled else (lambda value=item: self._select(value))
-        node = LayoutNode(
-            "text",
-            text=label,
-            font_family=t.font.family,
-            font_size=t.type_label_large,
-            text_color=(
-                t.disabled_text if item.disabled else
-                (t.primary if selected else t.foreground)
-            ),
-            text_align=text_align,
-            padding=padding,
-            background=t.primary_soft if selected else None,
-            radius=t.radius_small,
-            weight=1 if mode == "bottom" else 0,
-            accessibility_role="navigationitem",
-            accessibility_label=item.label,
-            accessibility_disabled=item.disabled,
-            accessibility_selected=selected,
-            on_click=None if action is None else (lambda _event=None, fn=action: fn()),
+        foreground = (
+            t.disabled_text if item.disabled else
+            (t.primary if selected else t.foreground)
         )
+        if item.icon:
+            icon_node = lucide_icon_node(
+                item.icon, r.icon_md, foreground
+            )
+            if mode == "rail":
+                children = [icon_node]
+                factory = LayoutNode.column
+                padding = Insets.symmetric(vertical=r.space(3), horizontal=r.space(2))
+            elif mode == "bottom":
+                label_node = LayoutNode(
+                    "text", text=item.label, font_family=t.font.family,
+                    font_size=t.type_label_small, text_color=foreground,
+                    text_align="center", text_wrap=False,
+                )
+                children = [icon_node, label_node]
+                factory = LayoutNode.column
+                padding = Insets.symmetric(vertical=r.space(1), horizontal=r.space(1))
+            else:
+                label_text = item.label + (f"   {item.badge}" if item.badge else "")
+                label_node = LayoutNode(
+                    "text", text=label_text, font_family=t.font.family,
+                    font_size=t.type_body_medium, text_color=foreground,
+                    text_wrap=False,
+                )
+                children = [icon_node, label_node]
+                factory = LayoutNode.row
+                padding = Insets.symmetric(vertical=r.space(2), horizontal=r.space(3))
+            node = factory(
+                *children,
+                spacing=r.space(2),
+                padding=padding,
+                main_align=MainAxisAlignment.CENTER,
+                cross_align=Alignment.CENTER,
+                background=t.primary_soft if selected else None,
+                radius=t.radius_small,
+                weight=1 if mode == "bottom" else 0,
+                accessibility_role="navigationitem",
+                accessibility_label=item.label,
+                accessibility_disabled=item.disabled,
+                accessibility_selected=selected,
+                on_click=None if action is None else (
+                    lambda _event=None, fn=action: fn()
+                ),
+            )
+        else:
+            node = LayoutNode(
+                "text",
+                text=item.label + (f"   {item.badge}" if item.badge else ""),
+                font_family=t.font.family,
+                font_size=t.type_body_medium,
+                text_color=foreground,
+                text_align="center" if mode in {"rail", "bottom"} else "start",
+                padding=Insets.symmetric(vertical=r.space(2), horizontal=r.space(2)),
+                background=t.primary_soft if selected else None,
+                radius=t.radius_small,
+                weight=1 if mode == "bottom" else 0,
+                accessibility_role="navigationitem",
+                accessibility_label=item.label,
+                accessibility_disabled=item.disabled,
+                accessibility_selected=selected,
+                on_click=None if action is None else (
+                    lambda _event=None, fn=action: fn()
+                ),
+            )
         _attach_activate_key(node, action)
+        node.min_height = max(
+            t.minimum_touch_target,
+            r.control_height("medium") if mode != "bottom" else t.minimum_touch_target,
+        )
+        node.focus_ring_color = t.focus
+        if not item.disabled:
+            node.on_pointer_enter = lambda _event=None, target=node: setattr(
+                target, "background", t.primary_soft
+            )
+            node.on_pointer_leave = lambda _event=None, target=node, value=item: setattr(
+                target,
+                "background",
+                t.primary_soft
+                if self.selected in {self._key(value), value.label}
+                else None,
+            )
         self._item_nodes.setdefault(self._key(item), []).append(node)
         return node
 
@@ -332,7 +431,7 @@ class NavigationScaffold:
 
         bottom_bar = LayoutNode.row(
             *[self._navigation_item_node(item, "bottom") for item in self.items],
-            spacing=r.space(0.5),
+            spacing=r.space(1),
             height=self.bottom_height,
             padding=Insets.symmetric(horizontal=r.space(2), vertical=r.space(1)),
             background=t.surface,
@@ -351,9 +450,9 @@ class NavigationScaffold:
 
         rail = LayoutNode.column(
             *[self._navigation_item_node(item, "rail") for item in self.items],
-            spacing=r.space(1.5),
+            spacing=r.space(2),
             width=self.rail_width,
-            padding=Insets.symmetric(horizontal=r.space(1.5), vertical=r.space(3)),
+            padding=Insets.symmetric(horizontal=r.space(2), vertical=r.space(3)),
             background=t.surface,
             border_color=t.border,
             border_width=1,
@@ -369,10 +468,11 @@ class NavigationScaffold:
 
         drawer = LayoutNode.column(
             *[self._navigation_item_node(item, "drawer") for item in self.items],
-            spacing=r.space(1.5),
+            spacing=r.space(2),
             width=self.drawer_width,
-            padding=Insets.all(r.space(2.5)),
+            padding=Insets.all(r.space(2)),
             background=t.surface,
+            radius=nested_radius(r.radius_sm, r.space(2)),
             border_color=t.border,
             border_width=1,
             accessibility_role="navigation",

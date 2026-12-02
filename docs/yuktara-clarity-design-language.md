@@ -1,5 +1,11 @@
 # Yuktara Clarity design language
 
+The adopted requirements for all future design-system work are in
+[UI Library Design Guidelines v1.0](ui-library-design-guidelines.md). That
+document supersedes conflicting target values in this overview. This page
+describes the current visual direction and existing implementation; it is not
+a conformance claim.
+
 Yuktara Clarity is an original native design system informed by the restraint,
 legibility and platform coherence associated with high-quality operating-system
 interfaces. It is not an Apple interface clone and does not use Apple's
@@ -22,38 +28,51 @@ proprietary fonts, icons, assets or implementation.
 7. **Accessible by default.** Every actionable control has a meaningful name,
    role, state and keyboard path.
 
-## Typography
+## Current typography direction
 
 Inter is the only implicit typeface. Use the semantic display, headline, title,
 body and label roles in NativeTheme. Do not silently substitute platform
 fonts. Additional families are allowed only when an application explicitly
-configures them.
+configures them. The theme and semantic Label roles now use the adopted
+guideline sizes and line heights. Other text-producing components still need
+component-level review to ensure they share those roles.
 
 ## Color
 
-The light palette uses a soft neutral canvas, white content surfaces, near-black
-primary text, secondary gray text and a restrained blue accent. The dark palette
-is independently authored around black and layered charcoal surfaces with
-high-contrast text and a brighter blue accent. Components must use semantic
-roles rather than embedding palette values.
+Use the 60/30/10 rule as a composition guide, not a per-widget quota: let the
+canvas and open space dominate (about 60%), use layered neutral surfaces and
+supporting borders for hierarchy (about 30%), and reserve the strongest color
+for primary actions, focus and selected states (about 10%). Keep warning,
+success and danger colors local to their semantic messages; do not use them as
+general decoration or stack multiple competing accents in one view.
 
-## Geometry and spacing
+The light palette pairs a cool neutral canvas with white surfaces, deep slate
+text and a restrained blue accent. The independently authored dark palette
+uses layered blue-charcoal surfaces, soft near-white text and a lighter blue
+accent. Components must consume theme roles rather than embedding palette
+values. Contrast needs to be measured against the adopted guidelines; palette
+names or semantic roles alone do not establish WCAG conformance.
 
-Use the 4-point spacing scale and shared shape tokens. Large radii belong to
-large surfaces; pill radii are for compact chips and capsule controls. Maintain
-the 44-unit minimum interactive target unless a platform-specific compact
-density is explicitly requested.
+## Current geometry and spacing
+
+The shared theme now uses the specified spacing, radius, control, and touch
+target foundations. Button density changes scale spacing without changing the
+canonical 32/40/48 visual heights. Other components still need migration to
+the shared density-aware rules; do not copy legacy token values into new
+components or silently change existing components without regression coverage.
 
 ## Component acceptance checklist
 
 A component is not design-system complete until it:
 - uses theme tokens for color, typography, spacing and shape;
-- has consistent default, hover, pressed, focused, selected and disabled states
-  where applicable;
+- defines all applicable default, hover, focus-visible, pressed, disabled,
+  loading, error, success, selected and read-only states;
 - exposes accessibility role, accessible name, state and keyboard behavior;
 - handles constrained widths and window resizing without clipping or stretching;
-- has unit tests for configuration validation and interaction behavior;
-- appears in the light and dark galleries.
+- has regression coverage for configuration, pointer/keyboard behavior,
+  accessibility semantics, layout, and relevant visual states;
+- appears in light, dark, and high-contrast galleries as those themes become
+  available.
 
 ## Rendering boundary
 
@@ -61,4 +80,7 @@ The current CPU Skia renderer does not yet provide a complete shadow compositor,
 GPU acceleration, platform-native blur/material effects or certified OS
 accessibility bridges. Do not simulate those capabilities with arbitrary
 transparency or claim platform parity before those implementations and tests
-exist.
+exist. Yuktara's Aurora Prism finish expresses its identity through three
+theme-driven teal, blue and violet edge facets over a translucent surface. It
+does not claim backdrop blur or drop-shadow rendering. The optional glass surface uses a translucent tint and highlight stroke;
+it does not claim backdrop blur or drop-shadow rendering.

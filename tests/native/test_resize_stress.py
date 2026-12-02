@@ -136,6 +136,22 @@ def test_rapid_resize_sequence_reflows_without_rebuilding_component():
         runtime.stop()
 
 
+def test_resize_and_animation_updates_in_one_event_batch_render_once():
+    runtime = NativeRuntime(_build_responsive_tree, RecordingRenderer(), 800, 600)
+    runtime.start()
+    try:
+        before = runtime.frame_count
+        with runtime.batch_events():
+            runtime.resize(1024, 768)
+            runtime.advance_time(16)
+
+        assert runtime.frame_count == before + 1
+        assert runtime.root.bounds.width == 1024
+        assert runtime.root.bounds.height == 768
+    finally:
+        runtime.stop()
+
+
 def test_resize_clamps_scroll_offsets_when_viewport_shrinks_then_grows():
     scroll = LayoutNode(
         "scroll",

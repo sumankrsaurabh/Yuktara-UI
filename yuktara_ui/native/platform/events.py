@@ -9,6 +9,7 @@ from enum import Enum, auto
 class EventType(Enum):
     QUIT = auto()
     WINDOW_RESIZED = auto()
+    WINDOW_EXPOSED = auto()
     WINDOW_PIXEL_SIZE_CHANGED = auto()
     WINDOW_DISPLAY_CHANGED = auto()
     WINDOW_DISPLAY_SCALE_CHANGED = auto()

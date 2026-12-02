@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import pytest
 from yuktara_ui.native.text import TextMeasurer
 from yuktara_ui.native.typography import FontConfig
-from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect, Size
+from yuktara_ui.native.layout import Constraints, LayoutEngine, LayoutNode, Rect, Size
 
 class FakeFont:
     def __init__(self, typeface, size): self.size=size
@@ -45,6 +45,29 @@ def test_engine_uses_text_measurer_for_intrinsic_size_and_wrap():
     size=engine.measure(node, __import__("yuktara_ui.native.layout",fromlist=["Constraints"]).Constraints(0,30,0,100))
     assert size==Size(25,20)
     assert node.text_layout is not None
+
+
+def test_letter_spacing_increases_measurement_and_paint_positions():
+    from yuktara_ui.native.rendering.tree_painter import LayoutTreePainter
+
+    node = LayoutNode("text", text="ABC", font_size=10, text_letter_spacing=1)
+    engine = LayoutEngine(TextMeasurer(FakeSkia))
+    engine.measure(node, Constraints(0, 100, 0, 20))
+    engine.arrange(node, Rect(0, 0, 100, 20))
+
+    class RecordingRenderer:
+        def __init__(self):
+            self.text = []
+
+        def draw_text(self, text, x, baseline, *, color, font):
+            self.text.append((text, x))
+
+    renderer = RecordingRenderer()
+    LayoutTreePainter(renderer).paint(node)
+
+    assert node.text_layout.width == 17
+    assert renderer.text == [("A", 0), ("B", 6), ("C", 12)]
+
 
 def test_node_rejects_invalid_text_alignment():
     with pytest.raises(ValueError): LayoutNode("text",text="x",text_align="justify")

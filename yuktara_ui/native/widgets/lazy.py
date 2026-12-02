@@ -135,6 +135,106 @@ class LazyColumn:
 
 
 @dataclass
+class LazyRow:
+    """Horizontal counterpart to LazyColumn with fixed-width item virtualization."""
+
+    count: int
+    item_content: Callable[[int], object]
+    item_width: float = 120.0
+    width: float = 400.0
+    height: float = 120.0
+    spacing: float | None = None
+    overscan: int = 2
+    modifier: Modifier = field(default_factory=Modifier)
+    theme: NativeTheme | None = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.count, bool) or not isinstance(self.count, int) or self.count < 0:
+            raise ValueError("LazyRow count must be a non-negative integer")
+        if not callable(self.item_content):
+            raise TypeError("LazyRow item_content must be callable")
+        self.item_width = _finite_nonnegative(self.item_width, "item_width")
+        self.width = _finite_nonnegative(self.width, "width")
+        self.height = _finite_nonnegative(self.height, "height")
+        if min(self.item_width, self.width, self.height) <= 0:
+            raise ValueError("LazyRow item_width, width and height must be positive")
+        if self.spacing is not None:
+            self.spacing = _finite_nonnegative(self.spacing, "spacing")
+        if isinstance(self.overscan, bool) or not isinstance(self.overscan, int) or self.overscan < 0:
+            raise ValueError("LazyRow overscan must be a non-negative integer")
+        if not isinstance(self.modifier, Modifier):
+            raise TypeError("LazyRow modifier must be a Modifier")
+        if self.theme is not None and not isinstance(self.theme, NativeTheme):
+            raise TypeError("LazyRow theme must be a NativeTheme or None")
+        self.scroll_offset = 0.0
+        self._viewport: LayoutNode | None = None
+        self._composition_context: Context | None = None
+
+    def _spacing(self) -> float:
+        if self.spacing is not None:
+            return self.spacing
+        resolve = lambda: LocalRules.current.space(1)
+        if self._composition_context is None:
+            return resolve()
+        return self._composition_context.copy().run(resolve)
+
+    def _visible_range(self) -> tuple[int, int]:
+        if self.count == 0:
+            return (0, 0)
+        stride = self.item_width + self._spacing()
+        first = max(0, int(self.scroll_offset // stride) - self.overscan)
+        visible = int(self.width // stride) + 1 + self.overscan * 2
+        return first, min(self.count, first + visible)
+
+    def _content_extent(self) -> float:
+        return max(0.0, self.count * self.item_width + max(0, self.count - 1) * self._spacing())
+
+    def _compose_window(self) -> list[LayoutNode]:
+        first, last = self._visible_range()
+        children = []
+        stride = self.item_width + self._spacing()
+        if first:
+            children.append(LayoutNode.box(width=first * stride - self._spacing()))
+        for index in range(first, last):
+            item = _layout_node(self.item_content(index))
+            item.width = self.item_width
+            children.append(item)
+        if last < self.count:
+            children.append(LayoutNode.box(
+                width=(self.count - last) * stride - self._spacing()
+            ))
+        return children
+
+    def scroll_to(self, offset_x: float) -> None:
+        offset = _finite_nonnegative(offset_x, "offset_x")
+        content_width = self._content_extent()
+        self.scroll_offset = min(max(0.0, content_width - self.width), offset)
+        if self._viewport is not None:
+            self._viewport.children[0].children = self._compose_in_captured_context()
+            self._viewport.scroll_x = self.scroll_offset
+
+    def _compose_in_captured_context(self) -> list[LayoutNode]:
+        if self._composition_context is None:
+            return self._compose_window()
+        return self._composition_context.copy().run(self._compose_window)
+
+    def build(self) -> LayoutNode:
+        theme = self.theme or LocalTheme.current
+        self._composition_context = copy_context()
+        row_node = LayoutNode.row(
+            *self._compose_in_captured_context(),
+            spacing=self._spacing(), width=self._content_extent(),
+            height=self.height, cross_align=Alignment.STRETCH,
+        )
+        viewport = LayoutNode.scroll(
+            row_node, width=self.width, height=self.height, scroll_axis="horizontal",
+            accessibility_role="list", accessibility_label="Lazy horizontal list",
+        )
+        self._viewport = viewport
+        return self.modifier.apply(viewport, theme)
+
+
+@dataclass
 class BoxWithConstraints:
     """A box whose child is (re)composed with its current maximum constraints."""
 

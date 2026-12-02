@@ -55,6 +55,47 @@ def test_runtime_renders_and_reacts_to_state():
     runtime.stop()
 
 
+def test_runtime_diagnostics_track_frames_resizes_and_immutable_timings():
+    from dataclasses import FrozenInstanceError
+
+    runtime = NativeRuntime(lambda: LayoutNode("box"), FakeRenderer(), 100, 80)
+    runtime.start()
+    runtime.resize(120, 90)
+
+    diagnostics = runtime.diagnostics
+    assert diagnostics.frame_count == runtime.frame_count == 2
+    assert diagnostics.render_pass_count == 2
+    assert diagnostics.resize_count == 1
+    assert diagnostics.last_layout_ns >= 0
+    assert diagnostics.last_overlay_layout_ns >= 0
+    assert diagnostics.last_paint_ns >= 0
+    assert diagnostics.last_frame_ns >= 0
+    assert diagnostics.total_frame_ns >= diagnostics.last_frame_ns
+    assert diagnostics.max_frame_ns >= diagnostics.last_frame_ns
+    with pytest.raises(FrozenInstanceError):
+        diagnostics.frame_count = 10
+    runtime.stop()
+
+
+def test_runtime_reports_reentrant_render_limit_instead_of_dropping_work():
+    runtime = NativeRuntime(lambda: LayoutNode("box"), FakeRenderer(), 100, 80)
+    runtime.start()
+
+    def request_another_render(_root, **_kwargs):
+        runtime.render()
+
+    runtime.painter.paint = request_another_render
+    with pytest.raises(RuntimeError, match="exceeded 8 re-entrant passes"):
+        runtime.render()
+
+    assert runtime.diagnostics.render_pass_count == 1 + runtime.MAX_RENDER_PASSES
+    assert runtime.diagnostics.reentrant_render_requests == runtime.MAX_RENDER_PASSES
+    assert runtime.diagnostics.pending_render_limit_hits == 1
+    assert runtime.diagnostics.frame_count == runtime.frame_count
+    assert runtime._pending_render is True
+    runtime.stop()
+
+
 def test_pointer_up_repaints_after_native_widget_mutates_node():
     from yuktara_ui.native import Checkbox
     checkbox = Checkbox("Keep signed in")
@@ -68,7 +109,8 @@ def test_pointer_up_repaints_after_native_widget_mutates_node():
     runtime.dispatch(up)
     assert checkbox.checked is True
     assert runtime.frame_count == initial_frames + 1
-    assert any(op[0] == "text" and "☑" in op[1][0] for op in renderer.ops)
+    assert runtime.root.accessibility_checked is True
+    assert runtime.root.children[0].text is None
     runtime.stop()
 
 
@@ -131,6 +173,109 @@ def test_runtime_defers_background_state_updates_until_ui_thread_flush():
     assert runtime.root.text == "after"
     assert runtime.frame_count == initial_frames + 1
     runtime.stop()
+
+
+def test_composable_root_keeps_recomposition_link_after_repeated_updates():
+    from yuktara_ui.native.compose.state import composable, mutable_state_of
+
+    value = mutable_state_of("first")
+
+    @composable
+    def screen():
+        return LayoutNode("text", text=value.value)
+
+    runtime = NativeRuntime(screen, FakeRenderer(), 200, 80)
+    runtime.start()
+    try:
+        for expected in ("second", "third"):
+            initial_frames = runtime.frame_count
+            value.value = expected
+            assert runtime.root.text == expected
+            assert runtime.frame_count == initial_frames + 1
+            assert runtime.process_pending() == 0
+            assert runtime.dispatcher.root is runtime.root
+    finally:
+        runtime.stop()
+
+
+def test_composable_state_write_recomposes_and_renders_immediately():
+    from yuktara_ui.native.compose.state import composable, mutable_state_of
+
+    value = mutable_state_of("before")
+
+    @composable
+    def screen():
+        return LayoutNode("text", text=value.value)
+
+    renderer = FakeRenderer()
+    runtime = NativeRuntime(screen, renderer, 200, 80)
+    runtime.start()
+    initial_frames = runtime.frame_count
+    try:
+        value.value = "after"
+
+        assert runtime.root.text == "after"
+        assert runtime.frame_count == initial_frames + 1
+        assert any(op[0] == "text" and op[1][0] == "after" for op in renderer.ops)
+    finally:
+        runtime.stop()
+
+
+def test_nested_composable_state_write_recomposes_immediately():
+    from yuktara_ui.native.compose.state import composable, mutable_state_of
+
+    value = mutable_state_of("before")
+
+    @composable
+    def child():
+        return LayoutNode("text", text=value.value)
+
+    @composable
+    def screen():
+        return LayoutNode.column(child())
+
+    runtime = NativeRuntime(screen, FakeRenderer(), 200, 80)
+    runtime.start()
+    initial_frames = runtime.frame_count
+    try:
+        value.value = "after"
+
+        assert runtime.root.children[0].text == "after"
+        assert runtime.frame_count == initial_frames + 1
+    finally:
+        runtime.stop()
+
+
+def test_runtime_batches_slider_drag_recomposition_and_rendering():
+    from yuktara_ui.native.widgets.selection import Slider
+
+    slider = Slider(value=10, step=1, width=240)
+    runtime = NativeRuntime(slider.build, FakeRenderer(), 260, 60)
+    runtime.start()
+    initial_frames = runtime.frame_count
+    try:
+        with runtime.batch_events():
+            runtime.dispatch(InputEvent(
+                EventType.POINTER_DOWN,
+                pointer=PointerEvent(x=40, y=20, button=1),
+            ))
+            runtime.dispatch(InputEvent(
+                EventType.POINTER_MOTION,
+                pointer=PointerEvent(x=120, y=20, button=1),
+            ))
+            runtime.dispatch(InputEvent(
+                EventType.POINTER_MOTION,
+                pointer=PointerEvent(x=180, y=20, button=1),
+            ))
+            runtime.dispatch(InputEvent(
+                EventType.POINTER_UP,
+                pointer=PointerEvent(x=180, y=20, button=1),
+            ))
+
+        assert slider.value > 10
+        assert runtime.frame_count == initial_frames + 1
+    finally:
+        runtime.stop()
 
 
 def test_runtime_scales_normalized_touch_coordinates_to_logical_pixels():

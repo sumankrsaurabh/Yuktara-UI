@@ -1,13 +1,17 @@
 """Dropdown selection control with inline and overlay-backed menus."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Sequence
 
-from ..layout import Insets, LayoutNode
+from ..design_rules import LayoutRules
+from ..layout import Alignment, Insets, LayoutNode
 from ..theme import NativeTheme
 from ._base import _text_node
+from ._lucide import lucide_icon_node
 from ._keycodes import (
     _ACTIVATE_KEYS,
     _KEY_DOWN,
@@ -18,6 +22,9 @@ from ._keycodes import (
     _unmodified,
 )
 
+def _rules(theme: NativeTheme) -> LayoutRules:
+    return getattr(theme, "rules", LayoutRules())
+
 
 @dataclass
 class Dropdown:
@@ -27,7 +34,7 @@ class Dropdown:
     width: float = 240
     disabled: bool = False
     on_change: Callable[[str], None] | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     overlay_manager: object | None = None
     key: str | None = None
 
@@ -87,7 +94,19 @@ class Dropdown:
         return self
 
     def _header_text(self) -> str:
-        return f"{self.value if self.value is not None else self.placeholder}  ▾"
+        return self.value if self.value is not None else self.placeholder
+
+    def _header_icon(self) -> LayoutNode:
+        color = self.theme.disabled_text if self.disabled else self.theme.muted
+        return lucide_icon_node(
+            "chevron-up" if self.is_open else "chevron-down",
+            self.theme.type_label_large,
+            color,
+        )
+
+    def _sync_header_icon(self) -> None:
+        if self._header is not None:
+            self._header.children[-1] = self._header_icon()
 
     def _overlay_dismissed(self, _reason="programmatic") -> None:
         self._overlay_handle = None
@@ -96,6 +115,7 @@ class Dropdown:
         self._overlay_scroll_node = None
         if self._header is not None:
             self._header.accessibility_expanded = False
+            self._sync_header_icon()
 
     def _set_open(self, opened: bool) -> None:
         opened = bool(opened)
@@ -108,6 +128,7 @@ class Dropdown:
             if self._root is not None and self._header is not None:
                 self._root.children = [self._header] + (self._option_nodes() if opened else [])
                 self._header.accessibility_expanded = opened
+                self._sync_header_icon()
             return
 
         if opened:
@@ -116,12 +137,13 @@ class Dropdown:
             self.is_open = True
             if self._header is not None:
                 self._header.accessibility_expanded = True
-            popover_padding = 6.0
+                self._sync_header_icon()
+            popover_padding = _rules(self.theme).space(2)
             inner_width = max(1.0, self.width - popover_padding * 2.0)
             self._overlay_option_nodes = self._option_nodes(item_width=inner_width)
             option_list = LayoutNode.column(
                 *self._overlay_option_nodes,
-                spacing=2,
+                spacing=_rules(self.theme).space(1),
                 width=inner_width,
                 accessibility_role="listbox",
                 accessibility_label=self.placeholder,
@@ -157,6 +179,7 @@ class Dropdown:
             self.is_open = False
             if self._header is not None:
                 self._header.accessibility_expanded = False
+                self._sync_header_icon()
             handle = self._overlay_handle
             self._overlay_handle = None
             if handle is not None:
@@ -174,7 +197,7 @@ class Dropdown:
         self.value = option
         self._active_index = self.options.index(option)
         if self._header is not None:
-            self._header.text = self._header_text()
+            self._header.children[0].text = self._header_text()
             self._header.accessibility_value = option
         self._set_open(False)
         if changed and self.on_change is not None:
@@ -219,22 +242,38 @@ class Dropdown:
         nodes = []
         for index, option in enumerate(self.options):
             selected = option == self.value
-            node = _text_node(
-                ("✓  " if selected else "    ") + option,
-                color=self.theme.primary if selected else self.theme.foreground,
+            check = (
+                lucide_icon_node("check", self.theme.type_label_large, self.theme.primary)
+                if selected
+                else LayoutNode.box(width=self.theme.type_label_large, height=self.theme.type_label_large)
+            )
+            label = _text_node(
+                option,
+                color=self.theme.foreground,
                 size=self.theme.type_body_medium,
                 font=self.theme.font,
-                padding=Insets.symmetric(horizontal=12, vertical=8),
+                wrap=False,
+            )
+            label.weight = 1.0
+            node = LayoutNode.row(
+                check,
+                label,
+                spacing=self.theme.space_2,
+                padding=Insets.symmetric(
+                    horizontal=_rules(self.theme).space(4),
+                    vertical=_rules(self.theme).space(2),
+                ),
                 background=(
                     self.theme.primary_soft if index == self._active_index else
                     self.theme.surface_variant if selected else self.theme.surface
                 ),
                 radius=self.theme.radius_small,
                 width=width,
-                role="option",
-                label=option,
-                selected=selected,
-                on_click=lambda _event, item=option: self._select(item),
+                cross_align=Alignment.CENTER,
+                accessibility_role="option",
+                accessibility_label=option,
+                accessibility_selected=selected,
+                on_click=lambda _event=None, item=option: self._select(item),
             )
             node.on_key_down = lambda event, idx=index: self._key_down(event, idx)
             node.accessibility_focused = index == self._active_index
@@ -280,20 +319,41 @@ class Dropdown:
             self._overlay_handle = None
             self.is_open = False
             self.overlay_manager.dismiss(handle, reason="rebuild")
-        self._header = _text_node(
+        label = _text_node(
             self._header_text(),
             color=self.theme.disabled_text if self.disabled else self.theme.foreground,
             size=self.theme.type_body_medium,
             font=self.theme.font,
-            padding=Insets.symmetric(horizontal=12, vertical=10),
-            background=self.theme.disabled_surface if self.disabled else self.theme.surface,
-            radius=self.theme.radius_medium,
+            wrap=False,
+        )
+        label.weight = 1.0
+        self._header = LayoutNode.row(
+            label,
+            self._header_icon(),
+            spacing=self.theme.space_2,
+            padding=Insets.symmetric(
+                horizontal=_rules(self.theme).space(4),
+                vertical=_rules(self.theme).space(2),
+            ),
+            background=(
+                self.theme.disabled_surface if self.disabled
+                else self.theme.surface_container_lowest
+            ),
+            radius=self.theme.radius_small,
             width=self.width,
-            role="combobox",
-            label=self.placeholder,
-            value=self.value,
-            disabled=self.disabled,
+            cross_align=Alignment.CENTER,
+            accessibility_role="combobox",
+            accessibility_label=self.placeholder,
+            accessibility_value=self.value,
+            accessibility_disabled=self.disabled,
             on_click=None if self.disabled else self._toggle,
+        )
+        rules = getattr(self.theme, "rules", None)
+        rule_height = rules.control_height("medium") if rules is not None else 40
+        self._header.min_height = max(
+            rule_height,
+            self.theme.control_height_medium,
+            self.theme.minimum_touch_target,
         )
         self._header.accessibility_role_description = "Option selector"
         self._header.accessibility_actions = ("collapse", "expand", "set_value")
@@ -308,7 +368,7 @@ class Dropdown:
         self._root = LayoutNode.column(
             self._header,
             *(self._option_nodes() if was_open and self.overlay_manager is None else []),
-            spacing=3,
+            spacing=_rules(self.theme).space(1),
             width=self.width,
             key=self.key,
             accessibility_role="group",

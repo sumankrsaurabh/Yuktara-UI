@@ -4,7 +4,7 @@ from yuktara_ui.native.platform.events import EventType
 from yuktara_ui.native.platform.sdl3_events import (
     SDL3EventDecoder, SDL_EVENT_KEY_DOWN, SDL_EVENT_MOUSE_MOTION,
     SDL_EVENT_MOUSE_WHEEL, SDL_EVENT_QUIT, SDL_EVENT_TEXT_INPUT,
-    SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_FINGER_MOTION,
+    SDL_EVENT_WINDOW_EXPOSED, SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_FINGER_MOTION,
     _Keyboard, _MouseMotion, _MouseWheel, _TextInput, _TouchFinger, _Window,
 )
 
@@ -34,6 +34,17 @@ def test_window_resize_event():
     assert decoded.type is EventType.WINDOW_RESIZED
     assert decoded.window.width == 1280
     assert decoded.window.height == 800
+
+
+def test_window_exposed_event():
+    ev = _Window()
+    ev.type = SDL_EVENT_WINDOW_EXPOSED
+    ev.windowID = 12
+
+    decoded = SDL3EventDecoder().decode(raw_event(ev))
+
+    assert decoded.type is EventType.WINDOW_EXPOSED
+    assert decoded.window.window_id == 12
 
 
 def test_key_down_event():

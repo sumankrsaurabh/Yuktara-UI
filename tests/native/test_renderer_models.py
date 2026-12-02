@@ -1,6 +1,7 @@
 import pytest
 
 from yuktara_ui.native.renderer import RenderSize
+from yuktara_ui.native.rendering.backend import RenderBackend, RendererCapabilities
 
 
 def test_render_size_calculates_scaled_pixels():
@@ -51,3 +52,31 @@ def test_render_size_keeps_uniform_scale_without_letterboxing():
     assert size.content_scale == 2.0
     assert size.content_offset_x == pytest.approx(0)
     assert size.content_offset_y == pytest.approx(0)
+
+
+def test_render_backend_protocol_describes_backend_neutral_painter_contract():
+    class FakeBackend:
+        size = RenderSize(100, 80)
+        capabilities = RendererCapabilities(name="test")
+
+        def clear(self, color=0xFFFFFFFF):
+            pass
+
+        def draw_rect(self, x, y, width, height, color, *, radius=0):
+            pass
+
+        def draw_text(self, text, x, baseline_y, *, color=0xFF172033, font=None):
+            pass
+
+        def save(self):
+            return 0
+
+        def restore(self):
+            pass
+
+        def clip_rect(self, x, y, width, height):
+            pass
+
+    backend = FakeBackend()
+    assert isinstance(backend, RenderBackend)
+    assert backend.capabilities.hardware_accelerated is False

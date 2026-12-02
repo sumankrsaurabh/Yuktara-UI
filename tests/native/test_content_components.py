@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from yuktara_ui.native import (
@@ -22,12 +24,13 @@ def test_floating_action_button_sizes_are_accessible_and_consistent():
 def test_extended_fab_keeps_text_and_accessible_label():
     node = FloatingActionButton("New document", icon="+", extended=True).build()
 
-    assert node.text == "New document"
-    assert callable(node.paint_callback)
+    assert node.kind == "row"
+    assert node.children[1].text == "New document"
+    assert callable(node.children[0].paint_callback)
     assert node.accessibility_label == "New document"
     assert node.width is None
     assert node.min_height == 56
-    assert node.padding.top == node.padding.bottom
+    assert node.padding.left == node.padding.right
 
 
 def test_fab_disabled_state_has_no_activation():
@@ -42,18 +45,87 @@ def test_chip_variants_and_selection_semantics():
         node = Chip("Filter", variant=variant, selected=True).build()
         assert node.accessibility_label == "Filter"
         assert node.accessibility_selected is True
-        assert node.min_height == 32
+        assert node.min_height == NativeTheme().minimum_touch_target
+
+
+def test_chip_variants_follow_filter_selection_and_touch_target_metrics():
+    theme = NativeTheme()
+    filled = Chip("Selected", selected=True, variant="filled", theme=theme).build()
+    outlined = Chip("Selected", selected=True, variant="outlined", theme=theme).build()
+    filter_chip = Chip("Selected", selected=True, variant="filter", theme=theme).build()
+    assist = Chip("Selected", selected=True, variant="assist", theme=theme).build()
+
+    assert filled.background == theme.primary
+    assert filled.children[-1].text_color == theme.on_primary
+    assert filled.border_width == 0
+    assert outlined.background == theme.primary_soft
+    assert outlined.border_color == theme.primary
+    assert filter_chip.background == theme.primary_soft
+    assert filter_chip.border_width == 0
+    assert filter_chip.children[0].paint_callback is not None
+    assert filter_chip.children[0].accessibility_hidden is True
+    assert assist.background == theme.surface_container_low
+    assert filled.radius == theme.radius_pill
+    assert filled.height == theme.minimum_touch_target
+    assert filled.children[-1].font_weight == "medium"
+    assert filled.children[-1].text_letter_spacing == 0.5
+    assert filter_chip.children[-1].accessibility_hidden is True
+
+
+def test_chip_keeps_a_32_pixel_visual_inside_a_48_pixel_hit_target():
+    from yuktara_ui.native.layout import LayoutEngine, Rect
+
+    node = Chip("All", selected=True, variant="filter").build()
+    LayoutEngine().layout(node, Rect(0, 0, 160, 48))
+
+    assert node.bounds.height == 48
+    assert node.background_bounds.height == 32
+    assert node.radius == NativeTheme().radius_pill
+
+
+def test_chip_hit_target_includes_the_clear_space_around_its_visual():
+    from yuktara_ui.native.layout import Constraints, LayoutEngine, Rect, hit_test
+
+    calls = []
+    node = Chip("All", on_click=lambda: calls.append("selected")).build()
+    engine = LayoutEngine()
+    engine.measure(node, Constraints(0, 200, 0, 44))
+    engine.arrange(node, Rect(0, 0, node.measured_size.width, 44))
+
+    target = hit_test(node, node.bounds.x + node.bounds.width / 2, node.bounds.y + 1)
+
+    assert target is node
+    target.on_click(None)
+    assert calls == ["selected"]
 
 
 def test_chip_click_and_disabled_behavior():
     calls = []
-    active = Chip("Selected", on_click=lambda event: calls.append("clicked")).build()
+    active = Chip("Selected", on_click=lambda: calls.append("clicked")).build()
     active.on_click(None)
+    active.children[-1].on_pointer_up(None)
     disabled = Chip("Locked", disabled=True, on_click=lambda event: calls.append("bad")).build()
 
-    assert calls == ["clicked"]
+    assert calls == ["clicked", "clicked"]
+    assert active.focus_ring_color == NativeTheme().focus
+    assert active.accessibility_actions == ("activate",)
     assert disabled.on_click is None
     assert disabled.accessibility_disabled is True
+    assert active.on_key_down(SimpleNamespace(key=SimpleNamespace(keycode=32, mod=0))) is True
+    assert calls == ["clicked", "clicked", "clicked"]
+
+
+def test_removable_chip_uses_accessible_vector_close_icon():
+    removed = []
+    node = Chip("Filter", on_delete=lambda: removed.append("Filter")).build()
+    close = node.children[1]
+
+    assert node.accessibility_role == "group"
+    assert close.text is None
+    assert close.paint_callback is not None
+    assert close.accessibility_label == "Remove Filter"
+    close.on_click(None)
+    assert removed == ["Filter"]
 
 
 def test_avatar_has_stable_dimensions_and_accessible_description():
@@ -66,6 +138,23 @@ def test_avatar_has_stable_dimensions_and_accessible_description():
     assert node.radius == theme.radius_pill
     assert node.accessibility_role == "image"
     assert node.accessibility_label == "Suman Kumar"
+    assert node.text_align == "center"
+    assert node.text_vertical_align == "center"
+    assert node.font_weight == "medium"
+
+
+def test_avatar_typography_scales_with_avatar_size():
+    theme = NativeTheme()
+
+    small = Avatar("Avery Johnson", size="small", theme=theme).build()
+    medium = Avatar("Avery Johnson", size="medium", theme=theme).build()
+    large = Avatar("Avery Johnson", size="large", theme=theme).build()
+
+    assert [small.font_size, medium.font_size, large.font_size] == [
+        theme.type_label_medium,
+        theme.type_label_large,
+        theme.type_body_large,
+    ]
 
 
 def test_avatar_rejects_missing_accessible_name():
@@ -87,6 +176,40 @@ def test_list_tile_composes_leading_title_subtitle_and_trailing():
     title_block = tile.children[1]
     assert title_block.children[0].text == "Documents"
     assert title_block.children[1].text == "12 files"
+    assert tile.min_height == 72
+    assert title_block.children[0].font_size == NativeTheme().type_body_large
+    assert title_block.children[1].font_size == NativeTheme().type_body_medium
+
+
+def test_list_tile_dense_metric_stays_touch_friendly_and_compact():
+    theme = NativeTheme()
+    regular = ListTile("Regular", subtitle="Description", theme=theme).build()
+    dense = ListTile("Dense", dense=True, theme=theme).build()
+    dense_two_line = ListTile(
+        "Dense", subtitle="Description", dense=True, theme=theme
+    ).build()
+
+    assert regular.min_height == 72
+    assert dense.min_height == 48
+    assert dense_two_line.min_height == 64
+    assert regular.children[0].children[0].font_weight == "medium"
+    assert regular.radius == theme.radius_extra_small
+
+
+def test_list_tile_divider_paints_inside_row_inset():
+    from unittest.mock import MagicMock
+    from yuktara_ui.native.layout import LayoutEngine, Rect
+
+    theme = NativeTheme()
+    tile = ListTile("First", show_divider=True, theme=theme).build()
+    LayoutEngine().layout(tile, Rect(10, 20, 300, 56))
+    renderer = MagicMock()
+
+    tile.paint_callback(renderer, tile)
+
+    renderer.draw_rect.assert_called_once_with(
+        26.0, 75.0, 268.0, 1, theme.outline_variant
+    )
 
 
 def test_list_tile_click_reaches_deep_text_and_selected_semantics():
@@ -124,3 +247,7 @@ def test_content_components_validate_inputs():
         Chip("Filter", variant="purple")
     with pytest.raises(TypeError, match="booleans"):
         ListTile("Title", selected="yes")
+    with pytest.raises(TypeError, match="on_click"):
+        Chip("Action", on_click="not callable")
+    with pytest.raises(TypeError, match="show_divider"):
+        ListTile("Title", show_divider="yes")

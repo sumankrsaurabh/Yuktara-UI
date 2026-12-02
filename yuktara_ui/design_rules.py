@@ -1,20 +1,55 @@
-"""Deterministic UI design rules: 4pt spatial grid, golden-ratio proportions,
-modular scales, ergonomic hit targets, and responsive layout invariants."""
+"""Deterministic UI design rules: 4px spatial grid, golden-ratio proportions,
+modular scales, ergonomic hit targets, and responsive layout invariants.
+
+Values come from ``yuktara_ui/native/design_tokens.json`` (via the generated
+constants) wherever a token exists. Layout-only constants that have no token
+(pane widths, app bar heights, prose measures) live here and stay on the 4px
+grid.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
+from math import floor, isfinite
+
+from . import _generated_design_tokens as tokens
 
 PHI: float = 1.618033988749895
 INV_PHI: float = 1.0 / PHI                 # ~0.6180 (major section)
 INV_PHI_COMPLEMENT: float = 1.0 - INV_PHI  # ~0.3820 (minor section)
 
+# Type roles: name -> (font_size, line_height), straight from the tokens.
+TYPE_ROLES: dict[str, tuple[float, float]] = {
+    "display": (tokens.TOKEN_TYPOGRAPHY_DISPLAY, tokens.TOKEN_TYPOGRAPHY_DISPLAY_LINE_HEIGHT),
+    "h1": (tokens.TOKEN_TYPOGRAPHY_H1, tokens.TOKEN_TYPOGRAPHY_H1_LINE_HEIGHT),
+    "h2": (tokens.TOKEN_TYPOGRAPHY_H2, tokens.TOKEN_TYPOGRAPHY_H2_LINE_HEIGHT),
+    "h3": (tokens.TOKEN_TYPOGRAPHY_H3, tokens.TOKEN_TYPOGRAPHY_H3_LINE_HEIGHT),
+    "h4": (tokens.TOKEN_TYPOGRAPHY_H4, tokens.TOKEN_TYPOGRAPHY_H4_LINE_HEIGHT),
+    "body-lg": (tokens.TOKEN_TYPOGRAPHY_BODY_LG, tokens.TOKEN_TYPOGRAPHY_BODY_LG_LINE_HEIGHT),
+    "body": (tokens.TOKEN_TYPOGRAPHY_BODY, tokens.TOKEN_TYPOGRAPHY_BODY_LINE_HEIGHT),
+    "body-sm": (tokens.TOKEN_TYPOGRAPHY_BODY_SM, tokens.TOKEN_TYPOGRAPHY_BODY_SM_LINE_HEIGHT),
+    "caption": (tokens.TOKEN_TYPOGRAPHY_CAPTION, tokens.TOKEN_TYPOGRAPHY_CAPTION_LINE_HEIGHT),
+    "overline": (tokens.TOKEN_TYPOGRAPHY_OVERLINE, tokens.TOKEN_TYPOGRAPHY_OVERLINE_LINE_HEIGHT),
+}
+
+_DENSITY_FACTORS: dict[str, float] = {
+    "compact": 0.75,
+    "regular": 1.0,
+    "default": 1.0,
+    "spacious": 1.25,
+    "comfortable": 1.25,
+}
+
+
+def _round_half_up(value: float) -> float:
+    """Round halves upward so grid snapping is deterministic (no banker's rounding)."""
+    return float(floor(value + 0.5))
+
 
 def snap_to_grid(value: float, unit: float = 4.0) -> float:
     """Round a positive dimension onto the nearest spatial grid increment."""
-    if not isfinite(value) or value <= 0.0:
+    if not isfinite(value) or value <= 0.0 or not isfinite(unit) or unit <= 0.0:
         return 0.0
-    return round(value / unit) * unit
+    return _round_half_up(value / unit) * unit
 
 
 def golden_split(total: float, *, grid_unit: float = 4.0) -> tuple[float, float]:
@@ -22,7 +57,7 @@ def golden_split(total: float, *, grid_unit: float = 4.0) -> tuple[float, float]
     if not isfinite(total) or total <= 0.0:
         return (0.0, 0.0)
     major = snap_to_grid(total * INV_PHI, grid_unit)
-    minor = max(0.0, total - major)
+    minor = max(0.0, snap_to_grid(total - major, grid_unit))
     return (major, minor)
 
 
@@ -40,20 +75,66 @@ def modular_scale(base: float, step: int, ratio: float = 1.25) -> float:
     return round(base * (ratio ** step), 1)
 
 
+def _check_non_negative(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite non-negative number")
+    if not isfinite(float(value)) or value < 0:
+        raise ValueError(f"{name} must be a finite non-negative number")
+    return float(value)
+
+
+def nested_radius(inner_radius: float, inset: float) -> float:
+    """Keep nested surface corners concentric: outer radius = inner radius + inset."""
+    inner = _check_non_negative(inner_radius, "inner_radius")
+    gap = _check_non_negative(inset, "inset")
+    return inner + gap
+
+
+def nested_radius_for_insets(inner_radius: float, *insets: float) -> float:
+    """Nested radius when the padding differs per side: use the smallest inset."""
+    if not insets:
+        raise ValueError("at least one inset is required")
+    smallest = min(_check_non_negative(inset, "inset") for inset in insets)
+    return nested_radius(inner_radius, smallest)
+
+
 @dataclass(frozen=True)
 class LayoutRules:
     """Single source of truth for spacing, sizing, ergonomics, and breakpoints."""
-    grid_unit: float = 4.0
+    grid_unit: float = tokens.TOKEN_SPACING_1
     density: str = "regular"  # "compact" | "regular" | "spacious"
 
-    # Ergonomic hit targets & control heights
-    min_touch_target: float = 44.0
-    min_pointer_target: float = 36.0
-    control_height_sm: float = 32.0
-    control_height_md: float = 40.0
-    control_height_lg: float = 48.0
+    # Ergonomic hit targets & control heights (density never changes these)
+    min_touch_target: float = tokens.TOKEN_CONTROL_TARGET_TOUCH
+    min_pointer_target: float = tokens.TOKEN_CONTROL_TARGET_POINTER
+    control_height_sm: float = tokens.TOKEN_CONTROL_HEIGHT_SM
+    control_height_md: float = tokens.TOKEN_CONTROL_HEIGHT_MD
+    control_height_lg: float = tokens.TOKEN_CONTROL_HEIGHT_LG
+    focus_outline_width: float = 2.0
 
-    # Canonical pane & overlay widths (snapped to 8pt grid)
+    # Component contracts
+    button_padding_x: float = 16.0
+    toggle_visual_size: float = 20.0
+    chip_height: float = 32.0
+    switch_target: float = 48.0
+    table_row_height: float = 48.0
+    table_row_height_compact: float = 32.0
+
+    # Icon optical sizes
+    icon_sm: float = tokens.TOKEN_ICON_SM
+    icon_md: float = tokens.TOKEN_ICON_MD
+    icon_lg: float = tokens.TOKEN_ICON_LG
+    icon_xl: float = tokens.TOKEN_ICON_XL
+
+    # Shape / corner radius scale: none 0, sm 4, md 8, lg 12, xl 16, full pill
+    radius_none: float = tokens.TOKEN_SHAPE_NONE
+    radius_sm: float = tokens.TOKEN_SHAPE_SM
+    radius_md: float = tokens.TOKEN_SHAPE_MD
+    radius_lg: float = tokens.TOKEN_SHAPE_LG
+    radius_xl: float = tokens.TOKEN_SHAPE_XL
+    radius_full: float = tokens.TOKEN_SHAPE_FULL
+
+    # Canonical pane & overlay widths (all on the 4px grid)
     rail_width: float = 72.0
     sidebar_width: float = 248.0
     inspector_width: float = 280.0
@@ -63,7 +144,9 @@ class LayoutRules:
     calendar_width: float = 280.0
     dialog_width_sm: float = 360.0
     dialog_width_md: float = 448.0
-    dialog_width_lg: float = 584.0  # ~360 * PHI
+    dialog_width_lg: float = 560.0
+    modal_max_width: float = 560.0
+    drawer_max_width: float = 400.0
 
     # AppBar heights
     appbar_height_compact: float = 56.0
@@ -74,41 +157,122 @@ class LayoutRules:
     min_prose_width: float = 320.0
     optimal_prose_width: float = 608.0
     max_prose_width: float = 720.0
+    min_font_size: float = 12.0
+    min_mobile_body_font_size: float = 14.0
 
-    # Window breakpoints
-    compact_max_width: float = 600.0
-    medium_max_width: float = 1024.0
-    expanded_min_width: float = 1280.0
+    # Window breakpoints.
+    # Size classes and token breakpoints are intentionally distinct.
+    compact_max_width: float = tokens.TOKEN_BREAKPOINT_SM
+    medium_max_width: float = tokens.TOKEN_BREAKPOINT_MD
+    expanded_min_width: float = tokens.TOKEN_BREAKPOINT_LG
+    extra_large_min_width: float = tokens.TOKEN_BREAKPOINT_XL
     expanded_min_height: float = 680.0
 
+    # Content width caps for wide windows
+    max_content_width_lg: float = 1200.0
+    max_content_width_xl: float = 1440.0
+
     def __post_init__(self):
-        if self.density not in {"compact", "regular", "spacious"}:
-            raise ValueError("LayoutRules density must be compact, regular, or spacious")
+        if self.density not in _DENSITY_FACTORS:
+            raise ValueError(
+                "LayoutRules density must be compact, regular/default, or spacious/comfortable"
+            )
         if self.grid_unit <= 0:
             raise ValueError("LayoutRules grid_unit must be positive")
 
     @property
+    def radius_xs(self) -> float:
+        """Deprecated alias for ``radius_sm`` (4px)."""
+        return self.radius_sm
+
+    @property
     def density_factor(self) -> float:
-        return {"compact": 0.85, "regular": 1.0, "spacious": 1.15}[self.density]
+        return _DENSITY_FACTORS[self.density]
 
     def space(self, units: float) -> float:
-        """Return ``units * grid_unit`` scaled by active UI density."""
-        if units <= 0:
+        """Return spacing units scaled by density, snapped to the grid."""
+        if not isfinite(units) or units <= 0:
             return 0.0
-        return max(self.grid_unit, snap_to_grid(units * self.grid_unit * self.density_factor, self.grid_unit))
+        return snap_to_grid(units * self.grid_unit * self.density_factor, self.grid_unit)
 
     def control_height(self, size: str = "medium") -> float:
-        raw = {
+        """Return the canonical visual control height; density affects spacing only."""
+        return {
             "small": self.control_height_sm,
             "medium": self.control_height_md,
             "large": self.control_height_lg,
         }.get(size, self.control_height_md)
-        return snap_to_grid(raw * self.density_factor, self.grid_unit)
+
+    def hit_target(self, visual_size: float, *, touch: bool = False) -> float:
+        """Ensure interactive hit-box meets pointer or touch accessibility bounds."""
+        floor_ = self.min_touch_target if touch else self.min_pointer_target
+        return max(visual_size, floor_)
+
+    def icon_button_target(self) -> float:
+        """Icon-only controls always get the full touch target; the icon stays centered."""
+        return self.min_touch_target
+
+    def row_height(self, *, compact: bool = False) -> float:
+        """Return the default (48px) or compact (32px) table row height."""
+        return self.table_row_height_compact if compact else self.table_row_height
+
+    def type_role(self, role: str) -> tuple[float, float]:
+        """Return (font_size, line_height) for a named type role from the tokens."""
+        try:
+            return TYPE_ROLES[role]
+        except KeyError:
+            raise ValueError(
+                f"unknown type role {role!r}; expected one of {sorted(TYPE_ROLES)}"
+            ) from None
+
+    def type_metrics(self, step: int, base: float = 14.0) -> tuple[float, float]:
+        """Return (font_size, 4px-snapped line_height) for a modular scale.
+
+        Font size never drops below ``min_font_size``.
+        """
+        size = max(modular_scale(base, step), self.min_font_size)
+        line_height = snap_to_grid(size * 1.4, self.grid_unit)
+        return size, max(line_height, size + self.grid_unit)
+
+    def window_size_class(self, width: float) -> str:
+        """Classify viewport width into 'compact', 'medium', or 'expanded'."""
+        if not isfinite(width) or width < 0:
+            raise ValueError("width must be a finite non-negative number")
+        if width < self.compact_max_width:
+            return "compact"
+        if width < self.medium_max_width:
+            return "medium"
+        return "expanded"
+
+    def breakpoint(self, width: float) -> str:
+        """Classify viewport width into the token breakpoints: xs, sm, md, lg, xl."""
+        if not isfinite(width) or width < 0:
+            raise ValueError("width must be a finite non-negative number")
+        if width < self.compact_max_width:
+            return "xs"
+        if width < self.medium_max_width:
+            return "sm"
+        if width < self.expanded_min_width:
+            return "md"
+        if width < self.extra_large_min_width:
+            return "lg"
+        return "xl"
+
+    def max_content_width(self, width: float) -> float | None:
+        """Cap wide content at 1200px (lg) or 1440px (xl)."""
+        name = self.breakpoint(width)
+        if name == "lg":
+            return self.max_content_width_lg
+        if name == "xl":
+            return self.max_content_width_xl
+        return None
 
     def split_panes(self, container_width: float) -> tuple[float, float]:
-        """Return (primary_pane, secondary_pane) widths honoring minimum pane bounds."""
+        """Return grid-snapped (primary, secondary) widths honoring minimum bounds."""
         major, minor = golden_split(container_width, grid_unit=self.grid_unit)
         if minor < self.sidebar_width:
-            minor = min(self.sidebar_width, container_width * 0.4)
-            major = max(0.0, container_width - minor)
+            minor = snap_to_grid(
+                min(self.sidebar_width, container_width * 0.4), self.grid_unit
+            )
+            major = max(0.0, snap_to_grid(container_width - minor, self.grid_unit))
         return major, minor

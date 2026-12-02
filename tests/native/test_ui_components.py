@@ -90,9 +90,80 @@ def test_checkbox_toggles_model_and_live_semantics():
     node = widget.build()
     node.on_click(None)
     assert widget.checked is True
-    assert "☑" in node.text
+    assert node.text is None
+    assert node.children[0].text is None
     assert node.accessibility_checked is True
     assert changes == [True]
+
+
+def test_checkbox_paints_own_vector_indicator():
+    from unittest.mock import MagicMock
+
+    theme = NativeTheme(radius_extra_small=3)
+    widget = Checkbox("Remember me", checked=True, theme=theme)
+    node = widget.build()
+    indicator = node.children[0]
+    renderer = MagicMock()
+
+    indicator.paint_callback(renderer, indicator)
+
+    assert renderer.draw_rect.call_count == 1
+    assert renderer.draw_rect.call_args.kwargs["radius"] == theme.radius_extra_small
+    renderer.draw_svg.assert_called_once()
+    assert "M20 6" in renderer.draw_svg.call_args.args[0]
+
+
+def test_checkbox_and_slider_use_shared_medium_control_height():
+    from yuktara_ui.native.widgets.dropdown import Dropdown
+    from yuktara_ui.native.widgets.selection import SegmentedControl, Slider
+    from yuktara_ui.native.widgets.text_input import TextField
+
+    theme = NativeTheme()
+    checkbox = Checkbox("Remember me", theme=theme).build()
+    switch = Switch("Notifications", theme=theme).build()
+    slider = Slider(width=240, theme=theme).build()
+    button = Button("Action", theme=theme).build()
+    text_field = TextField(theme=theme).build()
+    dropdown = Dropdown(("One", "Two"), theme=theme).build()
+    segmented = SegmentedControl(("One", "Two"), theme=theme).build()
+
+    assert checkbox.min_height == theme.minimum_touch_target
+    assert switch.children[0].height == theme.minimum_touch_target
+    assert slider.height == theme.control_height_medium
+    assert button.min_height == theme.minimum_touch_target
+    assert text_field.min_height == theme.minimum_touch_target
+    assert text_field.radius == theme.radius_small
+    assert dropdown.children[0].min_height == theme.minimum_touch_target
+    assert dropdown.children[0].radius == theme.radius_small
+    assert all(
+        node.min_height == theme.minimum_touch_target
+        for node in segmented.children
+    )
+
+
+def test_radio_group_paints_circles_and_updates_selection_semantics():
+    from unittest.mock import MagicMock
+
+    group = RadioGroup(options=("One", "Two"), value="One")
+    root = group.build()
+    first, second = root.children
+    renderer = MagicMock()
+
+    first.children[0].paint_callback(renderer, first.children[0])
+
+    assert renderer.draw_circle.call_count == 2
+    second.on_click(None)
+    assert group.value == "Two"
+    assert first.accessibility_selected is False
+    assert second.accessibility_selected is True
+
+
+def test_radio_group_focus_outline_uses_rounded_theme_geometry():
+    theme = NativeTheme()
+    node = RadioGroup(options=("Developer", "Admin"), theme=theme).build().children[1]
+
+    assert node.radius == theme.radius_small
+    assert node.focus_ring_color == theme.focus
 
 
 def test_disabled_checkbox_does_not_toggle():
@@ -104,15 +175,26 @@ def test_disabled_checkbox_does_not_toggle():
 
 
 def test_switch_updates_track_and_semantics():
+    from yuktara_ui.native.compose.animations import AnimationClock, LocalAnimationClock
+
     changes = []
     widget = Switch("Notifications", on_change=changes.append)
-    root = widget.build()
-    track = root.children[0]
-    old_color = track.background
-    track.on_click(None)
+    clock = AnimationClock()
+    with LocalAnimationClock.provides(clock):
+        root = widget.build()
+    target = root.children[0]
+    track = target.children[0]
+    target.on_click(None)
     assert widget.checked is True
-    assert track.background != old_color
-    assert track.accessibility_checked is True
+    assert target.accessibility_checked is True
+    assert target.width == 48
+    assert target.height == 48
+    assert widget._position == 0
+    assert clock.tick(0.075) == 1
+    assert 0 < widget._position < 1
+    assert callable(track.paint_callback)
+    clock.tick(0.075)
+    assert widget._position == 1
     assert changes == [True]
 
 

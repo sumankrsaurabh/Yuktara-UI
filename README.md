@@ -2,8 +2,9 @@
 
 Yuktara UI is a Python-first native desktop UI framework by Yuktara Technologies.
 Applications are composed from Python components and retained layout nodes. The
-framework measures and arranges the interface, Skia paints CPU-raster frames,
-and SDL3 provides the desktop window and input/event host.
+framework measures and arranges the interface, Skia paints CPU-raster frames
+by default, and SDL3 provides the desktop window and input/event host. An
+experimental opt-in SDL3/OpenGL + Skia GPU renderer is available.
 
 > **Development status:** experimental native desktop framework, version
 > `3.3.0.dev0`. The public Python import package is `yuktara_ui`.
@@ -40,40 +41,65 @@ Provision native dependencies:
 python -m yuktara_ui setup
 ```
 
-Launch the integrated desktop runtime:
+For the runtime stack and baseline developer tools, install:
 
 ```bash
-python examples/native/runtime_window.py
+python -m pip install -e ".[full]"
 ```
 
-Run the component gallery:
+These packages remain optional adapters; installing them does not switch the
+current SDL3 ctypes host, CPU Skia renderer, or internal layout engine. The GPU
+backend must be selected explicitly with `renderer_backend="opengl"`. See the
+[native technology stack map](docs/native-technology-stack.md) for what is
+implemented and what still needs an integration spike.
+
+Yuktara UI handles the native window, renderer, theme, and default monitor-based
+window size. A minimal text app is just:
+
+```python
+from yuktara_ui import Alignment, Box, Text, composable, run_app
+
+@composable
+def App():
+    return Box(Text("Hello, World!"), content_alignment=Alignment.CENTER)
+
+run_app(App)
+# Opt in to SDL3/OpenGL + Skia GPU rendering:
+# run_app(App, renderer_backend="opengl")
+```
+
+Run the included button showcase, which demonstrates text-button variants,
+sizes and states, icon-button styles, and floating action buttons:
 
 ```bash
-python examples/native/component_gallery.py
+python examples/blank_window.py
 ```
 
 ## Development checks
 
 ```bash
 python -m pytest -q tests/native
-python -m compileall -q yuktara_ui examples/native
+python -m compileall -q yuktara_ui examples scripts
 python -m build --wheel
 ```
 
 The CI workflow runs the native test suite and package build across its
 configured operating-system and Python-version matrix. The separate native
-integration workflow provisions SDL3 and Skia, captures a gallery screenshot,
-and opens a real SDL3 window under a virtual X11 display.
+integration workflow provisions SDL3 and Skia and exercises CPU and OpenGL
+rendering under a virtual X11 display.
 
 ## Documentation
 
 Browse the [documentation index](docs/README.md) for project architecture,
 development records, feature guides, platform notes and release history.
+See the [native technology stack map](docs/native-technology-stack.md) for the
+recommended libraries and their integration status.
 
 ## Runtime dependencies and limitations
 
 - SDL3 3.4.20 provides the desktop window and event host.
-- Skia Python 144.1 provides CPU raster rendering and text metrics.
+- Skia Python 144.1 provides CPU raster rendering, text metrics, and the
+  experimental OpenGL surface backend.
 - HarfBuzz shaping is optional and requires the `shaping` extra plus explicit
   font-file configuration.
 - Native dependencies are provisioned into a per-user cache; the first setup
@@ -83,11 +109,13 @@ development records, feature guides, platform notes and release history.
 - Set `YUKTARA_UI_CACHE_DIR` to override the native dependency cache.
 - Set `YUKTARA_UI_SDL3_LIBRARY` to use an explicit SDL3 library path.
 
-The current renderer uses CPU raster surfaces; direct GPU-surface integration
-is future work. Automated unit tests do not certify physical-device behavior,
-mixed-DPI multi-monitor handling, IME, clipboard or accessibility integration
-on every supported operating system. Validate those capabilities on each
-target platform before release. Mobile backends are not included.
+CPU raster remains the default and fallback. The OpenGL backend currently
+targets SDL's default framebuffer and has only been exercised on the
+development machine and in the Linux/Xvfb integration workflow. Automated
+tests do not certify physical-device behavior, mixed-DPI multi-monitor
+handling, IME, clipboard or native accessibility integration on every
+supported operating system. Validate those capabilities on each target
+platform before release. Mobile backends are not included.
 
 ## License
 

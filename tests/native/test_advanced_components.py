@@ -7,7 +7,7 @@ from yuktara_ui.native import (
     NavigationItem, ScrollView, Table, TreeItem, TreeView, build_accessibility_tree,
     column,
 )
-from yuktara_ui.native.layout import LayoutEngine, Rect
+from yuktara_ui.native.layout import Insets, LayoutEngine, LayoutNode, Rect
 from yuktara_ui.native.rendering import LayoutTreePainter
 
 
@@ -26,6 +26,15 @@ class RecordingRenderer:
 
     def draw_image(self, *args, **kwargs):
         self.calls.append(("image", args, kwargs))
+
+    def save(self):
+        self.calls.append(("save", (), {}))
+
+    def restore(self):
+        self.calls.append(("restore", (), {}))
+
+    def clip_rounded_rect(self, *args):
+        self.calls.append(("rounded_clip", args, {}))
 
 
 def test_grid_reflows_to_available_width_and_arranges_children():
@@ -70,6 +79,27 @@ def test_container_rejects_ambiguous_child_inputs():
         Container(child=Label("A"), children=(Label("B"),)).build()
 
 
+def test_rounded_component_background_clips_child_painting():
+    root = LayoutNode.box(
+        Label("inside").build(),
+        width=100,
+        height=40,
+        background=0xFFFFFFFF,
+        radius=12,
+    )
+    LayoutEngine().layout(root, Rect(0, 0, 100, 40))
+    renderer = RecordingRenderer()
+
+    LayoutTreePainter(renderer).paint(root)
+
+    clip = next(call for call in renderer.calls if call[0] == "rounded_clip")
+    assert clip[1] == (0.0, 0.0, 100.0, 40.0, 12.0)
+    assert renderer.calls.index(clip) < next(
+        index for index, call in enumerate(renderer.calls) if call[0] == "text"
+    )
+    assert renderer.calls[-1][0] == "restore"
+
+
 def test_image_uses_native_renderer_callback_and_accessibility_label():
     node = Image(b"encoded-image", width=96, height=64, fit="cover",
                  alt="Mountain landscape", radius=8).build()
@@ -103,12 +133,17 @@ def test_scroll_view_builds_clipped_scroll_node():
 
 
 def test_table_builds_accessible_weighted_rows_and_cells():
+    from yuktara_ui.native import NativeTheme
+
+    theme = NativeTheme()
     table = Table(
         rows=(("Ada", "Engineer"), ("Linus", "Developer")),
         headers=("Name", "Role"), column_widths=(1, 2),
-        striped=True,
+        striped=True, theme=theme,
     ).build()
     assert table.accessibility_role == "table"
+    assert table.background == theme.surface
+    assert table.radius == theme.radius_small
     assert len(table.children) == 3
     assert table.children[0].accessibility_role == "row"
     assert table.children[0].children[0].accessibility_role == "columnheader"
@@ -117,6 +152,36 @@ def test_table_builds_accessible_weighted_rows_and_cells():
     assert first.children[1].bounds.width > first.children[0].bounds.width
     semantics = build_accessibility_tree(table)
     assert semantics.role == "table"
+
+
+def test_data_table_uses_single_weight_outer_border_and_row_separators():
+    from yuktara_ui.native import DataTable, NativeTheme
+
+    theme = NativeTheme()
+    table = DataTable(
+        columns=("Name", "Role"),
+        rows=(("Ada", "Engineer"), ("Linus", "Developer")),
+        theme=theme,
+    ).build()
+    LayoutEngine().layout(table, Rect(0, 0, 400, 160))
+    renderer = RecordingRenderer()
+
+    LayoutTreePainter(renderer).paint(table)
+
+    assert table.border_width == 1
+    assert table.padding == Insets.all(1)
+    assert all(row.border_width == 0 for row in table.children)
+    assert table.radius == theme.radius_small
+    assert table.children[0].radius == theme.radius_small - 1
+    assert table.children[1].radius == 0
+    assert table.children[2].radius == theme.radius_small - 1
+    separators = [
+        call for call in renderer.calls
+        if call[0] == "rect"
+        and call[1][2:4] == (398.0, 1.0)
+    ]
+    assert len(separators) == 2
+    assert len([call for call in renderer.calls if call[0] == "stroke"]) == 1
 
 
 def test_table_validates_column_counts_and_weights():
@@ -138,6 +203,8 @@ def test_navigation_drawer_selection_updates_semantics_and_callback():
     assert root.children[1].accessibility_selected is True
     assert selected == [drawer.items[1]]
     assert build_accessibility_tree(root).role == "navigation"
+    assert root.children[0].min_height >= drawer.theme.minimum_touch_target
+    assert root.children[0].focus_ring_color == drawer.theme.focus
 
 
 def test_navigation_drawer_rejects_unknown_selection_and_duplicate_keys():
@@ -153,6 +220,7 @@ def test_calendar_month_navigation_and_selection():
                         width=280).build()
     assert calendar.accessibility_label == "Calendar"
     previous = calendar.children[0].children[0]
+    assert previous.paint_callback is not None
     previous.on_click(None)
     assert "October 2026" in calendar.children[0].children[1].text
     day_grid = calendar.children[2]
@@ -196,6 +264,8 @@ def test_tree_view_expands_and_selects_items():
         TreeItem("Pictures", key="pics"),
     ], on_select=selected.append)
     root = tree.build()
+    assert root.radius == tree.theme.radius_small
+    assert root.children[0].children[0].paint_callback is not None
     root.children[0].on_click(None)
     assert len(root.children) == 3
     assert root.children[0].accessibility_expanded is True
@@ -203,6 +273,16 @@ def test_tree_view_expands_and_selects_items():
     assert tree.selected == "report"
     assert selected[-1].label == "Report"
     assert build_accessibility_tree(root).role == "tree"
+
+
+def test_accordion_uses_vector_chevron_for_disclosure_state():
+    from yuktara_ui.native import Accordion, AccordionItem
+
+    root = Accordion([AccordionItem("Details", Label("Content"))]).build()
+    header = root.children[0].children[0]
+    assert header.children[1].paint_callback is not None
+    header.on_click(None)
+    assert root.children[0].children[0].children[1].paint_callback is not None
 
 
 def test_tree_view_supports_collapsed_items_and_disabled_nodes():

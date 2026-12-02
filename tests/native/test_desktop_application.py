@@ -48,6 +48,7 @@ def test_desktop_app_runs_the_existing_runtime_with_injected_native_boundaries(m
             self.runtime = None
             self.frame = None
             self.root = None
+            self.letterbox_color = None
 
         def run_runtime(self, runtime, frame_provider, **_kwargs):
             self.runtime = runtime
@@ -90,3 +91,17 @@ def test_desktop_app_runs_the_existing_runtime_with_injected_native_boundaries(m
     assert window.runtime is app.runtime
     assert window.root is not None
     assert isinstance(window.frame, PixelFrame)
+    assert window.letterbox_color == (245, 247, 250, 255)
+
+
+def test_desktop_app_validates_renderer_backend():
+    from yuktara_ui.native.compose.runtime import DesktopApp
+
+    assert DesktopApp().renderer_backend == "cpu"
+    assert DesktopApp(renderer_backend="opengl").renderer_backend == "opengl"
+    try:
+        DesktopApp(renderer_backend="vulkan")
+    except ValueError as exc:
+        assert "renderer_backend" in str(exc)
+    else:
+        raise AssertionError("Unsupported renderer backends must be rejected.")

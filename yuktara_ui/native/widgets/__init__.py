@@ -9,12 +9,16 @@ from ..design_rules import (
     golden_rect,
     golden_split,
     modular_scale,
+    nested_radius,
+    nested_radius_for_insets,
     snap_to_grid,
 )
 from .adaptive import AdaptiveLayout, AdaptiveVariant, Responsive, ResponsiveVariant
 from .buttons import Button, FloatingActionButton, IconButton
 from .containers import (
     Container,
+    FlowColumn,
+    FlowRow,
     GoldenSplit,
     Grid,
     GridItem,
@@ -35,16 +39,41 @@ from .data_display import (
 )
 from .data_views import Table, TreeItem, TreeView
 from .dropdown import Dropdown
-from .display import Avatar, Divider, Image, Label, RichText
+from .display import Avatar, Box, Center, Divider, Icon, Image, Label, RichText, Text
+from .extended import (
+    BottomSheet,
+    CircularProgressIndicator,
+    DisclosureGroup,
+    Form,
+    GroupBox,
+    RangeSlider,
+    Scaffold,
+    SearchBar,
+    Section,
+    Snackbar,
+    Stepper,
+)
 from .navigation import NavigationDrawer, NavigationItem, NavigationScaffold
-from .lazy import BoxWithConstraints, LazyColumn
+from .lazy import BoxWithConstraints, LazyColumn, LazyRow
 from .overlays import Alert, ContextMenu, Dialog, MenuItem, Popover, Toast, Tooltip
 from .panes import AdaptiveWorkspace, ListDetailItem, ListDetailPane
+from .patterns import (
+    Breadcrumbs,
+    Callout,
+    EmptyState,
+    KeyValueList,
+    MetricCard,
+    Pagination,
+    ProgressSteps,
+    Skeleton,
+    StatusIndicator,
+)
 from .pickers import Calendar, DatePicker, FilePicker
 from .selection import Checkbox, RadioGroup, SegmentedControl, Slider, Switch
 from .surfaces import AppBar, Card, ListTile, Surface
+ListItem = ListTile
 from .tabs import TabItem, Tabs
-from .text_input import TextArea, TextField
+from .text_input import SecureField, TextArea, TextField
 
 __all__ = [
     "PHI",
@@ -55,6 +84,8 @@ __all__ = [
     "golden_split",
     "golden_rect",
     "modular_scale",
+    "nested_radius",
+    "nested_radius_for_insets",
     "AdaptiveLayout",
     "AdaptiveVariant",
     "Responsive",
@@ -66,6 +97,8 @@ __all__ = [
     "FloatingActionButton",
     "IconButton",
     "Container",
+    "FlowColumn",
+    "FlowRow",
     "GoldenSplit",
     "Grid",
     "GridItem",
@@ -87,14 +120,31 @@ __all__ = [
     "Dropdown",
     "Divider",
     "Avatar",
+    "Icon",
     "Image",
+    "BottomSheet",
+    "CircularProgressIndicator",
+    "DisclosureGroup",
+    "Form",
+    "GroupBox",
+    "RangeSlider",
+    "Scaffold",
+    "SearchBar",
+    "Section",
+    "Snackbar",
+    "Stepper",
     "Label",
+    "Text",
+    "Center",
+    "Box",
     "RichText",
     "NavigationDrawer",
     "NavigationItem",
     "NavigationScaffold",
     "BoxWithConstraints",
     "LazyColumn",
+    "LazyRow",
+    "ListItem",
     "Alert",
     "ContextMenu",
     "Dialog",
@@ -102,6 +152,15 @@ __all__ = [
     "Popover",
     "Toast",
     "Tooltip",
+    "Breadcrumbs",
+    "Callout",
+    "KeyValueList",
+    "Pagination",
+    "ProgressSteps",
+    "Skeleton",
+    "EmptyState",
+    "MetricCard",
+    "StatusIndicator",
     "Calendar",
     "DatePicker",
     "FilePicker",
@@ -117,5 +176,6 @@ __all__ = [
     "TabItem",
     "Tabs",
     "TextArea",
+    "SecureField",
     "TextField",
 ]

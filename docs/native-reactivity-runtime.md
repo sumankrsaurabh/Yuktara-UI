@@ -32,11 +32,13 @@ with scheduler.batch():
 
 A standalone scheduler is synchronous by default. `NativeRuntime.start()` binds
 its scheduler to the thread that owns the native window. State changes on that
-thread rebuild synchronously; worker-thread state changes queue work until the
-host calls `runtime.process_pending()` on the UI thread. `bind_state(...,
-apply=...)` callbacks are marshalled through the same scheduler. Calling
-`flush()` from a non-owner thread raises `RuntimeError`. If a scheduled callback
-raises, later callbacks from the drained batch remain queued for the next flush.
+thread rebuild synchronously, including state read directly by `@composable`
+functions, and trigger layout and paint before returning. Worker-thread state
+changes queue work until the host calls `runtime.process_pending()` on the UI
+thread. `bind_state(..., apply=...)` callbacks are marshalled through the same
+scheduler. Calling `flush()` from a non-owner thread raises `RuntimeError`. If
+a scheduled callback raises, later callbacks from the drained batch remain
+queued for the next flush.
 
 ## Component lifecycle and retained-tree reconciliation
 
@@ -77,7 +79,53 @@ app.stop()
 input dispatch. Its rendering, input, resize, lifecycle and scheduler flush
 operations are restricted to the owner thread after start. Runtime start/stop
 can be repeated on the same owner thread. Background state updates are applied
-with `process_pending()`.
+with `process_pending()`. `runtime.diagnostics` returns an immutable snapshot
+with frame and resize counts, re-entrant render request and limit counters, and
+the latest/total/max frame and phase timings in nanoseconds. If rendering keeps
+invalidating itself for more than eight passes in one call, `render()` raises a
+`RuntimeError` and leaves the pending-render flag set for the host to handle.
+Hosts can use `runtime.batch_events()` around a set of input events to coalesce
+state recomposition and rendering; the SDL3 loop uses this while draining each
+event batch.
+
+Each runtime owns its frame animation clock. `animate_float_as_state()` uses
+that clock when composed under the runtime, so multiple windows advance
+independently and animation-driven state is recomposed and painted in the same
+host frame. Standalone compositions can pass an explicit `AnimationClock` or
+advance the exported `DEFAULT_CLOCK` themselves.
+
+## Motion and physics
+
+`NativeRuntime.animate()` supports named easing curves (`linear`, `ease_in`,
+`ease_out`, `ease_in_out`, sine and quintic curves, `ease_out_back`, and
+`ease_out_bounce`). For motion driven by physical parameters, use
+`animate_spring()` with a `SpringSpec` or one of the `SPRING_GENTLE`,
+`SPRING_RESPONSIVE`, `SPRING_BOUNCY`, and `SPRING_STIFF` presets. Spring specs
+include damping ratio, stiffness, mass, and settling thresholds. Use
+`animate_decay()` with a `DecaySpec` to continue a drag or scroll at a supplied
+velocity; optional `minimum` and `maximum` bounds constrain its destination.
+
+```python
+from yuktara_ui.native import SPRING_BOUNCY, DecaySpec
+
+runtime.animate_spring(panel, "translation_x", 0.0, spec=SPRING_BOUNCY)
+runtime.animate_decay(
+    scroller, "scroll_offset", initial_velocity=-900.0,
+    spec=DecaySpec(friction=5.5, minimum=0.0, maximum=1200.0),
+)
+```
+
+`animate_float_as_state()` accepts the same `spring_spec` presets, optional
+`initial_velocity`, and named `easing` curves. Set the runtime animation
+manager's reduced-motion preference to finish active and future animations
+immediately.
+
+The runtime also applies shared spring-driven opacity feedback to interactive
+components on pointer hover and press, and restores their authored opacity when
+the interaction ends. This covers controls identified by their accessibility
+role or interaction callbacks; reduced motion makes these transitions
+immediate. Focus remains fully opaque and uses the control's normal focus
+indicator.
 
 For an SDL3-managed application loop, use `SDL3Window.run_runtime()`; see
 [`native-runtime-stabilization.md`](native-runtime-stabilization.md).

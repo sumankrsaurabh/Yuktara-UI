@@ -1,6 +1,8 @@
 """Date and file selection widgets: Calendar, DatePicker and FilePicker."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 import calendar as _calendar
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -12,7 +14,7 @@ from ..layout import Alignment, Insets, LayoutNode
 from ..theme import NativeTheme
 from ._base import _text_node
 from ._keycodes import _ACTIVATE_KEYS, _unmodified
-from .buttons import Button
+from .buttons import Button, IconButton
 from .containers import Grid
 
 
@@ -61,7 +63,7 @@ class Calendar:
     on_change: Callable[[date], None] | None = None
     first_weekday: int = 0
     width: float | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -112,27 +114,21 @@ class Calendar:
     def _build_nodes(self) -> list[LayoutNode]:
         t = self.theme
         r = _rules(t)
-        card_pad = r.space(2.5)
+        card_pad = r.space(2)
         inner_width = max(1.0, self.width - 2.0 * card_pad)
         month_label = date(self.month.year, self.month.month, 1).strftime("%B %Y")
-        previous = Button(
-            "‹",
+        previous = IconButton(
+            "chevron-left",
+            "Previous month",
             on_click=lambda _event=None: self._shift_month(-1),
-            variant="ghost",
-            size="small",
             theme=t,
-            accessibility_hint="Previous month",
         ).build()
-        previous.accessibility_label = "Previous month"
-        next_button = Button(
-            "›",
+        next_button = IconButton(
+            "chevron-right",
+            "Next month",
             on_click=lambda _event=None: self._shift_month(1),
-            variant="ghost",
-            size="small",
             theme=t,
-            accessibility_hint="Next month",
         ).build()
-        next_button.accessibility_label = "Next month"
         heading = _text_node(
             month_label,
             color=t.foreground,
@@ -149,7 +145,7 @@ class Calendar:
             previous,
             heading,
             next_button,
-            spacing=r.space(1.5),
+            spacing=r.space(2),
             width=inner_width,
             cross_align=Alignment.CENTER,
         )
@@ -249,10 +245,10 @@ class Calendar:
         self._root = LayoutNode.column(
             *self._build_nodes(),
             spacing=r.space(2),
-            padding=Insets.all(r.space(2.5)),
+            padding=Insets.all(r.space(2)),
             width=self.width,
             background=self.theme.surface,
-            radius=self.theme.radius_medium,
+            radius=self.theme.radius_small,
             border_color=self.theme.border,
             border_width=1,
             key=self.key,
@@ -274,7 +270,7 @@ class DatePicker:
     width: float | None = None
     expanded: bool = False
     disabled: bool = False
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -330,9 +326,10 @@ class DatePicker:
             return
         label = self.value.isoformat() if self.value else self.placeholder
         trigger = Button(
-            label + ("  ▴" if self.expanded else "  ▾"),
+            label,
             on_click=self._toggle,
             variant="outline",
+            trailing_icon="chevron-up" if self.expanded else "chevron-down",
             disabled=self.disabled,
             theme=self.theme,
         ).build()
@@ -358,7 +355,7 @@ class DatePicker:
     def build(self) -> LayoutNode:
         r = _rules(self.theme)
         self._root = LayoutNode.column(
-            spacing=r.space(1.5),
+            spacing=r.space(2),
             width=self.width,
             key=self.key,
             accessibility_role="group",
@@ -380,7 +377,7 @@ class FilePicker:
     disabled: bool = False
     on_change: Callable[[tuple[str, ...]], None] | None = None
     on_error: Callable[[], None] | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     _DIALOG_METHODS = {

@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Dropdown, SegmentedControl, Slider, TabItem, Tabs, TextArea, TextField,
+    Dropdown, NativeTheme, SegmentedControl, Slider, TabItem, Tabs, TextArea, TextField,
     build_accessibility_tree, column, OverlayManager,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -59,6 +59,32 @@ def test_text_field_receives_committed_text_and_calls_change():
     assert node.accessibility_value == "Suman"
     assert node.text == "Suman"
     assert node.text_cursor == len("Suman")
+
+
+def test_text_inputs_use_shared_insets_and_align_single_line_text_center():
+    theme = NativeTheme()
+    field = TextField(theme=theme).build()
+    area = TextArea(theme=theme).build()
+
+    for node in (field, area):
+        assert node.padding.top == node.padding.bottom == 12
+        assert node.padding.left == node.padding.right == 16
+    assert field.text_vertical_align == "center"
+    assert area.text_vertical_align == "start"
+
+
+def test_text_field_hover_uses_outline_and_focus_keeps_focus_color():
+    field = TextField()
+    node = field.build()
+    resting = node.border_color
+
+    field._pointer_enter()
+    assert node.border_color == field.theme.outline
+    field._focus()
+    field._pointer_leave()
+    assert node.border_color == field.theme.focus
+    field._blur()
+    assert node.border_color == resting
 
 
 def test_text_field_backspace_delete_home_end_and_arrow_keys():
@@ -185,9 +211,11 @@ def test_dropdown_opens_selects_closes_and_updates_semantics():
     dispatcher = InputDispatcher(root)
     layout(root, 300, 180)
     header = root.children[0]
+    assert header.children[1].paint_callback is not None
     click(dispatcher, root, header.bounds.x + 10, header.bounds.y + 10)
     assert dropdown.is_open is True
     assert header.accessibility_expanded is True
+    assert header.children[1].paint_callback is not None
     layout(root, 300, 180)
     option = root.children[2]
     click(dispatcher, root, option.bounds.x + 10, option.bounds.y + 8)
@@ -195,6 +223,7 @@ def test_dropdown_opens_selects_closes_and_updates_semantics():
     assert dropdown.is_open is False
     assert changes == ["Weekly"]
     assert header.accessibility_value == "Weekly"
+    assert header.children[0].text == "Weekly"
 
 
 def test_dropdown_keyboard_open_navigate_select_and_escape():
@@ -233,6 +262,106 @@ def test_slider_pointer_drag_snaps_to_step_and_reports_value():
     assert slider.value == 100
     assert changes[-1] == 100
     assert node.accessibility_value == "100"
+
+
+def test_composable_slider_keeps_pointer_capture_across_value_recomposition():
+    from yuktara_ui.native import NativeRuntime, composable, mutable_state_of
+
+    value = mutable_state_of(10)
+
+    @composable
+    def screen():
+        return Slider(
+            value=value.value,
+            step=1,
+            on_change=lambda next_value: setattr(value, "value", next_value),
+        ).build()
+
+    from test_reactivity_runtime import FakeRenderer
+
+    runtime = NativeRuntime(screen, FakeRenderer(), 260, 60)
+    runtime.start()
+    try:
+        initial_frames = runtime.frame_count
+        runtime.dispatch(pointer(EventType.POINTER_DOWN, 40, 20))
+        runtime.dispatch(pointer(EventType.POINTER_MOTION, 110, 20))
+        middle_value = value.value
+        assert runtime.root.accessibility_range_value == middle_value
+        assert runtime.frame_count > initial_frames
+        runtime.dispatch(pointer(EventType.POINTER_MOTION, 210, 20))
+
+        assert middle_value > 10
+        assert value.value > middle_value
+        assert runtime.dispatcher.has_capture
+        interaction = runtime.root._slider_interaction_state
+        runtime.advance_time(60)
+        assert 1 < interaction.thumb_scale < 1.24
+        assert runtime.root._slider_interaction_state is interaction
+        runtime.dispatch(pointer(EventType.POINTER_UP, 210, 20))
+        assert not runtime.dispatcher.has_capture
+    finally:
+        runtime.stop()
+
+
+def test_slider_pointer_cancel_releases_drag_capture():
+    from test_reactivity_runtime import FakeRenderer
+    from yuktara_ui.native import NativeRuntime
+
+    slider = Slider(value=10)
+    runtime = NativeRuntime(slider.build, FakeRenderer(), 260, 60)
+    runtime.start()
+    try:
+        runtime.dispatch(pointer(EventType.POINTER_DOWN, 40, 20))
+        assert slider._dragging
+        runtime.dispatch(pointer(EventType.POINTER_CANCEL, 40, 20))
+        assert not slider._dragging
+        assert not runtime.dispatcher.has_capture
+    finally:
+        runtime.stop()
+
+
+def test_slider_thumb_animates_without_lagging_its_value():
+    from test_reactivity_runtime import FakeRenderer
+    from yuktara_ui.native import NativeRuntime
+
+    slider = Slider(value=10, step=1)
+    runtime = NativeRuntime(slider.build, FakeRenderer(), 260, 60)
+    runtime.start()
+    initial_frames = runtime.frame_count
+    try:
+        runtime.dispatch(pointer(EventType.POINTER_DOWN, 40, 20))
+        dragged_value = slider.value
+        assert slider._thumb_scale == 1
+
+        runtime.advance_time(60)
+        assert 1 < slider._thumb_scale < 1.24
+        assert slider.value == dragged_value
+        assert runtime.frame_count > initial_frames
+
+        runtime.dispatch(pointer(EventType.POINTER_UP, 40, 20))
+        runtime.advance_time(120)
+        assert slider._thumb_scale == 1
+    finally:
+        runtime.stop()
+
+
+def test_touch_slider_drag_does_not_scroll_its_parent():
+    from yuktara_ui.native.layout import LayoutNode, Size
+
+    slider = Slider(value=0, width=200)
+    slider_node = slider.build()
+    content = column(
+        slider_node,
+        LayoutNode("box", height=200, intrinsic_size=Size(200, 200)),
+    )
+    scroll = LayoutNode.scroll(content, width=220, height=60)
+    layout(scroll, 220, 60)
+    dispatcher = InputDispatcher(scroll)
+    dispatcher.dispatch(pointer(EventType.POINTER_DOWN, 30, 20, source="touch"))
+    dispatcher.dispatch(pointer(EventType.POINTER_MOTION, 180, 50, source="touch"))
+
+    assert slider.value > 0
+    assert scroll.scroll_y == 0
 
 
 def test_slider_keyboard_arrows_home_end_and_disabled():
@@ -318,6 +447,19 @@ def test_segmented_control_selects_mutually_exclusive_option():
     assert changes == ["Week"]
     dispatcher.dispatch(key(KEY_RIGHT))
     assert control.value == "Month"
+
+
+def test_segmented_control_uses_shared_insets_and_centered_selection_surface():
+    from yuktara_ui.native import NativeTheme
+
+    theme = NativeTheme()
+    root = SegmentedControl(("Day", "Week"), theme=theme).build()
+    option = root.children[0]
+
+    assert option.padding.top == option.padding.bottom == 12
+    assert option.padding.left == option.padding.right == 16
+    assert option.text_vertical_align == "center"
+    assert option.fit_background_to_content is True
 
 
 def test_segmented_control_validation_and_disabled_state():
@@ -407,6 +549,46 @@ def test_focused_state_is_exposed_in_accessibility_snapshot():
     assert semantic.focused is True
     dispatcher.reset()
     assert build_accessibility_tree(node).focused is False
+
+
+def test_mouse_focused_radio_keeps_semantics_without_keyboard_focus_ring():
+    from yuktara_ui.native import RadioGroup
+
+    root = layout(RadioGroup(("Developer", "Admin"), value="Developer", direction="row").build())
+    dispatcher = InputDispatcher(root)
+    admin = root.children[1]
+    x = admin.bounds.x + admin.bounds.width / 2
+    y = admin.bounds.y + admin.bounds.height / 2
+
+    dispatcher.dispatch(pointer(EventType.POINTER_DOWN, x, y))
+    dispatcher.dispatch(pointer(EventType.POINTER_UP, x, y))
+
+    assert root.children[1].accessibility_selected is True
+    assert root.children[0].accessibility_selected is False
+    assert admin.accessibility_selected is True
+    assert dispatcher.focused is admin
+    assert admin.accessibility_focused is True
+    assert admin.focus_visible is False
+
+    dispatcher.dispatch(key(KEY_RIGHT))
+    assert dispatcher.focused is admin
+    assert root.children[0].accessibility_selected is True
+    assert admin.focus_visible is True
+
+
+def test_mouse_focused_button_does_not_show_keyboard_focus_ring():
+    from yuktara_ui.native import Button
+
+    node = layout(Button("Save").build())
+    dispatcher = InputDispatcher(node)
+    dispatcher.dispatch(pointer(EventType.POINTER_DOWN, 20, 20))
+    dispatcher.dispatch(pointer(EventType.POINTER_UP, 20, 20))
+
+    assert node.accessibility_focused is True
+    assert node.focus_visible is False
+
+    dispatcher.dispatch(key(KEY_RETURN))
+    assert node.focus_visible is True
 
 
 def test_focused_button_can_be_activated_with_enter_and_space():

@@ -13,10 +13,10 @@ from yuktara_ui.native.adaptive import (
     [
         (599.99, WindowWidthSizeClass.COMPACT),
         (600, WindowWidthSizeClass.MEDIUM),
-        (839.99, WindowWidthSizeClass.MEDIUM),
-        (840, WindowWidthSizeClass.EXPANDED),
-        (1199.99, WindowWidthSizeClass.EXPANDED),
-        (1200, WindowWidthSizeClass.LARGE),
+        (904.99, WindowWidthSizeClass.MEDIUM),
+        (905, WindowWidthSizeClass.EXPANDED),
+        (1239.99, WindowWidthSizeClass.EXPANDED),
+        (1240, WindowWidthSizeClass.LARGE),
         (1599.99, WindowWidthSizeClass.LARGE),
         (1600, WindowWidthSizeClass.EXTRA_LARGE),
     ],
@@ -43,7 +43,7 @@ def test_adaptive_classes_use_window_units_not_backing_resolution():
     info = compute_window_adaptive_info(
         900, 700, pixel_width=1800, pixel_height=1400,
     )
-    assert info.width_size_class is WindowWidthSizeClass.EXPANDED
+    assert info.width_size_class is WindowWidthSizeClass.MEDIUM
     assert info.height_size_class is WindowHeightSizeClass.MEDIUM
     assert info.scale_x == pytest.approx(2.0)
     assert info.scale_y == pytest.approx(2.0)

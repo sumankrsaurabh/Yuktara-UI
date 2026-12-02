@@ -1,6 +1,8 @@
 import pytest
 
-from yuktara_ui.native.layout import Alignment, Constraints, LayoutEngine, LayoutNode, Rect, Size, hit_test
+from yuktara_ui.native.layout import (
+    Alignment, Constraints, Insets, LayoutEngine, LayoutNode, Rect, Size, hit_test,
+)
 from yuktara_ui.native.widgets.core import column, row
 
 
@@ -98,6 +100,25 @@ def test_baseline_alignment_uses_each_child_baseline():
     assert first.bounds.y == 8
     assert second.bounds.y == 0
     assert first.bounds.y + first.first_baseline == second.bounds.y + second.first_baseline
+
+
+def test_fit_background_to_content_keeps_button_padding_distinct_from_hit_target():
+    label = box(80, 16)
+    button = LayoutNode.row(
+        label,
+        height=44,
+        min_height=44,
+        padding=Insets.symmetric(vertical=8, horizontal=16),
+        cross_align=Alignment.CENTER,
+        fit_background_to_content=True,
+    )
+
+    LayoutEngine().layout(button, Rect(0, 0, 180, 44))
+
+    assert button.bounds.height == 44
+    assert button.background_bounds == Rect(0, 6, 180, 32)
+    assert label.bounds.y - button.background_bounds.y == 8
+    assert button.background_bounds.bottom - label.bounds.bottom == 8
 
 
 def test_absolute_child_does_not_change_intrinsic_flow_size():

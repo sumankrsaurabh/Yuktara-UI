@@ -70,9 +70,33 @@ def test_alert_uses_semantic_color_and_live_region_roles(variant):
     assert node.accessibility_value == "Connection restored"
     assert node.accessibility_live == ("assertive" if variant == "danger" else "polite")
     assert node.border_width == 1
+    assert node.radius == theme.radius_small
     assert node.background is not None
     assert node.children[1].children[0].text == "You're back"
     assert node.children[1].children[1].text == "Connection restored"
+    assert node.children[0].text is None
+    assert callable(node.children[0].paint_callback)
+
+
+@pytest.mark.parametrize(
+    "variant,icon_name",
+    [
+        ("info", "info"),
+        ("success", "circle-check"),
+        ("warning", "triangle-alert"),
+        ("danger", "circle-x"),
+    ],
+)
+def test_alert_defaults_to_semantic_vector_icon(variant, icon_name):
+    from yuktara_ui.native.widgets._lucide import lucide_svg
+
+    node = Alert("Status", variant=variant).build().children[0]
+    from unittest.mock import MagicMock
+
+    renderer = MagicMock()
+    node.paint_callback(renderer, node)
+
+    assert renderer.draw_svg.call_args.args[0] == lucide_svg(icon_name)
 
 
 def test_alert_without_title_uses_message_as_accessible_name():

@@ -565,7 +565,8 @@ class TextMeasurer:
     def measure(self, text: str, config: FontConfig | None = None, *,
                 max_width: float | None = None, wrap: bool = True,
                 line_height: float | None = None, max_lines: int | None = None,
-                style_spans=(), paragraph_styles: Sequence[ParagraphStyle] = ()) -> TextLayout:
+                style_spans=(), paragraph_styles: Sequence[ParagraphStyle] = (),
+                letter_spacing: float = 0.0) -> TextLayout:
         if not isinstance(text, str):
             raise TypeError("text must be a string")
         config = config or FontConfig()
@@ -575,6 +576,11 @@ class TextMeasurer:
             raise ValueError("line_height must be finite and positive")
         if max_lines is not None and max_lines < 1:
             raise ValueError("max_lines must be at least 1")
+        if (isinstance(letter_spacing, bool)
+                or not isinstance(letter_spacing, (int, float))
+                or not isfinite(letter_spacing)):
+            raise ValueError("letter_spacing must be a finite number")
+        letter_spacing = float(letter_spacing)
         normalized_spans = self._normalize_style_spans(text, style_spans)
         normalized_paragraph_styles = self._normalize_paragraph_styles(text, paragraph_styles)
         font = self._font(config)
@@ -599,7 +605,11 @@ class TextMeasurer:
         shaped_cache: dict[Any, Any] = {}
 
         def measure(value: str, source_offset: int) -> float:
-            return self._measure_range(value, source_offset, config, normalized_spans, shaped_cache)
+            spacing_count = max(0, len(grapheme_spans(value)) - 1)
+            return (
+                self._measure_range(value, source_offset, config, normalized_spans, shaped_cache)
+                + spacing_count * letter_spacing
+            )
 
         paragraphs = []
         source_start = 0
@@ -714,6 +724,20 @@ class TextMeasurer:
                         ))
                     x_offset += segment_width
                 clusters.sort(key=lambda item: item.x)
+                if letter_spacing and len(clusters) > 1:
+                    clusters = [
+                        replace(
+                            cluster,
+                            x=cluster.x + cluster_index * letter_spacing,
+                            width=cluster.width + (
+                                letter_spacing
+                                if cluster_index < len(clusters) - 1
+                                else 0.0
+                            ),
+                        )
+                        for cluster_index, cluster in enumerate(clusters)
+                    ]
+                    x_offset += (len(clusters) - 1) * letter_spacing
                 first_indent = style.first_line_indent if local_line_index == 0 else 0.0
                 line_offset = left_indent + first_indent
                 align_width = (None if available_width is None else

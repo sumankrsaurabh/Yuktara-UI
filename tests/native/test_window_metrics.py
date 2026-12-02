@@ -363,3 +363,95 @@ def test_run_runtime_coalesces_resize_and_pixel_size_events(monkeypatch):
     assert sync_calls == [runtime]
     assert runtime.handled == []
     assert runtime.started and runtime.stopped
+
+
+def test_run_runtime_redraws_inside_windows_modal_resize_loop(monkeypatch):
+    from types import SimpleNamespace
+
+    from yuktara_ui.native.platform.sdl3 import (
+        PixelFrame,
+        _SDLWindowsMessage,
+    )
+
+    monkeypatch.setattr("yuktara_ui.native.platform.sdl3.sys.platform", "win32")
+    hook_calls = []
+    hook = {"callback": None}
+    library = SimpleNamespace(
+        SDL_GetWindowProperties=_Function(lambda _window: 1),
+        SDL_GetPointerProperty=_Function(
+            lambda _properties, _name, _default: 0x1234
+        ),
+        SDL_SetWindowsMessageHook=_Function(
+            lambda callback, _userdata: (
+                hook_calls.append(callback),
+                hook.__setitem__("callback", callback),
+            )
+        ),
+    )
+    monkeypatch.setattr(SDL3Window, "open", lambda self: self)
+    monkeypatch.setattr(SDL3Window, "close", lambda self: None)
+    monkeypatch.setattr(
+        SDL3Window, "sync_runtime_size", lambda self, _runtime: None
+    )
+    presentations = []
+    monkeypatch.setattr(
+        SDL3Window, "present", lambda self, frame: presentations.append(frame)
+    )
+
+    class Runtime:
+        quit_requested = False
+
+        def __init__(self):
+            self.renderer = object()
+            self.frame_count = 0
+            self.size = None
+
+        def start(self):
+            pass
+
+        def process_pending(self):
+            pass
+
+        def advance_time(self, _delta):
+            pass
+
+        def resize(self, width, height, *, pixel_width, pixel_height):
+            self.size = (width, height, pixel_width, pixel_height)
+            self.frame_count += 1
+
+        def stop(self):
+            pass
+
+    runtime = Runtime()
+    window = SDL3Window(width=400, height=300)
+    window._lib = library
+    window._window = 7
+    window._coordinate_scale = 2.0
+    window._opened = True
+    window._closed = False
+    window._thread_id = get_ident()
+    delivered = False
+
+    def poll_events():
+        nonlocal delivered
+        if not delivered:
+            delivered = True
+            message = _SDLWindowsMessage()
+            message.hwnd = 0x1234
+            message.message = 0x0005  # WM_SIZE
+            message.lParam = (480 << 16) | 800
+            hook["callback"](None, ctypes.byref(message))
+            runtime.quit_requested = True
+        return []
+
+    monkeypatch.setattr(window, "poll_input_events", poll_events)
+    window.run_runtime(
+        runtime,
+        lambda _runtime: PixelFrame(1, 1, bytes((0, 0, 0, 255))),
+    )
+
+    assert runtime.size == (400, 240, 800, 480)
+    assert len(presentations) == 1
+    assert len(hook_calls) == 2
+    assert hook_calls[0] is not None
+    assert hook_calls[1] is None

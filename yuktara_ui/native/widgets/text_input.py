@@ -1,6 +1,8 @@
 """Single-line and multi-line text editing controls: TextField and TextArea."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable
@@ -56,10 +58,11 @@ class TextField:
     max_length: int | None = None
     disabled: bool = False
     read_only: bool = False
-    font_size: float = 14
+    font_size: float = 16
     font_family: str | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     multiline: bool = False
+    secure: bool = False
     clipboard: object | None = field(default=None, repr=False, compare=False)
     text_input: object | None = field(default=None, repr=False, compare=False)
     key: str | None = None
@@ -70,7 +73,10 @@ class TextField:
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         r = _rules(self.theme)
-        resolved_height = r.control_height("medium") if self.height is None else self.height
+        resolved_height = (
+            max(r.control_height("medium"), self.theme.control_height_medium)
+            if self.height is None else self.height
+        )
         object.__setattr__(self, "width", _positive_number(self.width, "TextField width"))
         object.__setattr__(self, "height", _positive_number(resolved_height, "TextField height"))
         object.__setattr__(self, "font_size", _positive_number(self.font_size, "TextField font_size"))
@@ -83,8 +89,10 @@ class TextField:
                 raise ValueError("max_length must be a non-negative integer")
             if len(self.value) > self.max_length:
                 self.value = self.value[:normalize_grapheme_boundary(self.value, self.max_length, forward=False)]
-        if not isinstance(self.disabled, bool) or not isinstance(self.read_only, bool) or not isinstance(self.multiline, bool):
-            raise TypeError("disabled, read_only and multiline must be booleans")
+        if not isinstance(self.disabled, bool) or not isinstance(self.read_only, bool) or not isinstance(self.multiline, bool) or not isinstance(self.secure, bool):
+            raise TypeError("disabled, read_only, multiline and secure must be booleans")
+        if self.secure and self.multiline:
+            raise ValueError("Secure text fields must be single-line")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable")
         if self.on_submit is not None and not callable(self.on_submit):
@@ -113,10 +121,15 @@ class TextField:
     def _display_text(self) -> str:
         if self._composition_text:
             start, end = self._composition_range
-            return self.value[:start] + self._composition_text + self.value[end:]
+            display = self.value[:start] + self._composition_text + self.value[end:]
+            return self._mask(display) if self.secure else display
         if not self.value and not self._focused:
             return self.placeholder
-        return self.value
+        return self._mask(self.value) if self.secure else self.value
+
+    @staticmethod
+    def _mask(value: str) -> str:
+        return "".join("\n" if char == "\n" else "•" for char in value)
 
     def _visual_cursor(self) -> int:
         if self._composition_text:
@@ -177,7 +190,10 @@ class TextField:
             self.theme.disabled_text if self.disabled else
             self.theme.muted if not self.value else self.theme.foreground
         )
-        node.accessibility_value = self.value
+        node.accessibility_value = (
+            "Password entered" if self.secure and self.value else
+            "" if self.secure else self.value
+        )
         node.accessibility_focused = self._focused
 
         visual_cursor = min(len(node.text or ""), self._visual_cursor())
@@ -240,9 +256,14 @@ class TextField:
             text=self._display_text(),
             width=self.width,
             height=self.height,
-            padding=Insets.symmetric(horizontal=r.space(3), vertical=r.space(2)),
+            padding=Insets.symmetric(
+                horizontal=self.theme.space_4,
+                vertical=self.theme.space_3,
+            ),
+            text_vertical_align="start" if self.multiline else "center",
+            min_height=self.theme.minimum_touch_target,
             background=self.theme.disabled_surface if self.disabled else self.theme.surface_container_lowest,
-            radius=self.theme.radius_medium,
+            radius=self.theme.radius_small,
             border_color=self.theme.focus if self._focused else self.theme.outline_variant,
             border_width=2 if self._focused else 1,
             text_color=(
@@ -266,6 +287,8 @@ class TextField:
             on_text_input=None if self.disabled else self._text_input,
             on_text_editing=None if self.disabled else self._text_editing,
             on_text_layout=self._update_text_input_area,
+            on_pointer_enter=None if self.disabled else self._pointer_enter,
+            on_pointer_leave=None if self.disabled else self._pointer_leave,
             on_focus=self._focus,
             on_blur=self._blur,
         )
@@ -284,6 +307,14 @@ class TextField:
         if self._built_node is not None:
             self._built_node.border_color = self.theme.focus
             self._built_node.border_width = 2
+
+    def _pointer_enter(self, _event=None) -> None:
+        if self._built_node is not None and not self._focused:
+            self._built_node.border_color = self.theme.outline
+
+    def _pointer_leave(self, _event=None) -> None:
+        if self._built_node is not None and not self._focused:
+            self._built_node.border_color = self.theme.outline_variant
 
     def _blur(self, _event=None) -> None:
         self._clear_composition(restore_selection=True)
@@ -599,3 +630,9 @@ class TextArea(TextField):
     """Multi-line text editor with basic line and cursor navigation."""
     height: float = 128
     multiline: bool = True
+
+
+@dataclass
+class SecureField(TextField):
+    """Single-line password editor that masks both visual and semantic values."""
+    secure: bool = True

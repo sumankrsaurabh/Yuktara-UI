@@ -1,6 +1,14 @@
 import pytest
 
-from yuktara_ui.native.platform.sdl3 import PixelFrame, SDLEvent, SDL_EVENT_QUIT
+from time import perf_counter
+
+from yuktara_ui.native.platform.sdl3 import (
+    DisplayMetrics,
+    PixelFrame,
+    SDLEvent,
+    SDL3Window,
+    SDL_EVENT_QUIT,
+)
 
 
 def test_pixel_frame_accepts_tightly_packed_rgba():
@@ -30,6 +38,39 @@ def test_pixel_frame_rejects_invalid_buffers(width, height, pixels, row_bytes):
 def test_quit_event_model():
     event = SDLEvent(SDL_EVENT_QUIT, quit_requested=True)
     assert event.quit_requested
+
+
+def test_unsynchronized_frames_are_paced_to_display_refresh():
+    window = SDL3Window()
+    window.actual_vsync = 0
+    window.display_metrics = DisplayMetrics(
+        display_id=1,
+        width=1920,
+        height=1080,
+        pixel_density=1.0,
+        refresh_rate=60.0,
+        refresh_rate_numerator=60,
+        refresh_rate_denominator=1,
+    )
+    delays = []
+    window._lib = object()
+    window._bind = lambda *_args: lambda milliseconds: delays.append(milliseconds)
+
+    window._pace_frame(perf_counter() - 0.002)
+
+    assert len(delays) == 1
+    assert 1 <= delays[0] <= 17
+
+
+def test_synchronized_frames_are_not_delayed_again():
+    window = SDL3Window(vsync=1)
+    window.actual_vsync = 1
+    delays = []
+    window._bind = lambda *_args: lambda milliseconds: delays.append(milliseconds)
+
+    window._pace_frame(perf_counter())
+
+    assert delays == []
 
 
 def test_sdl3_window_exposes_utf8_clipboard_service():
@@ -315,6 +356,106 @@ def test_run_runtime_presents_frames_with_negotiated_high_dpi_dimensions():
     assert runtime.scale_y == 2.0
     assert runtime.root is None
     assert window.did_close is True
+
+
+def test_run_runtime_does_not_render_when_only_idle_events_arrive():
+    import threading
+    from yuktara_ui.native.layout import LayoutNode
+    from yuktara_ui.native.platform.events import EventType, InputEvent
+    from yuktara_ui.native.platform.sdl3 import SDL3Window
+    from yuktara_ui.native.runtime import NativeRuntime
+
+    class FakeRenderer:
+        def clear(self, color): pass
+        def draw_rect(self, *args, **kwargs): pass
+        def draw_text(self, *args, **kwargs): pass
+
+    class FakeWindow(SDL3Window):
+        def __init__(self):
+            super().__init__(width=80, height=60)
+            self.events = [
+                [InputEvent(EventType.UNKNOWN)],
+                [InputEvent(EventType.UNKNOWN)],
+                [InputEvent(EventType.QUIT)],
+            ]
+            self.presented = []
+
+        def open(self):
+            self._opened = True
+            self._thread_id = threading.get_ident()
+            return self
+
+        def get_sizes(self):
+            return (80, 60), (80, 60)
+
+        def poll_input_events(self):
+            return self.events.pop(0)
+
+        def present(self, frame):
+            self.presented.append(frame)
+
+        def close(self):
+            self._opened = False
+            self._closed = True
+
+    from yuktara_ui.native.platform.sdl3 import PixelFrame
+
+    runtime = NativeRuntime(lambda: LayoutNode("box"), FakeRenderer(), 80, 60)
+    window = FakeWindow()
+    frame = PixelFrame(1, 1, bytes(4))
+    provider_calls = []
+    window.run_runtime(runtime, lambda _runtime: provider_calls.append(frame) or frame)
+
+    assert provider_calls == [frame]
+    assert window.presented == [frame]
+
+
+def test_run_runtime_renders_again_when_window_is_exposed():
+    import threading
+    from yuktara_ui.native.layout import LayoutNode
+    from yuktara_ui.native.platform.events import EventType, InputEvent
+    from yuktara_ui.native.platform.sdl3 import PixelFrame, SDL3Window
+    from yuktara_ui.native.runtime import NativeRuntime
+
+    class FakeRenderer:
+        def clear(self, color): pass
+        def draw_rect(self, *args, **kwargs): pass
+        def draw_text(self, *args, **kwargs): pass
+
+    class FakeWindow(SDL3Window):
+        def __init__(self):
+            super().__init__(width=80, height=60)
+            self.events = [
+                [InputEvent(EventType.UNKNOWN)],
+                [InputEvent(EventType.WINDOW_EXPOSED)],
+                [InputEvent(EventType.QUIT)],
+            ]
+            self.presented = []
+
+        def open(self):
+            self._opened = True
+            self._thread_id = threading.get_ident()
+            return self
+
+        def get_sizes(self):
+            return (80, 60), (80, 60)
+
+        def poll_input_events(self):
+            return self.events.pop(0)
+
+        def present(self, frame):
+            self.presented.append(frame)
+
+        def close(self):
+            self._opened = False
+            self._closed = True
+
+    runtime = NativeRuntime(lambda: LayoutNode("box"), FakeRenderer(), 80, 60)
+    window = FakeWindow()
+    frame = PixelFrame(1, 1, bytes(4))
+    window.run_runtime(runtime, lambda _runtime: frame)
+
+    assert window.presented == [frame, frame]
 
 
 def test_run_runtime_tears_down_when_frame_provider_returns_invalid_value():

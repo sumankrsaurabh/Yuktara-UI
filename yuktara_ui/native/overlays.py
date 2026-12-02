@@ -6,6 +6,7 @@ from itertools import count
 from math import isfinite
 from typing import Callable
 
+from .._generated_design_tokens import TOKEN_COLOR_LIGHT_SCRIM
 from .layout import Alignment, Constraints, LayoutEngine, LayoutNode, Rect
 from .widgets.overlays import ContextMenu, Dialog, Popover, Toast, Tooltip
 
@@ -49,7 +50,9 @@ class OverlayManager:
     """
     PLACEMENTS = frozenset({"bottom", "top", "left", "right"})
 
-    def __init__(self, *, on_change: Callable | None = None, scrim_color=0x66000000):
+    def __init__(
+        self, *, on_change: Callable | None = None, scrim_color=TOKEN_COLOR_LIGHT_SCRIM
+    ):
         if on_change is not None and not callable(on_change):
             raise TypeError("on_change must be callable or None")
         self._ids = count(1)
@@ -333,12 +336,14 @@ class OverlayManager:
                 x = anchor.right + gap
         return x, y
 
-    def hit_test(self, x: float, y: float):
+    def hit_test(self, x: float, y: float, *, minimum_target: float = 0.0):
         from .layout.engine import hit_test
         for entry in reversed(self._entries):
             if not entry.pointer_events:
                 continue
-            target = hit_test(entry.root, x, y)
+            target = hit_test(
+                entry.root, x, y, minimum_target=minimum_target
+            )
             if target is not None:
                 return target, entry
         return None, None

@@ -5,9 +5,12 @@ from dataclasses import dataclass, field
 from math import isfinite
 
 from ..design_rules import LayoutRules, PHI, snap_to_grid
+from ... import _generated_design_tokens as tokens
 from ..layout import Alignment, LayoutNode, Size
 from ..theme import NativeTheme
-from ._base import _text_node
+from ..composition_local import LocalTheme
+from ._base import _node, _text_node
+from ._lucide import canonical_icon_name, lucide_icon_node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
@@ -15,10 +18,52 @@ def _rules(theme: NativeTheme) -> LayoutRules:
 
 
 @dataclass
+class Icon:
+    """Tintable vector icon; provide a label when the icon conveys meaning."""
+    name: str
+    size: float = tokens.TOKEN_ICON_LG
+    color: int | None = None
+    label: str | None = None
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
+    key: str | None = None
+
+    def __post_init__(self):
+        canonical_icon_name(self.name)
+        if isinstance(self.size, bool) or not isinstance(self.size, (int, float)):
+            raise TypeError("Icon size must be a finite positive number")
+        if not isfinite(float(self.size)) or self.size <= 0:
+            raise ValueError("Icon size must be a finite positive number")
+        if self.color is not None and (
+            isinstance(self.color, bool) or not isinstance(self.color, int)
+        ):
+            raise TypeError("Icon color must be an ARGB integer or None")
+        if self.label is not None and (
+            not isinstance(self.label, str) or not self.label.strip()
+        ):
+            raise ValueError("Icon label must be a non-empty string or None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Icon theme must be a NativeTheme instance")
+
+    def build(self) -> LayoutNode:
+        node = lucide_icon_node(
+            self.name,
+            float(self.size),
+            self.theme.on_surface if self.color is None else self.color,
+        )
+        node.key = self.key
+        if self.label is None:
+            node.accessibility_hidden = True
+        else:
+            node.accessibility_role = "image"
+            node.accessibility_label = self.label
+        return node
+
+
+@dataclass
 class Label:
     """Tokenized typography label with semantic scale roles and prose measure guard."""
     text: str
-    role: str = "body"          # "display" | "headline" | "title" | "body" | "label" | "caption"
+    role: str = "body"  # display, headline, title, h3, h4, body, label, caption
     color: int | None = None
     size: float | None = None
     weight: str | None = None
@@ -26,10 +71,12 @@ class Label:
     wrap: bool = True
     max_lines: int | None = None
     constrain_measure: bool = False
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
-    ROLES = frozenset({"display", "headline", "title", "body", "label", "caption"})
+    ROLES = frozenset({
+        "display", "headline", "title", "h3", "h4", "body", "label", "caption",
+    })
 
     def __post_init__(self):
         if not isinstance(self.text, str):
@@ -45,17 +92,31 @@ class Label:
         t = self.theme
         r = _rules(t)
         scale_sizes = {
-            "display": getattr(t, "type_display_small", 32.0),
-            "headline": t.type_headline_medium,
-            "title": t.type_title_large,
+            "display": t.type_display_large,
+            "headline": t.type_headline_large,
+            "title": t.type_headline_medium,
+            "h3": t.type_title_large,
+            "h4": t.type_title_medium,
             "body": t.type_body_medium,
             "label": t.type_label_large,
-            "caption": t.type_body_small,
+            "caption": t.type_label_medium,
+        }
+        scale_line_heights = {
+            "display": t.type_display_line_height,
+            "headline": t.type_h1_line_height,
+            "title": t.type_h2_line_height,
+            "h3": t.type_h3_line_height,
+            "h4": t.type_h4_line_height,
+            "body": t.type_body_line_height,
+            "label": t.type_body_small_line_height,
+            "caption": t.type_caption_line_height,
         }
         scale_weights = {
             "display": "bold",
             "headline": "semibold",
             "title": "semibold",
+            "h3": "semibold",
+            "h4": "semibold",
             "body": "normal",
             "label": "medium",
             "caption": "normal",
@@ -63,7 +124,7 @@ class Label:
         default_colors = {
             "caption": t.muted,
         }
-        is_heading = self.role in {"display", "headline", "title"}
+        is_heading = self.role in {"display", "headline", "title", "h3", "h4"}
         node = _text_node(
             self.text,
             color=self.color if self.color is not None else default_colors.get(self.role, t.on_surface),
@@ -77,9 +138,64 @@ class Label:
             label=self.text,
             key=self.key,
         )
+        node.text_line_height = scale_line_heights[self.role]
         if self.constrain_measure:
             node.max_width = r.max_prose_width
         return node
+
+
+def Text(
+    text: str,
+    *,
+    role: str = "body",
+    color: int | None = None,
+    size: float | None = None,
+    weight: str | None = None,
+    align: str = "start",
+    wrap: bool = True,
+    key: str | None = None,
+) -> LayoutNode:
+    """Create a text node using the current composition theme."""
+    return Label(
+        text=text,
+        role=role,
+        color=color,
+        size=size,
+        weight=weight,
+        align=align,
+        wrap=wrap,
+        theme=LocalTheme.current,
+        key=key,
+    ).build()
+
+
+def Box(
+    content: object,
+    *,
+    content_alignment: Alignment = Alignment.START,
+    fill_max_size: bool = True,
+    background: int | None = None,
+    key: str | None = None,
+) -> LayoutNode:
+    """Place content in a box, optionally filling and aligning its parent space."""
+    child = _node(content)
+    if not isinstance(content_alignment, Alignment):
+        raise TypeError("Box content_alignment must be an Alignment")
+    if not isinstance(fill_max_size, bool):
+        raise TypeError("Box fill_max_size must be a boolean")
+    return LayoutNode.box(
+        child,
+        width="100%" if fill_max_size else None,
+        height="100%" if fill_max_size else None,
+        align=content_alignment,
+        background=background,
+        key=key,
+    )
+
+
+def Center(content: LayoutNode, *, key: str | None = None) -> LayoutNode:
+    """Center a child in the available window or parent space."""
+    return Box(content, content_alignment=Alignment.CENTER, key=key)
 
 
 @dataclass
@@ -93,7 +209,7 @@ class RichText:
     weight: str = "normal"
     align: str = "start"
     wrap: bool = True
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def build(self) -> LayoutNode:
@@ -124,7 +240,7 @@ class Avatar:
     name: str
     initials: str | None = None
     size: str = "medium"
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     SIZES = {"small": 32, "medium": 40, "large": 56}
@@ -144,13 +260,19 @@ class Avatar:
         initials = self.initials
         if initials is None:
             initials = "".join(part[0] for part in self.name.split()[:2]).upper()
+        font_sizes = {
+            "small": self.theme.type_label_medium,
+            "medium": self.theme.type_label_large,
+            "large": self.theme.type_body_large,
+        }
         return LayoutNode(
             "text",
             text=initials,
             text_color=self.theme.primary,
-            font_size=self.theme.type_label_large,
-            font_weight="semibold",
+            font_size=font_sizes[self.size],
+            font_weight="medium",
             text_align="center",
+            text_vertical_align="center",
             text_wrap=False,
             width=dimension,
             height=dimension,
@@ -172,7 +294,7 @@ class Image:
     height: float | None = None
     golden_aspect: bool = False
     radius: float | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
     fit: str = "contain"
 
@@ -250,7 +372,7 @@ class Divider:
     thickness: float = 1.0
     margin: float | None = None
     color: int | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):

@@ -1,15 +1,19 @@
 """Interactive button controls with tokenized variants, sizes, icons, and loading states."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from typing import Callable
 from math import isfinite
 
-from ..design_rules import LayoutRules
-from ..layout import Alignment, Insets, LayoutNode, Size
+from ..design_rules import LayoutRules, nested_radius
+from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
+from ... import _generated_design_tokens as tokens
 from ._base import _text_node
 from ._keycodes import _ACTIVATE_KEYS, _unmodified
+from ._lucide import lucide_icon_node, lucide_svg
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
@@ -20,32 +24,65 @@ def _blend_argb(color: int, alpha: float) -> int:
     return (int(max(0, min(255, round(((color >> 24) & 0xFF) * alpha)))) << 24) | (color & 0xFFFFFF)
 
 
-def _paint_icon(renderer, node: LayoutNode, icon: str, color: int) -> None:
-    module = renderer._module()
-    paint = module.Paint(Color=color, AntiAlias=True, StrokeWidth=2.0)
-    paint.setStyle(module.Paint.kStroke_Style)
-    canvas = renderer.canvas
+def _attach_button_interactions(
+    node: LayoutNode,
+    *,
+    theme: NativeTheme,
+    resting_background: int | None,
+    inactive: bool,
+    on_key: Callable,
+) -> None:
+    node.focus_ring_color = theme.focus
+    if inactive:
+        return
+
+    hover_background = (
+        _blend_argb(resting_background, 0.92)
+        if resting_background is not None
+        else theme.primary_soft
+    )
+    pressed_background = (
+        _blend_argb(resting_background, 0.82)
+        if resting_background is not None
+        else theme.secondary_soft
+    )
+    node.on_key_down = on_key
+    node.accessibility_actions = ("activate",)
+    node.on_pointer_enter = lambda _event=None: setattr(
+        node, "background", hover_background
+    )
+    node.on_pointer_down = lambda _event=None: setattr(
+        node, "background", pressed_background
+    )
+    node.on_pointer_up = lambda _event=None: setattr(
+        node, "background", resting_background
+    )
+    node.on_pointer_leave = lambda _event=None: setattr(
+        node, "background", resting_background
+    )
+
+
+def _paint_icon(
+    renderer,
+    node: LayoutNode,
+    icon: str,
+    color: int,
+    icon_size: float | None = tokens.TOKEN_ICON_LG,
+) -> None:
     bounds = node.bounds
-    cx, cy = bounds.x + bounds.width / 2, bounds.y + bounds.height / 2
-    radius = min(bounds.width, bounds.height) * 0.22
-    normalized = icon.lower()
-    if normalized in {"add", "plus", "+"}:
-        canvas.drawLine(cx - radius, cy, cx + radius, cy, paint)
-        canvas.drawLine(cx, cy - radius, cx, cy + radius, paint)
-    elif normalized in {"menu", "hamburger"}:
-        for offset in (-radius, 0, radius):
-            canvas.drawLine(cx - radius, cy + offset, cx + radius, cy + offset, paint)
-    elif icon in {"←", "back", "arrow_back"}:
-        path = module.Path()
-        path.moveTo(cx + radius, cy - radius)
-        path.lineTo(cx - radius, cy)
-        path.lineTo(cx + radius, cy + radius)
-        canvas.drawPath(path, paint)
-    elif normalized in {"search", "magnify"}:
-        canvas.drawCircle(cx - radius * 0.2, cy - radius * 0.2, radius * 0.7, paint)
-        canvas.drawLine(cx + radius * 0.3, cy + radius * 0.3, cx + radius, cy + radius, paint)
-    else:
-        canvas.drawCircle(cx, cy, radius, paint)
+    size = (
+        min(bounds.width, bounds.height) * 0.5
+        if icon_size is None
+        else min(icon_size, bounds.width, bounds.height)
+    )
+    renderer.draw_svg(
+        lucide_svg(icon),
+        bounds.x + (bounds.width - size) / 2,
+        bounds.y + (bounds.height - size) / 2,
+        size,
+        size,
+        color=color,
+    )
 
 
 @dataclass
@@ -61,10 +98,12 @@ class Button:
     loading: bool = False
     full_width: bool = False
     accessibility_hint: str | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
-    VARIANTS = frozenset({"primary", "secondary", "outline", "ghost", "danger"})
+    VARIANTS = frozenset({
+        "primary", "secondary", "tertiary", "outline", "ghost", "text", "link", "danger"
+    })
     SIZES = frozenset({"small", "medium", "large"})
 
     def __post_init__(self):
@@ -88,14 +127,21 @@ class Button:
 
         palette = {
             "primary": (t.primary, t.on_primary, None, 0),
-            "secondary": (t.primary_soft, t.primary, None, 0),
+            "secondary": (t.secondary_soft, t.secondary, None, 0),
+            "tertiary": (None, t.primary, None, 0),
             "outline": (t.surface, t.on_surface, t.outline_variant, 1),
             "ghost": (None, t.primary, None, 0),
-            "danger": (t.danger, getattr(t, "on_danger", 0xFFFFFFFF), None, 0),
+            "text": (None, t.primary, None, 0),
+            "link": (None, t.primary, None, 0),
+            "danger": (t.danger, t.on_danger, None, 0),
         }
         bg, fg, border_color, border_width = palette[self.variant]
         if inactive:
-            bg = t.disabled_surface if self.variant not in {"outline", "ghost"} else bg
+            bg = (
+                t.disabled_surface
+                if self.variant not in {"outline", "ghost", "tertiary", "text", "link"}
+                else bg
+            )
             fg = t.disabled_text
             if border_color is not None:
                 border_color = t.border
@@ -103,16 +149,13 @@ class Button:
         font_sizes = {
             "small": t.type_label_medium,
             "medium": t.type_label_large,
-            "large": t.type_title_medium,
-        }
-        horizontal_pads = {
-            "small": r.space(3),
-            "medium": r.space(4),
-            "large": r.space(6),
+            "large": t.type_body_medium,
         }
         height = r.control_height(self.size)
         font_size = font_sizes[self.size]
-        h_pad = horizontal_pads[self.size]
+        requested_v_pad = r.space(1 if self.size == "small" else 2)
+        v_pad = min(requested_v_pad, max(0.0, (height - font_size - 4) / 2))
+        h_pad = r.space(4)
 
         def activate(event=None) -> None:
             if not inactive and self.on_click is not None:
@@ -131,18 +174,19 @@ class Button:
 
         # Fast path: single text node when no icons are attached
         if self.icon is None and self.trailing_icon is None and not self.loading:
-            v_pad = max(0.0, (height - font_size * 1.35) / 2.0)
             node = _text_node(
                 self.label,
                 color=fg,
                 size=font_size,
-                weight="semibold",
+                weight="medium",
                 font=t.font,
+                letter_spacing=0.5,
                 padding=Insets.symmetric(horizontal=h_pad, vertical=v_pad),
                 align="center",
+                vertical_align="center",
                 wrap=False,
                 background=bg,
-                radius=t.radius_medium,
+                radius=nested_radius(t.radius_extra_small, v_pad),
                 border_color=border_color,
                 border_width=border_width,
                 height=height,
@@ -153,67 +197,56 @@ class Button:
                 key=self.key,
                 on_click=None if inactive else activate,
             )
+            node.min_height = r.hit_target(height, touch=True)
+            node.fit_background_to_content = True
+            node.background_min_height = height
             if self.full_width:
                 node.weight = 1.0
+                node.min_width = height
+            _attach_button_interactions(
+                node,
+                theme=t,
+                resting_background=bg,
+                inactive=inactive,
+                on_key=on_key,
+            )
             if not inactive:
-                node.on_key_down = on_key
-                node.min_height = max(height, t.control_height_medium)
-                node.min_width = height if self.full_width else node.min_width
-                node.accessibility_actions = ("activate",)
-                node.on_pointer_enter = lambda _event=None: setattr(node, "background", _blend_argb(bg, 0.92) if bg is not None else bg)
-                node.on_pointer_down = lambda _event=None: setattr(node, "background", _blend_argb(bg, 0.82) if bg is not None else bg)
-                node.on_pointer_up = lambda _event=None: setattr(node, "background", bg)
-                node.on_pointer_leave = lambda _event=None: setattr(node, "background", bg)
-                node.on_focus = lambda _event=None: (setattr(node, "border_color", t.focus), setattr(node, "border_width", 2))
-                node.on_blur = lambda _event=None: (setattr(node, "border_color", None), setattr(node, "border_width", 0))
-                node.accessibility_actions = ("activate",)
                 return node
 
         # Composite icon + label button row
         children: list[LayoutNode] = []
-        leading_glyph = "…" if self.loading else self.icon
-        if leading_glyph:
-            children.append(
-                _text_node(
-                    leading_glyph,
-                    color=fg,
-                    size=font_size,
-                    weight="semibold",
-                    font=t.font,
-                    wrap=False,
-                    on_click=None if inactive else activate,
-                )
-            )
+        leading_icon = "ellipsis" if self.loading else self.icon
+        icon_sizes = {
+            "small": r.icon_sm,
+            "medium": r.icon_md,
+            "large": r.icon_lg,
+        }
+        if leading_icon:
+            children.append(lucide_icon_node(leading_icon, icon_sizes[self.size], fg))
         children.append(
             _text_node(
                 self.label,
                 color=fg,
                 size=font_size,
-                weight="semibold",
+                weight="medium",
                 font=t.font,
+                letter_spacing=0.5,
+                align="center",
+                vertical_align="center",
                 wrap=False,
                 on_click=None if inactive else activate,
             )
         )
         if self.trailing_icon and not self.loading:
-            children.append(
-                _text_node(
-                    self.trailing_icon,
-                    color=fg,
-                    size=font_size,
-                    weight="semibold",
-                    font=t.font,
-                    wrap=False,
-                    on_click=None if inactive else activate,
-                )
-            )
+            children.append(lucide_icon_node(self.trailing_icon, icon_sizes[self.size], fg))
         btn = LayoutNode.row(
             *children,
             spacing=r.space(2),
             height=height,
-            padding=Insets.symmetric(horizontal=h_pad, vertical=r.space(1)),
+            padding=Insets.symmetric(horizontal=h_pad, vertical=v_pad),
+            main_align=MainAxisAlignment.CENTER,
             background=bg,
-            radius=t.radius_medium,
+            radius=nested_radius(t.radius_extra_small, v_pad),
             border_color=border_color,
             border_width=border_width,
             cross_align=Alignment.CENTER,
@@ -224,10 +257,19 @@ class Button:
             accessibility_hint=self.accessibility_hint,
             on_click=None if inactive else activate,
         )
+        btn.min_height = r.hit_target(height, touch=True)
+        btn.fit_background_to_content = True
+        btn.background_min_height = height
         if self.full_width:
             btn.weight = 1.0
-        if not inactive:
-            btn.on_key_down = on_key
+            btn.min_width = height
+        _attach_button_interactions(
+            btn,
+            theme=t,
+            resting_background=bg,
+            inactive=inactive,
+            on_key=on_key,
+        )
         return btn
 
 
@@ -239,7 +281,7 @@ class IconButton:
     on_click: Callable | None = None
     variant: str = "standard"
     disabled: bool = False
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -262,26 +304,52 @@ class IconButton:
             theme.primary_soft if self.variant == "tonal" else None
         )
         foreground = theme.on_primary if filled else theme.primary
+        border_color = theme.outline_variant if self.variant == "outlined" else None
+        border_width = 1 if border_color is not None else 0
         if self.disabled:
             foreground = theme.disabled_text
             if background is not None:
                 background = theme.disabled_surface
+            if border_color is not None:
+                border_color = theme.border
+        target_size = max(size, theme.minimum_touch_target)
         node = LayoutNode.box(
-            width=size,
-            height=size,
-            min_width=size,
-            min_height=size,
+            width=target_size,
+            height=target_size,
+            min_width=target_size,
+            min_height=target_size,
             background=background,
-            radius=theme.radius_pill,
+            radius=theme.radius_large,
+            border_color=border_color,
+            border_width=border_width,
             key=self.key,
             on_click=None if self.disabled else self.on_click,
             accessibility_role="button",
             accessibility_label=self.label,
             accessibility_disabled=self.disabled,
         )
+        node.focus_ring_color = theme.focus
+        if not self.disabled:
+            def on_key(event) -> bool:
+                key = getattr(event, "key", None)
+                code = getattr(key, "keycode", key)
+                mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+                if code in _ACTIVATE_KEYS and _unmodified(mod):
+                    if self.on_click is not None:
+                        self.on_click(event)
+                    return True
+                return False
+
+            _attach_button_interactions(
+                node,
+                theme=theme,
+                resting_background=background,
+                inactive=False,
+                on_key=on_key,
+            )
         node.intrinsic_size = Size(size, size)
         node.paint_callback = lambda renderer, target: _paint_icon(
-            renderer, target, self.icon, foreground
+            renderer, target, self.icon, foreground, None
         )
         return node
 
@@ -295,7 +363,7 @@ class FloatingActionButton:
     size: str = "regular"
     extended: bool = False
     disabled: bool = False
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     SIZES = {"small": 48, "regular": 56, "large": 96}
@@ -312,21 +380,54 @@ class FloatingActionButton:
 
     def build(self) -> LayoutNode:
         theme = self.theme
+        rules = _rules(theme)
         dimension = self.SIZES[self.size]
-        padding = Insets(top=12, right=20, bottom=12, left=24) if self.extended else Insets()
+        icon_sizes = {
+            "small": rules.icon_lg,
+            "regular": rules.icon_lg,
+            "large": rules.icon_xl,
+        }
+        icon_size = icon_sizes[self.size]
+        foreground = theme.disabled_text if self.disabled else theme.on_primary
+        if self.extended:
+            label = _text_node(
+                self.label,
+                color=foreground,
+                size=theme.type_label_large,
+                weight="medium",
+                font=theme.font,
+                letter_spacing=0.5,
+                align="start",
+                vertical_align="center",
+                wrap=False,
+            )
+            icon = lucide_icon_node(self.icon, icon_size, foreground)
+            node = LayoutNode.row(
+                icon,
+                label,
+                spacing=theme.space_2,
+                height=dimension,
+                min_height=dimension,
+                padding=Insets.symmetric(horizontal=theme.space_4),
+                main_align=MainAxisAlignment.CENTER,
+                cross_align=Alignment.CENTER,
+                background=theme.disabled_surface if self.disabled else theme.primary,
+                radius=theme.radius_pill,
+                key=self.key,
+                on_click=None if self.disabled else self.on_click,
+                accessibility_role="button",
+                accessibility_label=self.label,
+                accessibility_disabled=self.disabled,
+            )
+            return node
+
         node = LayoutNode(
-            "text" if self.extended else "box",
-            text=self.label if self.extended else None,
-            text_color=theme.on_primary,
-            font_size=theme.type_label_large,
-            text_align="start",
-            text_wrap=False,
-            width=None if self.extended else dimension,
-            height=None if self.extended else dimension,
-            min_width=None if self.extended else dimension,
+            "box",
+            width=dimension,
+            height=dimension,
+            min_width=dimension,
             min_height=dimension,
             intrinsic_size=Size(dimension, dimension),
-            padding=padding,
             background=theme.disabled_surface if self.disabled else theme.primary,
             radius=theme.radius_pill,
             key=self.key,
@@ -335,8 +436,7 @@ class FloatingActionButton:
             accessibility_label=self.label,
             accessibility_disabled=self.disabled,
         )
-        foreground = theme.disabled_text if self.disabled else theme.on_primary
         node.paint_callback = lambda renderer, target: _paint_icon(
-            renderer, target, self.icon, foreground
+            renderer, target, self.icon, foreground, icon_size
         )
         return node

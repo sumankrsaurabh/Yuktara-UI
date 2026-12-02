@@ -1,6 +1,8 @@
 """Data display, feedback, disclosure, and scrollable container widgets."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Sequence
@@ -10,10 +12,17 @@ from ..layout import Alignment, Insets, LayoutNode, Size
 from ..theme import NativeTheme
 from ._base import _node, _text_node
 from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_UP, _unmodified
+from ._lucide import lucide_icon_node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
     return getattr(theme, "rules", LayoutRules())
+
+
+def _blend_argb(color: int, alpha: float) -> int:
+    return (
+        int(max(0, min(255, round(((color >> 24) & 0xFF) * alpha)))) << 24
+    ) | (color & 0xFFFFFF)
 
 
 def _attach_activate_key(node: LayoutNode, callback: Callable[[], None] | None) -> None:
@@ -32,12 +41,52 @@ def _attach_activate_key(node: LayoutNode, callback: Callable[[], None] | None) 
     node.on_key_down = key_down
 
 
+def _paint_table_edge(
+    *,
+    square_top: bool = False,
+    square_bottom: bool = False,
+    separator_color: int | None = None,
+) -> Callable:
+    def paint(renderer, node: LayoutNode) -> None:
+        draw_rect = getattr(renderer, "draw_rect", None)
+        if not callable(draw_rect) or node.bounds.width <= 0 or node.bounds.height <= 0:
+            return
+
+        radius = min(node.radius, node.bounds.height / 2)
+        if square_top and radius > 0:
+            draw_rect(
+                node.bounds.x,
+                node.bounds.y,
+                node.bounds.width,
+                radius,
+                node.background,
+            )
+        if square_bottom and radius > 0:
+            draw_rect(
+                node.bounds.x,
+                node.bounds.bottom - radius,
+                node.bounds.width,
+                radius,
+                node.background,
+            )
+        if separator_color is not None:
+            draw_rect(
+                node.bounds.x,
+                node.bounds.bottom - 1.0,
+                node.bounds.width,
+                1.0,
+                separator_color,
+            )
+
+    return paint
+
+
 @dataclass
 class Badge:
     """Compact status pill or numeric counter."""
     text: str
     variant: str = "neutral"  # "neutral" | "primary" | "success" | "warning" | "danger"
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     VARIANTS = frozenset({"neutral", "primary", "success", "warning", "danger"})
@@ -82,9 +131,9 @@ class Chip:
     selected: bool = False
     disabled: bool = False
     variant: str = "filled"
-    on_click: Callable[[], None] | None = None
+    on_click: Callable | None = None
     on_delete: Callable[[], None] | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     VARIANTS = frozenset({"filled", "outlined", "assist", "filter"})
@@ -96,68 +145,134 @@ class Chip:
             raise TypeError("selected and disabled must be booleans")
         if self.variant not in self.VARIANTS:
             raise ValueError(f"Unsupported Chip variant: {self.variant}")
+        if self.on_click is not None and not callable(self.on_click):
+            raise TypeError("Chip on_click must be callable")
+        if self.on_delete is not None and not callable(self.on_delete):
+            raise TypeError("Chip on_delete must be callable")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Chip theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         t = self.theme
         r = _rules(t)
-        bg = (
-            t.disabled_surface if self.disabled else
-            (t.primary_soft if self.selected else t.surface_container_low)
-        )
-        fg = (
-            t.disabled_text if self.disabled else
-            (t.primary if self.selected else t.on_surface)
-        )
-        border = t.primary if (self.selected and not self.disabled) else t.outline_variant
+        if self.variant == "filled":
+            bg = t.primary if self.selected else t.surface_container_high
+            fg = t.on_primary if self.selected else t.on_surface
+            border = None
+        elif self.variant == "outlined":
+            bg = t.primary_soft if self.selected else t.surface
+            fg = t.primary if self.selected else t.on_surface
+            border = t.primary if self.selected else t.outline_variant
+        elif self.variant == "filter":
+            bg = t.primary_soft if self.selected else t.surface
+            fg = t.primary if self.selected else t.on_surface
+            border = None if self.selected else t.outline_variant
+        else:
+            bg = t.surface_container_low
+            fg = t.on_surface
+            border = None
+        if self.disabled:
+            bg = t.disabled_surface
+            fg = t.disabled_text
+            border = t.border if border is not None else None
+        children = []
+        if self.variant == "filter" and self.selected:
+            check = lucide_icon_node("check", r.icon_md, fg)
+            check.accessibility_hidden = True
+            children.append(check)
         caption = _text_node(
             self.label,
             color=fg,
-            size=t.type_label_medium,
-            weight="semibold" if self.selected else "medium",
+            size=t.type_label_large,
+            weight="medium",
             font=t.font,
+            letter_spacing=0.5,
+            vertical_align="center",
             wrap=False,
-            role="button",
-            label=self.label,
-            selected=self.selected,
-            disabled=self.disabled,
-            on_click=None if self.disabled else (lambda event=None: self.on_click(event) if self.on_click else None),
         )
-        children = [caption]
+        caption.min_height = r.space(6)
+        caption.accessibility_hidden = True
+        children.append(caption)
         if self.on_delete is not None:
-            close_btn = _text_node(
-                "×",
-                color=fg,
-                size=t.type_label_medium,
-                weight="semibold",
-                font=t.font,
-                padding=Insets.symmetric(horizontal=r.space(1)),
-                wrap=False,
-                role="button",
-                label=f"Remove {self.label}",
-                disabled=self.disabled,
-                on_click=None if self.disabled else (lambda _e=None: self.on_delete()),
+            close_btn = lucide_icon_node("x", r.icon_md, fg)
+            close_btn.width = r.icon_md
+            close_btn.height = r.icon_md
+            close_btn.accessibility_role = "button"
+            close_btn.accessibility_label = f"Remove {self.label}"
+            close_btn.accessibility_disabled = self.disabled
+            close_btn.on_click = (
+                None if self.disabled else (lambda _e=None: self.on_delete())
             )
             children.append(close_btn)
         pill = LayoutNode.row(
             *children,
-            spacing=r.space(1.5),
-            height=r.control_height("small"),
-            min_height=32,
+            spacing=r.space(2),
+            height=t.minimum_touch_target,
+            min_height=t.minimum_touch_target,
             padding=Insets.symmetric(horizontal=r.space(3), vertical=r.space(1)),
             background=bg,
             border_color=border,
-            border_width=1,
+            border_width=1 if border is not None else 0,
             radius=t.radius_pill,
             cross_align=Alignment.CENTER,
             key=self.key,
-            accessibility_role="button",
+            accessibility_role="group" if self.on_delete is not None else "button",
             accessibility_label=self.label,
             accessibility_selected=self.selected,
             accessibility_disabled=self.disabled,
-            on_click=None if self.disabled else (lambda event=None: self.on_click(event) if self.on_click else None),
+            on_click=(
+                None
+                if self.disabled or self.on_click is None
+                else (lambda _event=None: self.on_click())
+            ),
         )
+        pill.fit_background_to_content = True
         if not self.disabled and self.on_click is not None:
             _attach_activate_key(pill, self.on_click)
+            pill.focus_ring_color = t.focus
+            pill.accessibility_actions = ("activate",)
+            resting_background = bg
+            def set_background(color: int) -> None:
+                pill.background = color
+
+            def attach_interaction(node: LayoutNode) -> None:
+                if (
+                    node is not pill
+                    and node.on_click is None
+                    and node.on_pointer_up is None
+                    and node.accessibility_role != "button"
+                ):
+                    node.on_pointer_up = pill.on_click
+                if node.on_pointer_enter is None:
+                    node.on_pointer_enter = lambda _event=None: set_background(
+                        _blend_argb(resting_background, 0.92)
+                    )
+                if node.on_pointer_down is None:
+                    node.on_pointer_down = lambda _event=None: set_background(
+                        _blend_argb(resting_background, 0.82)
+                    )
+                if node.on_pointer_leave is None:
+                    node.on_pointer_leave = lambda _event=None: set_background(
+                        resting_background
+                    )
+                for child in node.children:
+                    attach_interaction(child)
+
+            attach_interaction(pill)
+            pill.on_pointer_enter = lambda _event=None: setattr(
+                pill,
+                "background",
+                _blend_argb(resting_background, 0.92),
+            )
+            pill.on_pointer_down = lambda _event=None: setattr(
+                pill, "background", _blend_argb(resting_background, 0.82)
+            )
+            pill.on_pointer_up = lambda _event=None: setattr(
+                pill, "background", resting_background
+            )
+            pill.on_pointer_leave = lambda _event=None: setattr(
+                pill, "background", resting_background
+            )
         return pill
 
 
@@ -170,7 +285,7 @@ class ProgressBar:
     width: float | None = None
     height: float | None = None
     label: str = "Progress"
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -263,7 +378,7 @@ class Accordion:
     """Collapsible disclosure sections with single or multi-expand modes."""
     items: Sequence[AccordionItem]
     allow_multiple: bool = False
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -295,7 +410,6 @@ class Accordion:
         sections: list[LayoutNode] = []
         for idx, item in enumerate(self.items):
             is_open = self._expanded[idx]
-            chevron = "▾" if is_open else "▸"
             title_node = _text_node(
                 item.title,
                 color=t.disabled_text if item.disabled else t.on_surface,
@@ -306,13 +420,12 @@ class Accordion:
                 label=item.title,
             )
             title_node.weight = 1.0
-            glyph_node = _text_node(
-                chevron,
-                color=t.disabled_text if item.disabled else t.muted,
-                size=t.type_body_medium,
-                font=t.font,
-                wrap=False,
+            glyph_node = lucide_icon_node(
+                "chevron-down" if is_open else "chevron-right",
+                t.type_label_large,
+                t.disabled_text if item.disabled else t.muted,
             )
+            glyph_node.accessibility_hidden = True
             action = None if item.disabled else (lambda i=idx: self._toggle(i))
             header = LayoutNode.row(
                 title_node,
@@ -346,7 +459,7 @@ class Accordion:
                     spacing=0,
                     border_color=t.outline_variant,
                     border_width=1,
-                    radius=t.radius_medium,
+                    radius=t.radius_small,
                     cross_align=Alignment.STRETCH,
                     accessibility_role="group",
                 )
@@ -374,7 +487,7 @@ class DataTable:
     selected_row: int | None = None
     on_row_select: Callable[[int], None] | None = None
     column_widths: Sequence[float] | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -415,8 +528,8 @@ class DataTable:
                 node = _text_node(
                     text,
                     color=t.muted if is_header else t.on_surface,
-                    size=t.type_label_medium if is_header else t.type_body_medium,
-                    weight="semibold" if is_header else "normal",
+                    size=t.type_label_large if is_header else t.type_body_medium,
+                    weight="medium" if is_header else "normal",
                     font=t.font,
                     wrap=False,
                     role="columnheader" if is_header else "cell",
@@ -433,14 +546,18 @@ class DataTable:
         header_row = LayoutNode.row(
             *[cell_node(col, idx, is_header=True) for idx, col in enumerate(self.columns)],
             spacing=r.space(3),
-            height=r.control_height("medium"),
+            height=r.control_height("large"),
             padding=Insets.symmetric(horizontal=r.space(4), vertical=r.space(2)),
             background=t.surface_container_low,
-            border_color=t.outline_variant,
-            border_width=1,
             cross_align=Alignment.CENTER,
             accessibility_role="row",
+            radius=max(0.0, t.radius_small - 1.0),
         )
+        if self.rows:
+            header_row.paint_callback = _paint_table_edge(
+                square_bottom=True,
+                separator_color=t.outline_variant,
+            )
 
         body_rows: list[LayoutNode] = []
         for row_idx, row_values in enumerate(self.rows):
@@ -455,16 +572,24 @@ class DataTable:
             row_node = LayoutNode.row(
                 *[cell_node(val, c_idx, is_header=False) for c_idx, val in enumerate(row_values)],
                 spacing=r.space(3),
-                height=r.control_height("medium"),
+                height=r.control_height("large"),
                 padding=Insets.symmetric(horizontal=r.space(4), vertical=r.space(2)),
                 background=row_bg,
-                border_color=t.border,
-                border_width=1,
                 cross_align=Alignment.CENTER,
                 accessibility_role="row",
                 accessibility_selected=selected,
                 on_click=None if action is None else (lambda _e=None, fn=action: fn()),
+                radius=(
+                    max(0.0, t.radius_small - 1.0)
+                    if row_idx == len(self.rows) - 1 else 0.0
+                ),
             )
+            if row_idx < len(self.rows) - 1:
+                row_node.paint_callback = _paint_table_edge(
+                    separator_color=t.outline_variant,
+                )
+            elif row_idx == len(self.rows) - 1:
+                row_node.paint_callback = _paint_table_edge(square_top=True)
             _attach_activate_key(row_node, action)
             self._row_nodes.append(row_node)
             body_rows.append(row_node)
@@ -473,9 +598,10 @@ class DataTable:
             header_row,
             *body_rows,
             spacing=0,
+            padding=Insets.all(1),
             border_color=t.outline_variant,
             border_width=1,
-            radius=t.radius_medium,
+            radius=t.radius_small,
             cross_align=Alignment.STRETCH,
             key=self.key,
             accessibility_role="table",
@@ -487,17 +613,27 @@ class DataTable:
 class ScrollView:
     """Scrollable viewport supporting mouse wheel and PageUp/PageDown keys."""
     child: object
-    height: float = 320.0
+    height: float | str = 320.0
     width: float | None = None
     step: float = 40.0
     axis: str = "vertical"
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
         if self.child is None:
             raise ValueError("ScrollView child cannot be None")
-        if not isfinite(self.height) or self.height <= 0:
+        height = self.height
+        if isinstance(height, str):
+            if not height.strip().endswith("%"):
+                raise TypeError("ScrollView height must be a number or percentage")
+            try:
+                height = float(height.strip()[:-1].strip())
+            except ValueError:
+                raise ValueError("ScrollView height percentage must be numeric") from None
+        elif isinstance(height, bool) or not isinstance(height, (int, float)):
+            raise TypeError("ScrollView height must be a number or percentage")
+        if not isfinite(height) or height <= 0:
             raise ValueError("ScrollView height must be positive")
         if self.axis not in {"vertical", "horizontal"}:
             raise ValueError("ScrollView axis must be vertical or horizontal")
@@ -528,10 +664,24 @@ class ScrollView:
             self.scroll_by(-self.step)
             return True
         if code == _KEY_PAGE_DOWN:
-            self.scroll_by(self.height * 0.85)
+            viewport_height = (
+                self._viewport.content_bounds.height
+                if self._viewport is not None
+                else float(self.height.rstrip("%"))
+                if isinstance(self.height, str)
+                else self.height
+            )
+            self.scroll_by(viewport_height * 0.85)
             return True
         if code == _KEY_PAGE_UP:
-            self.scroll_by(-self.height * 0.85)
+            viewport_height = (
+                self._viewport.content_bounds.height
+                if self._viewport is not None
+                else float(self.height.rstrip("%"))
+                if isinstance(self.height, str)
+                else self.height
+            )
+            self.scroll_by(-viewport_height * 0.85)
             return True
         return False
 

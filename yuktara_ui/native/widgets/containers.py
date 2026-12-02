@@ -1,6 +1,8 @@
 """Layout containers: row, column, Grid and GoldenSplit."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Sequence
@@ -145,7 +147,7 @@ class Grid:
     min_column_width: float | None = None
     width: float | None = None
     padding: float | Insets = 0
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     accessibility_label: str = "Grid"
     key: str | None = None
 
@@ -200,6 +202,60 @@ class Grid:
             key=self.key,
             accessibility_role="group",
             accessibility_label=self.accessibility_label,
+        )
+
+
+@dataclass
+class FlowRow:
+    """Horizontal wrapping layout for chips, tags and responsive action groups."""
+    children: Sequence[object] = ()
+    spacing: float | None = None
+    wrap_spacing: float | None = None
+    width: float | None = None
+    padding: float | Insets = 0
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
+    key: str | None = None
+
+    def build(self) -> LayoutNode:
+        rules = _rules(self.theme)
+        return LayoutNode.row(
+            *[_node(child) for child in self.children],
+            spacing=rules.space(2) if self.spacing is None else _nonnegative_number(self.spacing, "FlowRow spacing"),
+            wrap_spacing=rules.space(2) if self.wrap_spacing is None else _nonnegative_number(self.wrap_spacing, "FlowRow wrap_spacing"),
+            flex_wrap=True,
+            width=self.width,
+            padding=_insets(self.padding, "FlowRow padding"),
+            cross_align=Alignment.CENTER,
+            key=self.key,
+            accessibility_role="group",
+            accessibility_label="Flow row",
+        )
+
+
+@dataclass
+class FlowColumn:
+    """Vertical wrapping layout for compact content in narrow viewports."""
+    children: Sequence[object] = ()
+    spacing: float | None = None
+    wrap_spacing: float | None = None
+    width: float | None = None
+    padding: float | Insets = 0
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
+    key: str | None = None
+
+    def build(self) -> LayoutNode:
+        rules = _rules(self.theme)
+        return LayoutNode.column(
+            *[_node(child) for child in self.children],
+            spacing=rules.space(2) if self.spacing is None else _nonnegative_number(self.spacing, "FlowColumn spacing"),
+            wrap_spacing=rules.space(2) if self.wrap_spacing is None else _nonnegative_number(self.wrap_spacing, "FlowColumn wrap_spacing"),
+            flex_wrap=True,
+            width=self.width,
+            padding=_insets(self.padding, "FlowColumn padding"),
+            cross_align=Alignment.CENTER,
+            key=self.key,
+            accessibility_role="group",
+            accessibility_label="Flow column",
         )
 
 
@@ -310,7 +366,7 @@ class GoldenSplit:
     minor: object
     major_first: bool = True
     spacing: float | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):

@@ -5,6 +5,12 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Optional
 
+from ..._generated_design_tokens import (
+    TOKEN_COLOR_LIGHT_FOCUS,
+    TOKEN_COLOR_LIGHT_FOREGROUND,
+    TOKEN_COLOR_LIGHT_PRIMARY,
+    TOKEN_COLOR_LIGHT_SELECTION,
+)
 from .geometry import Alignment, Insets, MainAxisAlignment, Rect, Size
 
 ACCESSIBILITY_ACTIONS = frozenset({
@@ -55,23 +61,23 @@ class LayoutNode:
     background: Optional[object] = None
     radius: float = 0.0
     opacity: float = 1.0
-    focus_ring_color: object = 0xFF2563EB
+    focus_ring_color: object = TOKEN_COLOR_LIGHT_FOCUS
     focus_ring_width: float = 2.0
     border_color: Optional[object] = None
     border_width: float = 0.0
     text: Optional[str] = None
-    text_color: object = 0xFF202735
-    font_size: float = 14.0
+    text_color: object = TOKEN_COLOR_LIGHT_FOREGROUND
+    font_size: float = 16.0
     font_family: str = "Inter"
     font_weight: str = "normal"
     text_selection: Optional[tuple[int, int]] = None
     text_composition: Optional[tuple[int, int]] = None
-    text_composition_color: object = 0xFF2563EB
+    text_composition_color: object = TOKEN_COLOR_LIGHT_PRIMARY
     text_style_spans: tuple = ()
     text_paragraph_styles: tuple = ()
     text_cursor: Optional[int] = None
-    text_selection_color: object = 0x663B82F6
-    text_caret_color: object = 0xFF2563EB
+    text_selection_color: object = TOKEN_COLOR_LIGHT_SELECTION
+    text_caret_color: object = TOKEN_COLOR_LIGHT_PRIMARY
     text_caret_width: float = 1.5
     text_clip: bool = False
     text_scroll_x: float = 0.0
@@ -84,6 +90,7 @@ class LayoutNode:
     scroll_axis: str = "vertical"
     scroll_x: float = 0.0
     scroll_y: float = 0.0
+    _spinner_phase: float = field(default=0.0, init=False, repr=False)
     content_size: Size = field(default_factory=Size, init=False)
     max_scroll_x: float = field(default=0.0, init=False)
     max_scroll_y: float = field(default=0.0, init=False)
@@ -146,6 +153,15 @@ class LayoutNode:
     responsive_active_index: int = field(default=-1, init=False)
     # Appended to preserve the positional constructor order of existing fields.
     clip_children: bool = False
+    focus_visible: bool = False
+    text_vertical_align: str = "start"
+    fit_background_to_content: bool = False
+    background_bounds: Rect = field(default_factory=Rect, init=False)
+    blocks_touch_scroll: bool = False
+    _slider_interaction_state: object = field(default=None, init=False, repr=False)
+    backdrop_blur: float = 0.0
+    text_letter_spacing: float = 0.0
+    background_min_height: float = 0.0
 
     def __post_init__(self):
         if not isinstance(self.kind, str):
@@ -153,6 +169,13 @@ class LayoutNode:
         self.kind = self.kind.lower()
         if self.kind not in _SUPPORTED_KINDS:
             raise ValueError(f"unsupported layout node kind: {self.kind}")
+        if (
+            isinstance(self.background_min_height, bool)
+            or not isinstance(self.background_min_height, (int, float))
+            or not isfinite(float(self.background_min_height))
+            or self.background_min_height < 0
+        ):
+            raise ValueError("background_min_height must be a finite non-negative number")
 
         self.children = list(self.children)
         for child in self.children:
@@ -211,8 +234,10 @@ class LayoutNode:
         elif not isinstance(self.padding, Insets):
             raise TypeError("padding must be an Insets value or a non-negative number")
 
-        for name in ("spacing", "weight", "radius", "border_width", "focus_ring_width",
-                     "wrap_spacing", "grid_column_gap", "grid_row_gap"):
+        for name in (
+            "spacing", "weight", "radius", "border_width", "focus_ring_width",
+            "wrap_spacing", "grid_column_gap", "grid_row_gap", "backdrop_blur",
+        ):
             if not _is_finite_number(getattr(self, name)):
                 raise ValueError(f"{name} must be a finite non-negative number")
 
@@ -241,10 +266,14 @@ class LayoutNode:
 
         if self.text_align not in {"start", "center", "end"}:
             raise ValueError("text_align must be start, center or end")
+        if self.text_vertical_align not in {"start", "center", "end"}:
+            raise ValueError("text_vertical_align must be start, center or end")
         if self.text_line_height is not None and (
                 not _is_finite_number(self.text_line_height) or self.text_line_height <= 0
         ):
             raise ValueError("text_line_height must be finite and positive")
+        if not _is_finite_number(self.text_letter_spacing, allow_negative=True):
+            raise ValueError("text_letter_spacing must be a finite number")
         if self.text_max_lines is not None and (
                 isinstance(self.text_max_lines, bool) or not isinstance(self.text_max_lines, int)
                 or self.text_max_lines < 1

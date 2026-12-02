@@ -7,20 +7,24 @@ from typing import Any
 
 from ..design_rules import LayoutRules
 from .typography import FontConfig
+from ... import _generated_design_tokens as tokens
 
 
 _NON_NEGATIVE_FIELDS = frozenset({
     "radius_extra_small", "radius_small", "radius_medium",
-    "radius_large", "radius_extra_large", "radius_pill",
+    "radius_large", "radius_extra_large", "radius_2xl", "radius_pill",
     "space_1", "space_2", "space_3", "space_4", "space_5",
-    "space_6", "space_8", "space_10", "space_12",
-    "elevation_0", "elevation_1", "elevation_2", "elevation_3",
+    "space_6", "space_7", "space_8", "space_9", "space_10", "space_12",
+    "elevation_0", "elevation_1", "elevation_2", "elevation_3", "elevation_4",
 })
 
 _POSITIVE_FIELDS = frozenset({
     "control_height_small", "control_height_medium", "control_height_large",
     "icon_button_size_small", "icon_button_size_medium", "icon_button_size_large",
-    "minimum_touch_target",
+    "minimum_touch_target", "type_display_line_height", "type_h1_line_height",
+    "type_h2_line_height", "type_h3_line_height", "type_h4_line_height",
+    "type_body_large_line_height", "type_body_line_height",
+    "type_body_small_line_height", "type_caption_line_height",
     "type_display_large", "type_display_medium",
     "type_headline_large", "type_headline_medium",
     "type_title_large", "type_title_medium",
@@ -41,99 +45,120 @@ class NativeTheme:
     name: str = "yuktara-clarity-light"
 
     # Semantic color roles — light appearance
-    background: int = 0xFFF5F5F7
-    surface: int = 0xFFFFFFFF
-    surface_variant: int = 0xFFF2F2F4
-    foreground: int = 0xFF1D1D1F
-    muted: int = 0xFF6E6E73
-    border: int = 0xFFD2D2D7
-    primary: int = 0xFF0071E3
-    primary_soft: int = 0xFFE8F2FC
-    on_primary: int = 0xFFFFFFFF
-    success: int = 0xFF248A3D
-    success_soft: int = 0xFFE8F5E9
-    on_success: int = 0xFFFFFFFF
-    warning: int = 0xFF9A6700
-    warning_text: int = 0xFF805500
-    warning_soft: int = 0xFFFFF4D6
-    on_warning: int = 0xFFFFFFFF
-    danger: int = 0xFFD70015
-    danger_soft: int = 0xFFFCE8E9
-    on_danger: int = 0xFFFFFFFF
-    info: int = 0xFF0071E3
-    info_soft: int = 0xFFE8F2FC
-    on_info: int = 0xFFFFFFFF
-    disabled_surface: int = 0xFFE5E5EA
-    disabled_text: int = 0xFFAEAEB2
-    focus: int = 0xFF409CFF
+    background: int = tokens.TOKEN_COLOR_LIGHT_BACKGROUND
+    surface: int = tokens.TOKEN_COLOR_LIGHT_SURFACE
+    surface_variant: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_VARIANT
+    foreground: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
+    muted: int = tokens.TOKEN_COLOR_LIGHT_MUTED
+    selection: int = tokens.TOKEN_COLOR_LIGHT_SELECTION
+    border: int = tokens.TOKEN_COLOR_LIGHT_BORDER
+    primary: int = tokens.TOKEN_COLOR_LIGHT_PRIMARY
+    primary_soft: int = tokens.TOKEN_COLOR_LIGHT_PRIMARY_SOFT
+    on_primary: int = tokens.TOKEN_COLOR_LIGHT_ON_PRIMARY
+    success: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS
+    success_soft: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS_SOFT
+    on_success: int = tokens.TOKEN_COLOR_LIGHT_ON_SUCCESS
+    warning: int = tokens.TOKEN_COLOR_LIGHT_WARNING
+    warning_text: int = tokens.TOKEN_COLOR_LIGHT_WARNING_TEXT
+    warning_soft: int = tokens.TOKEN_COLOR_LIGHT_WARNING_SOFT
+    on_warning: int = tokens.TOKEN_COLOR_LIGHT_ON_WARNING
+    danger: int = tokens.TOKEN_COLOR_LIGHT_DANGER
+    danger_soft: int = tokens.TOKEN_COLOR_LIGHT_DANGER_SOFT
+    on_danger: int = tokens.TOKEN_COLOR_LIGHT_ON_DANGER
+    info: int = tokens.TOKEN_COLOR_LIGHT_INFO
+    info_soft: int = tokens.TOKEN_COLOR_LIGHT_INFO_SOFT
+    on_info: int = tokens.TOKEN_COLOR_LIGHT_ON_INFO
+    disabled_surface: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_SURFACE
+    disabled_text: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_TEXT
+    focus: int = tokens.TOKEN_COLOR_LIGHT_FOCUS
 
     # Extended semantic roles; names remain stable for API compatibility.
-    secondary: int = 0xFF515154
-    on_secondary: int = 0xFFFFFFFF
-    secondary_soft: int = 0xFFEAEAEC
-    tertiary: int = 0xFF7656A8
-    on_tertiary: int = 0xFFFFFFFF
-    tertiary_soft: int = 0xFFF0EAF8
-    on_background: int = 0xFF1D1D1F
-    on_surface: int = 0xFF1D1D1F
-    surface_container_lowest: int = 0xFFFFFFFF
-    surface_container_low: int = 0xFFFAFAFC
-    surface_container: int = 0xFFF2F2F4
-    surface_container_high: int = 0xFFEAEAEC
-    surface_container_highest: int = 0xFFE0E0E5
-    outline: int = 0xFF8E8E93
-    outline_variant: int = 0xFFD2D2D7
-    inverse_surface: int = 0xFF2C2C2E
-    inverse_on_surface: int = 0xFFF5F5F7
-    scrim: int = 0x66000000
+    secondary: int = tokens.TOKEN_COLOR_LIGHT_SECONDARY
+    on_secondary: int = tokens.TOKEN_COLOR_LIGHT_ON_SECONDARY
+    secondary_soft: int = tokens.TOKEN_COLOR_LIGHT_SECONDARY_SOFT
+    tertiary: int = tokens.TOKEN_COLOR_LIGHT_TERTIARY
+    on_tertiary: int = tokens.TOKEN_COLOR_LIGHT_ON_TERTIARY
+    tertiary_soft: int = tokens.TOKEN_COLOR_LIGHT_TERTIARY_SOFT
+    on_background: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
+    on_surface: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
+    surface_container_lowest: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_LOWEST
+    surface_container_low: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_LOW
+    surface_container: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER
+    surface_container_high: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_HIGH
+    surface_container_highest: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_HIGHEST
+    glass_surface: int = tokens.TOKEN_COLOR_LIGHT_GLASS_SURFACE
+    glass_border: int = tokens.TOKEN_COLOR_LIGHT_GLASS_BORDER
+    liquid_surface: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_SURFACE
+    liquid_cyan: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_CYAN
+    liquid_blue: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_BLUE
+    liquid_violet: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_VIOLET
+    liquid_edge: int = tokens.TOKEN_COLOR_LIGHT_LIQUID_EDGE
+    outline: int = tokens.TOKEN_COLOR_LIGHT_OUTLINE
+    outline_variant: int = tokens.TOKEN_COLOR_LIGHT_OUTLINE_VARIANT
+    inverse_surface: int = tokens.TOKEN_COLOR_LIGHT_INVERSE_SURFACE
+    inverse_on_surface: int = tokens.TOKEN_COLOR_LIGHT_INVERSE_ON_SURFACE
+    scrim: int = tokens.TOKEN_COLOR_LIGHT_SCRIM
 
-    # Shape scale — soft but disciplined; pill is reserved for compact controls.
-    radius_extra_small: float = 6.0
-    radius_small: float = 10.0
-    radius_medium: float = 14.0
-    radius_large: float = 18.0
-    radius_extra_large: float = 24.0
-    radius_pill: float = 999.0
+    # Soft rounded-rectangle scale; pills remain for capsule controls.
+    radius_extra_small: float = tokens.TOKEN_SHAPE_SM
+    radius_small: float = tokens.TOKEN_SHAPE_MD
+    radius_medium: float = tokens.TOKEN_SHAPE_LG
+    radius_large: float = tokens.TOKEN_SHAPE_XL
+    radius_extra_large: float = tokens.TOKEN_SHAPE_XL
+    radius_2xl: float = tokens.TOKEN_SHAPE_XL
+    radius_pill: float = tokens.TOKEN_SHAPE_FULL
 
     # 4-point spacing scale
-    space_1: float = 4.0
-    space_2: float = 8.0
-    space_3: float = 12.0
-    space_4: float = 16.0
-    space_5: float = 20.0
-    space_6: float = 24.0
-    space_8: float = 32.0
-    space_10: float = 40.0
-    space_12: float = 48.0
+    space_1: float = tokens.TOKEN_SPACING_1
+    space_2: float = tokens.TOKEN_SPACING_2
+    space_3: float = tokens.TOKEN_SPACING_3
+    space_4: float = tokens.TOKEN_SPACING_4
+    space_5: float = tokens.TOKEN_SPACING_5
+    space_6: float = tokens.TOKEN_SPACING_6
+    space_7: float = tokens.TOKEN_SPACING_7
+    space_8: float = tokens.TOKEN_SPACING_8
+    space_9: float = tokens.TOKEN_SPACING_9
+    space_10: float = tokens.TOKEN_SPACING_LEGACY_SPACE_10
+    space_12: float = tokens.TOKEN_SPACING_7
 
     # Shared control metrics
-    control_height_small: float = 36.0
-    control_height_medium: float = 44.0
-    control_height_large: float = 52.0
-    icon_button_size_small: float = 36.0
-    icon_button_size_medium: float = 44.0
-    icon_button_size_large: float = 52.0
-    minimum_touch_target: float = 44.0
+    control_height_small: float = tokens.TOKEN_CONTROL_HEIGHT_SM
+    control_height_medium: float = tokens.TOKEN_CONTROL_HEIGHT_MD
+    control_height_large: float = tokens.TOKEN_CONTROL_HEIGHT_LG
+    icon_button_size_small: float = tokens.TOKEN_CONTROL_HEIGHT_SM
+    icon_button_size_medium: float = tokens.TOKEN_CONTROL_HEIGHT_MD
+    icon_button_size_large: float = tokens.TOKEN_CONTROL_HEIGHT_LG
+    minimum_touch_target: float = tokens.TOKEN_CONTROL_TARGET_TOUCH
 
     # Typography roles, in logical pixels. Inter is the implicit font.
-    type_display_large: float = 48.0
-    type_display_medium: float = 40.0
-    type_headline_large: float = 32.0
-    type_headline_medium: float = 28.0
-    type_title_large: float = 22.0
-    type_title_medium: float = 18.0
-    type_body_large: float = 16.0
-    type_body_medium: float = 14.0
-    type_body_small: float = 12.0
-    type_label_large: float = 14.0
-    type_label_medium: float = 12.0
-    type_label_small: float = 11.0
+    type_display_large: float = tokens.TOKEN_TYPOGRAPHY_DISPLAY
+    type_display_medium: float = tokens.TOKEN_TYPOGRAPHY_H1
+    type_headline_large: float = tokens.TOKEN_TYPOGRAPHY_H1
+    type_headline_medium: float = tokens.TOKEN_TYPOGRAPHY_H2
+    type_title_large: float = tokens.TOKEN_TYPOGRAPHY_H3
+    type_title_medium: float = tokens.TOKEN_TYPOGRAPHY_H4
+    type_body_large: float = tokens.TOKEN_TYPOGRAPHY_BODY_LG
+    type_body_medium: float = tokens.TOKEN_TYPOGRAPHY_BODY
+    type_body_small: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM
+    type_label_large: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM
+    type_label_medium: float = tokens.TOKEN_TYPOGRAPHY_CAPTION
+    type_label_small: float = tokens.TOKEN_TYPOGRAPHY_CAPTION
+    type_display_line_height: float = tokens.TOKEN_TYPOGRAPHY_DISPLAY_LINE_HEIGHT
+    type_h1_line_height: float = tokens.TOKEN_TYPOGRAPHY_H1_LINE_HEIGHT
+    type_h2_line_height: float = tokens.TOKEN_TYPOGRAPHY_H2_LINE_HEIGHT
+    type_h3_line_height: float = tokens.TOKEN_TYPOGRAPHY_H3_LINE_HEIGHT
+    type_h4_line_height: float = tokens.TOKEN_TYPOGRAPHY_H4_LINE_HEIGHT
+    type_body_large_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_LG_LINE_HEIGHT
+    type_body_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_LINE_HEIGHT
+    type_body_small_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM_LINE_HEIGHT
+    type_caption_line_height: float = tokens.TOKEN_TYPOGRAPHY_CAPTION_LINE_HEIGHT
 
     # Semantic elevation levels. Actual shadow compositor remains renderer work.
-    elevation_0: float = 0.0
-    elevation_1: float = 1.0
-    elevation_2: float = 3.0
-    elevation_3: float = 6.0
+    elevation_0: float = tokens.TOKEN_ELEVATION_LEVEL_0
+    elevation_1: float = tokens.TOKEN_ELEVATION_LEVEL_1
+    elevation_2: float = tokens.TOKEN_ELEVATION_LEVEL_2
+    elevation_3: float = tokens.TOKEN_ELEVATION_LEVEL_3
+    elevation_4: float = tokens.TOKEN_ELEVATION_LEVEL_4
 
     font: FontConfig = FontConfig()
     rules: LayoutRules = field(default_factory=LayoutRules)
@@ -188,47 +213,55 @@ class NativeTheme:
         """Return a purpose-designed dark palette, not an inverted light theme."""
         return cls(
             name="yuktara-clarity-dark",
-            background=0xFF000000,
-            surface=0xFF1C1C1E,
-            surface_variant=0xFF2C2C2E,
-            foreground=0xFFF5F5F7,
-            muted=0xFF98989D,
-            border=0xFF38383A,
-            primary=0xFF0A84FF,
-            primary_soft=0xFF172C43,
-            on_primary=0xFFFFFFFF,
-            success=0xFF30D158,
-            success_soft=0xFF183A27,
-            on_success=0xFF06210F,
-            warning=0xFFFFD60A,
-            warning_text=0xFFFFD60A,
-            warning_soft=0xFF3A3214,
-            on_warning=0xFF261C00,
-            danger=0xFFFF453A,
-            danger_soft=0xFF3B1C1C,
-            on_danger=0xFFFFFFFF,
-            info=0xFF64D2FF,
-            info_soft=0xFF173344,
-            on_info=0xFF002436,
-            disabled_surface=0xFF2C2C2E,
-            disabled_text=0xFF636366,
-            focus=0xFF409CFF,
-            secondary=0xFFAEAEB2,
-            on_secondary=0xFF1C1C1E,
-            secondary_soft=0xFF38383A,
-            tertiary=0xFFBF9AF7,
-            on_tertiary=0xFF27183D,
-            tertiary_soft=0xFF382A4C,
-            on_background=0xFFF5F5F7,
-            on_surface=0xFFF5F5F7,
-            surface_container_lowest=0xFF141416,
-            surface_container_low=0xFF1C1C1E,
-            surface_container=0xFF242426,
-            surface_container_high=0xFF2C2C2E,
-            surface_container_highest=0xFF3A3A3C,
-            outline=0xFF8E8E93,
-            outline_variant=0xFF48484A,
-            inverse_surface=0xFFE5E5EA,
-            inverse_on_surface=0xFF1C1C1E,
-            scrim=0x99000000,
+            background=tokens.TOKEN_COLOR_DARK_BACKGROUND,
+            surface=tokens.TOKEN_COLOR_DARK_SURFACE,
+            surface_variant=tokens.TOKEN_COLOR_DARK_SURFACE_VARIANT,
+            foreground=tokens.TOKEN_COLOR_DARK_FOREGROUND,
+            muted=tokens.TOKEN_COLOR_DARK_MUTED,
+            selection=tokens.TOKEN_COLOR_DARK_SELECTION,
+            border=tokens.TOKEN_COLOR_DARK_BORDER,
+            primary=tokens.TOKEN_COLOR_DARK_PRIMARY,
+            primary_soft=tokens.TOKEN_COLOR_DARK_PRIMARY_SOFT,
+            on_primary=tokens.TOKEN_COLOR_DARK_ON_PRIMARY,
+            success=tokens.TOKEN_COLOR_DARK_SUCCESS,
+            success_soft=tokens.TOKEN_COLOR_DARK_SUCCESS_SOFT,
+            on_success=tokens.TOKEN_COLOR_DARK_ON_SUCCESS,
+            warning=tokens.TOKEN_COLOR_DARK_WARNING,
+            warning_text=tokens.TOKEN_COLOR_DARK_WARNING_TEXT,
+            warning_soft=tokens.TOKEN_COLOR_DARK_WARNING_SOFT,
+            on_warning=tokens.TOKEN_COLOR_DARK_ON_WARNING,
+            danger=tokens.TOKEN_COLOR_DARK_DANGER,
+            danger_soft=tokens.TOKEN_COLOR_DARK_DANGER_SOFT,
+            on_danger=tokens.TOKEN_COLOR_DARK_ON_DANGER,
+            info=tokens.TOKEN_COLOR_DARK_INFO,
+            info_soft=tokens.TOKEN_COLOR_DARK_INFO_SOFT,
+            on_info=tokens.TOKEN_COLOR_DARK_ON_INFO,
+            disabled_surface=tokens.TOKEN_COLOR_DARK_DISABLED_SURFACE,
+            disabled_text=tokens.TOKEN_COLOR_DARK_DISABLED_TEXT,
+            focus=tokens.TOKEN_COLOR_DARK_FOCUS,
+            secondary=tokens.TOKEN_COLOR_DARK_SECONDARY,
+            on_secondary=tokens.TOKEN_COLOR_DARK_ON_SECONDARY,
+            secondary_soft=tokens.TOKEN_COLOR_DARK_SECONDARY_SOFT,
+            tertiary=tokens.TOKEN_COLOR_DARK_TERTIARY,
+            on_tertiary=tokens.TOKEN_COLOR_DARK_ON_TERTIARY,
+            tertiary_soft=tokens.TOKEN_COLOR_DARK_TERTIARY_SOFT,
+            on_background=tokens.TOKEN_COLOR_DARK_FOREGROUND,
+            on_surface=tokens.TOKEN_COLOR_DARK_FOREGROUND,
+            surface_container_lowest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_LOWEST,
+            surface_container_low=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_LOW,
+            surface_container=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER,
+            surface_container_high=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGH,
+            surface_container_highest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGHEST,
+            glass_surface=tokens.TOKEN_COLOR_DARK_GLASS_SURFACE,
+            glass_border=tokens.TOKEN_COLOR_DARK_GLASS_BORDER,
+            liquid_surface=tokens.TOKEN_COLOR_DARK_LIQUID_SURFACE,
+            liquid_cyan=tokens.TOKEN_COLOR_DARK_LIQUID_CYAN,
+            liquid_blue=tokens.TOKEN_COLOR_DARK_LIQUID_BLUE,
+            liquid_violet=tokens.TOKEN_COLOR_DARK_LIQUID_VIOLET,
+            liquid_edge=tokens.TOKEN_COLOR_DARK_LIQUID_EDGE,
+            outline=tokens.TOKEN_COLOR_DARK_OUTLINE,
+            outline_variant=tokens.TOKEN_COLOR_DARK_OUTLINE_VARIANT,
+            inverse_surface=tokens.TOKEN_COLOR_DARK_INVERSE_SURFACE,
+            inverse_on_surface=tokens.TOKEN_COLOR_DARK_INVERSE_ON_SURFACE,
+            scrim=tokens.TOKEN_COLOR_DARK_SCRIM,
         )

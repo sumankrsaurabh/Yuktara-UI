@@ -1,6 +1,8 @@
 """Adaptive multi-pane compositions: AdaptiveWorkspace and ListDetailPane."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Sequence
@@ -64,7 +66,7 @@ class AdaptiveWorkspace:
     sidebar_width: float | None = None
     inspector_width: float | None = None
     pane_spacing: float = 0
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -227,7 +229,7 @@ class ListDetailPane:
     min_expanded_width: float | None = None
     list_width: float | None = None
     detail_placeholder: object | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -372,7 +374,7 @@ class ListDetailPane:
                     t.disabled_text if item.disabled else
                     (t.primary if selected else t.foreground)
                 ),
-                padding=Insets.symmetric(vertical=r.space(2.5), horizontal=r.space(3)),
+                padding=Insets.symmetric(vertical=r.space(2), horizontal=r.space(3)),
                 background=t.primary_soft if selected else None,
                 radius=t.radius_small,
                 accessibility_role="listitem",
@@ -390,7 +392,7 @@ class ListDetailPane:
         return LayoutNode.column(
             *list_items,
             spacing=r.space(1),
-            padding=Insets.all(r.space(2.5)),
+            padding=Insets.all(r.space(2)),
             background=t.surface,
             border_color=t.border,
             border_width=1,
@@ -447,7 +449,7 @@ class ListDetailPane:
             size=t.type_body_medium,
             weight="semibold",
             font=t.font,
-            padding=Insets.symmetric(vertical=r.space(2.5), horizontal=r.space(2)),
+            padding=Insets.symmetric(vertical=r.space(2), horizontal=r.space(2)),
             role="button",
             label="Back to list",
             on_click=self._back_to_list,

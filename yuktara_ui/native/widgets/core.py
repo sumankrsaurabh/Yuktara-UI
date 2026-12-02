@@ -34,12 +34,12 @@ from .buttons import (
 )
 from .containers import Spacer, column, row, stack
 from .data_display import Badge, Chip, ProgressBar
-from .display import Avatar, Divider, Label, RichText
+from .display import Avatar, Divider, Icon, Label, RichText
 from .dropdown import Dropdown
 from .selection import Checkbox, RadioGroup, SegmentedControl, Slider, Switch
 from .surfaces import AppBar, Card, ListTile, Surface
 from .tabs import TabItem, Tabs
-from .text_input import TextArea, TextField
+from .text_input import SecureField, TextArea, TextField
 
 __all__ = [
     "AppBar",
@@ -53,6 +53,7 @@ __all__ = [
     "Dropdown",
     "FloatingActionButton",
     "IconButton",
+    "Icon",
     "Label",
     "ListTile",
     "ProgressBar",
@@ -61,6 +62,7 @@ __all__ = [
     "SegmentedControl",
     "Slider",
     "Spacer",
+    "SecureField",
     "Surface",
     "Switch",
     "TabItem",

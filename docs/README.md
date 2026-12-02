@@ -18,6 +18,10 @@ This index groups the project references and feature guides by topic.
   examples.
 - [Dependency management](native-dependency-management.md) — native runtime
   dependencies and setup behavior.
+- [Native technology stack](native-technology-stack.md) — library extras,
+  architecture mapping and GPU/platform integration status.
+- [Native architecture audit](native-architecture-audit.md) — current
+  implementation baseline, release risks and CTO execution order.
 
 ## Layout, rendering and runtime
 

@@ -38,17 +38,33 @@ def _cmd_setup(include_dev: bool) -> int:
 
 def _cmd_doctor() -> int:
     import importlib.util
+    from .native.dependencies import available_sdl3_runtime
 
-    checks = (
-        ("skia-python", "skia"),
-        ("uharfbuzz (optional shaping)", "uharfbuzz"),
-        ("pysdl3 (optional window host)", "sdl3"),
-    )
     print(f"Yuktara UI {_package_version()} (Python {sys.version.split()[0]})")
+    checks = (
+        ("Skia Python", "skia"),
+        ("PyOpenGL helper (not required by native GPU backend)", "OpenGL"),
+        ("HarfBuzz shaping", "uharfbuzz"),
+        ("FreeType integration", "freetype"),
+        ("Pillow image tools", "PIL"),
+        ("resvg SVG integration", "resvg"),
+        ("PySDL3 binding (optional)", "sdl3"),
+    )
     for label, module_name in checks:
         available = importlib.util.find_spec(module_name) is not None
-        status = "installed" if available else "not installed"
+        status = "installed" if available else "not installed (optional)"
         print(f"  {label}: {status}")
+    try:
+        sdl_library = available_sdl3_runtime()
+    except (OSError, RuntimeError) as exc:
+        print(f"  SDL3 C runtime: check failed ({exc})")
+    else:
+        print(f"  SDL3 C runtime: {sdl_library or 'not found; run `python -m yuktara_ui setup`'}")
+    print("  Default renderer: Skia CPU raster")
+    print(
+        "  OpenGL + Skia GPU renderer: experimental backend implemented; "
+        "run the native GPU smoke test to probe hardware compatibility"
+    )
     for env_var in ("YUKTARA_UI_NO_AUTO_INSTALL", "YUKTARA_UI_FONT_DIR"):
         value = os.environ.get(env_var)
         if value:

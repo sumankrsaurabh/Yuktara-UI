@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
 
+from .. import _generated_design_tokens as tokens
 
 class WindowWidthSizeClass(str, Enum):
     COMPACT = "compact"
@@ -47,10 +48,10 @@ def _positive_int(value: int, name: str) -> int:
 class WindowSizeBreakpoints:
     """Logical-unit breakpoints; customizable for non-standard app designs."""
 
-    width_medium: float = 600.0
-    width_expanded: float = 840.0
-    width_large: float = 1200.0
-    width_extra_large: float = 1600.0
+    width_medium: float = tokens.TOKEN_BREAKPOINT_SM
+    width_expanded: float = tokens.TOKEN_BREAKPOINT_MD
+    width_large: float = tokens.TOKEN_BREAKPOINT_LG
+    width_extra_large: float = tokens.TOKEN_BREAKPOINT_XL
     height_medium: float = 480.0
     height_expanded: float = 900.0
 

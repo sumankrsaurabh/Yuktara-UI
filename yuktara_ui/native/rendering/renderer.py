@@ -8,6 +8,8 @@ from math import isfinite
 from typing import Any
 
 from ..core.typography import FontConfig, FontResolver
+from ..._generated_design_tokens import TOKEN_COLOR_LIGHT_FOREGROUND
+from .backend import RendererCapabilities
 
 
 def _finite_number(value: float, name: str) -> float:
@@ -68,12 +70,20 @@ class RenderSize:
 
 
 class SkiaRenderer:
-    """Owns a Skia raster surface and exposes safe high-level draw methods.
+    """Owns a Skia surface and exposes safe high-level draw methods.
 
-    The first implementation deliberately uses a CPU raster surface. A
-    hardware-accelerated surface can be added behind this interface later,
-    without changing component or layout APIs.
+    CPU raster is the default. An SDL-owned OpenGL context can be attached
+    before the runtime starts to render directly into its default framebuffer.
     """
+
+    capabilities = RendererCapabilities(
+        name="skia-cpu",
+        images=True,
+        svg=True,
+        shaped_text=True,
+        layers=True,
+        backdrop_blur=True,
+    )
 
     def __init__(
         self,
@@ -90,15 +100,18 @@ class SkiaRenderer:
         self._skia = skia_module
         self._surface = None
         self._canvas = None
+        self._gpu_context = None
+        self._gpu_window = None
         self._fonts = FontResolver(skia_module)
         self._font_cache: dict[tuple[int, float], tuple[Any, Any]] = {}
         self._image_cache: OrderedDict[Any, Any] = OrderedDict()
+        self._svg_cache: OrderedDict[str, Any] = OrderedDict()
         self._max_cached_images = max_cached_images
         self._create_surface()
 
     def _module(self):
         if self._skia is None:
-            from .dependencies import ensure_skia_python
+            from ..dependencies import ensure_skia_python
 
             try:
                 ensure_skia_python()
@@ -115,16 +128,100 @@ class SkiaRenderer:
 
     def _create_surface(self) -> None:
         skia = self._module()
-        self._surface = skia.Surface.MakeRasterN32Premul(
-            self.size.pixel_width, self.size.pixel_height
-        )
+        if self._gpu_context is None:
+            self._surface = skia.Surface.MakeRasterN32Premul(
+                self.size.pixel_width, self.size.pixel_height
+            )
+        else:
+            self._gpu_window.make_current()
+            _, (pixel_width, pixel_height) = self._gpu_window.get_sizes()
+            framebuffer_info = skia.GrGLFramebufferInfo(0, 0x8058)
+            framebuffer = skia.GrBackendRenderTarget(
+                pixel_width, pixel_height, 0, 8, framebuffer_info
+            )
+            self._surface = skia.Surface.MakeFromBackendRenderTarget(
+                self._gpu_context,
+                framebuffer,
+                skia.GrSurfaceOrigin.kBottomLeft_GrSurfaceOrigin,
+                skia.ColorType.kRGBA_8888_ColorType,
+                None,
+            )
         if self._surface is None:
-            raise RuntimeError("Skia could not allocate the raster surface.")
+            if self._gpu_context is None:
+                raise RuntimeError("Skia could not allocate the raster surface.")
+            raise RuntimeError(
+                "Skia could not wrap the SDL OpenGL framebuffer. "
+                "The active driver or framebuffer format may be unsupported."
+            )
         self._canvas = self._surface.getCanvas()
         self._canvas.translate(
             self.size.content_offset_x, self.size.content_offset_y
         )
         self._canvas.scale(self.size.content_scale, self.size.content_scale)
+
+    def enable_gpu(self, window) -> None:
+        """Attach this renderer to an open SDL3 OpenGL window."""
+        if self._gpu_context is not None:
+            raise RuntimeError("The renderer already has an OpenGL context.")
+        if getattr(window, "gpu_backend", None) != "opengl":
+            raise ValueError("An SDL3Window opened with gpu_backend='opengl' is required.")
+        window.make_current()
+        skia = self._module()
+        context = skia.GrDirectContext.MakeGL()
+        if context is None:
+            raise RuntimeError(
+                "This skia-python build or OpenGL driver could not create a "
+                "Skia GPU context."
+            )
+        self._gpu_context = context
+        self._gpu_window = window
+        try:
+            self._create_surface()
+        except Exception:
+            context.abandonContext()
+            self._gpu_context = None
+            self._gpu_window = None
+            raise
+        self.capabilities = RendererCapabilities(
+            name="skia-opengl",
+            hardware_accelerated=bool(window.hardware_accelerated),
+            images=True,
+            svg=True,
+            shaped_text=True,
+            layers=True,
+            backdrop_blur=True,
+        )
+
+    @property
+    def is_gpu_backed(self) -> bool:
+        return self._gpu_context is not None
+
+    def flush_gpu(self) -> None:
+        """Submit queued Skia GPU drawing before the SDL window swap."""
+        if self._gpu_context is None:
+            raise RuntimeError("The renderer is not attached to an OpenGL context.")
+        self._gpu_window.make_current()
+        self._gpu_context.flushAndSubmit()
+
+    def release_gpu(self) -> None:
+        """Release Skia resources while the SDL-owned GL context is current."""
+        if self._gpu_context is None:
+            return
+        self._gpu_window.make_current()
+        self._surface = None
+        self._canvas = None
+        self._gpu_context.flushAndSubmit()
+        self._gpu_context.abandonContext()
+        self._gpu_context = None
+        self._gpu_window = None
+        self.capabilities = RendererCapabilities(
+            name="skia-cpu",
+            images=True,
+            svg=True,
+            shaped_text=True,
+            layers=True,
+            backdrop_blur=True,
+        )
 
     @property
     def canvas(self):
@@ -154,6 +251,101 @@ class SkiaRenderer:
             return
         skia = self._module()
         paint = skia.Paint(AntiAlias=True, Color=color)
+        rect = skia.Rect.MakeXYWH(x, y, width, height)
+        if radius:
+            clamped_radius = min(radius, width / 2.0, height / 2.0)
+            self._canvas.drawRoundRect(rect, clamped_radius, clamped_radius, paint)
+        else:
+            self._canvas.drawRect(rect, paint)
+
+    def draw_backdrop_blur(
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        *,
+        sigma: float = 12.0,
+        radius: float = 0.0,
+    ) -> None:
+        """Blur previously painted content inside a clipped rounded viewport."""
+        x = _finite_number(x, "x")
+        y = _finite_number(y, "y")
+        width = _finite_number(width, "width")
+        height = _finite_number(height, "height")
+        sigma = _finite_number(sigma, "sigma")
+        radius = _finite_number(radius, "radius")
+        if width < 0 or height < 0 or sigma < 0 or radius < 0:
+            raise ValueError("Backdrop dimensions, blur and radius cannot be negative.")
+        if width == 0 or height == 0 or sigma == 0:
+            return
+
+        skia = self._module()
+        image = self.snapshot()
+        image_filter = skia.ImageFilters.Blur(
+            sigma,
+            sigma,
+            skia.TileMode.kClamp,
+        )
+        if image_filter is None:
+            raise RuntimeError("Skia could not create the backdrop blur filter.")
+        paint = skia.Paint(AntiAlias=True)
+        paint.setImageFilter(image_filter)
+        canvas = self._canvas
+        canvas.save()
+        try:
+            self.clip_rounded_rect(x, y, width, height, radius)
+            canvas.drawImageRect(
+                image,
+                skia.Rect.MakeXYWH(0, 0, image.width(), image.height()),
+                skia.Rect.MakeXYWH(0, 0, self.size.width, self.size.height),
+                self._sampling_options(skia),
+                paint,
+            )
+        finally:
+            canvas.restore()
+
+    def draw_linear_gradient_rect(
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        colors: tuple[int, ...],
+        *,
+        vertical: bool = False,
+        radius: float = 0.0,
+    ) -> None:
+        """Draw a rounded rectangle with a native Skia linear color gradient."""
+        x = _finite_number(x, "x")
+        y = _finite_number(y, "y")
+        width = _finite_number(width, "width")
+        height = _finite_number(height, "height")
+        radius = _finite_number(radius, "radius")
+        if width < 0 or height < 0 or radius < 0:
+            raise ValueError("Gradient rectangle dimensions and radius cannot be negative.")
+        if width == 0 or height == 0:
+            return
+        if isinstance(colors, (str, bytes)) or len(colors) < 2:
+            raise ValueError("Gradient colors must contain at least two ARGB colors.")
+        if any(isinstance(color, bool) or not isinstance(color, int) for color in colors):
+            raise TypeError("Gradient colors must be ARGB integers.")
+        if not isinstance(vertical, bool):
+            raise TypeError("vertical must be a boolean.")
+
+        skia = self._module()
+        start = (x, y) if vertical else (x, y)
+        end = (x, y + height) if vertical else (x + width, y)
+        shader = skia.GradientShader.MakeLinear(
+            [skia.Point(*start), skia.Point(*end)],
+            list(colors),
+            None,
+            skia.TileMode.kClamp,
+        )
+        if shader is None:
+            raise RuntimeError("Skia could not create a linear gradient shader.")
+        paint = skia.Paint(AntiAlias=True)
+        paint.setShader(shader)
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
@@ -194,6 +386,107 @@ class SkiaRenderer:
         else:
             self._canvas.drawRect(rect, paint)
 
+    def draw_line(
+        self,
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+        color: int,
+        *,
+        stroke_width: float = 1.0,
+    ) -> None:
+        """Draw an antialiased line for compact vector controls and icons."""
+        x1 = _finite_number(x1, "x1")
+        y1 = _finite_number(y1, "y1")
+        x2 = _finite_number(x2, "x2")
+        y2 = _finite_number(y2, "y2")
+        stroke_width = _finite_number(stroke_width, "stroke_width")
+        if stroke_width <= 0:
+            raise ValueError("Line stroke width must be positive.")
+        skia = self._module()
+        paint = skia.Paint(AntiAlias=True, Color=color)
+        paint.setStyle(skia.Paint.kStroke_Style)
+        paint.setStrokeWidth(stroke_width)
+        cap = getattr(getattr(skia.Paint, "Cap", None), "kRound_Cap", None)
+        if cap is not None and callable(getattr(paint, "setStrokeCap", None)):
+            paint.setStrokeCap(cap)
+        self._canvas.drawLine(x1, y1, x2, y2, paint)
+
+    def draw_circle(
+        self,
+        center_x: float,
+        center_y: float,
+        radius: float,
+        color: int,
+        *,
+        stroke_width: float | None = None,
+    ) -> None:
+        """Draw an antialiased filled or outlined circle."""
+        center_x = _finite_number(center_x, "center_x")
+        center_y = _finite_number(center_y, "center_y")
+        radius = _finite_number(radius, "radius")
+        if radius < 0:
+            raise ValueError("Circle radius cannot be negative.")
+        if stroke_width is not None:
+            stroke_width = _finite_number(stroke_width, "stroke_width")
+            if stroke_width <= 0:
+                raise ValueError("Circle stroke width must be positive.")
+        skia = self._module()
+        paint = skia.Paint(AntiAlias=True, Color=color)
+        if stroke_width is not None:
+            paint.setStyle(skia.Paint.kStroke_Style)
+            paint.setStrokeWidth(stroke_width)
+        self._canvas.drawCircle(center_x, center_y, radius, paint)
+
+    def draw_svg(
+        self,
+        svg: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        *,
+        color: int,
+    ) -> None:
+        """Render trusted, embedded SVG data into a tinted destination rectangle."""
+        if not isinstance(svg, str) or "<svg" not in svg:
+            raise TypeError("svg must be an SVG markup string")
+        x = _finite_number(x, "x")
+        y = _finite_number(y, "y")
+        width = _finite_number(width, "width")
+        height = _finite_number(height, "height")
+        if width <= 0 or height <= 0:
+            return
+        if isinstance(color, bool) or not isinstance(color, int):
+            raise TypeError("SVG icon color must be an ARGB integer")
+        alpha = (color >> 24) & 0xFF
+        tint = f"#{color & 0xFFFFFF:06x}"
+        markup = svg.replace("currentColor", tint)
+        markup = markup.replace("<svg ", f'<svg opacity="{alpha / 255:.6f}" ', 1)
+
+        skia = self._module()
+        svg_dom = self._svg_cache.get(markup)
+        if svg_dom is None:
+            stream = skia.MemoryStream.MakeCopy(markup.encode("utf-8"))
+            svg_dom = skia.SVGDOM.MakeFromStream(stream)
+            if svg_dom is None:
+                raise ValueError("Skia could not parse embedded SVG markup")
+            if self._max_cached_images > 0:
+                self._svg_cache[markup] = svg_dom
+                while len(self._svg_cache) > self._max_cached_images:
+                    self._svg_cache.popitem(last=False)
+        else:
+            self._svg_cache.move_to_end(markup)
+
+        self._canvas.save()
+        try:
+            self._canvas.translate(x, y)
+            svg_dom.setContainerSize(skia.Size.Make(width, height))
+            svg_dom.render(self._canvas)
+        finally:
+            self._canvas.restore()
+
     @staticmethod
     def _configure_text_font(skia, typeface, size):
         """Create a consistently antialiased, subpixel-positioned Skia font."""
@@ -228,7 +521,7 @@ class SkiaRenderer:
         x: float,
         baseline_y: float,
         *,
-        color: int = 0xFF202735,
+        color: int = TOKEN_COLOR_LIGHT_FOREGROUND,
         font: FontConfig | None = None,
     ) -> None:
         if not isinstance(text, str):
@@ -362,7 +655,8 @@ class SkiaRenderer:
             self._canvas.restore()
 
     def draw_glyph_run(self, glyph_ids, positions, x: float, baseline_y: float, *,
-                       color: int = 0xFF202735, typeface=None, size: float = 14.0) -> None:
+                       color: int = TOKEN_COLOR_LIGHT_FOREGROUND,
+                       typeface=None, size: float = 14.0) -> None:
         """Draw pre-shaped HarfBuzz glyph IDs at measured local positions.
 
         Glyph IDs are valid only for the exact typeface supplied by the shaping
@@ -416,6 +710,30 @@ class SkiaRenderer:
         height = _finite_number(height, "height")
         skia = self._module()
         self._canvas.clipRect(skia.Rect.MakeXYWH(x, y, width, height))
+
+    def clip_rounded_rect(
+        self, x: float, y: float, width: float, height: float, radius: float
+    ) -> None:
+        x = _finite_number(x, "x")
+        y = _finite_number(y, "y")
+        width = _finite_number(width, "width")
+        height = _finite_number(height, "height")
+        radius = _finite_number(radius, "radius")
+        if width < 0 or height < 0 or radius < 0:
+            raise ValueError("Clip bounds and radius cannot be negative.")
+        if width == 0 or height == 0:
+            self._canvas.clipRect(self._module().Rect.MakeEmpty())
+            return
+        skia = self._module()
+        rect = skia.Rect.MakeXYWH(x, y, width, height)
+        clamped_radius = min(radius, width / 2.0, height / 2.0)
+        if clamped_radius:
+            self._canvas.clipRRect(
+                skia.RRect.MakeRectXY(rect, clamped_radius, clamped_radius),
+                True,
+            )
+        else:
+            self._canvas.clipRect(rect, True)
 
     def restore(self) -> None:
         self._canvas.restore()

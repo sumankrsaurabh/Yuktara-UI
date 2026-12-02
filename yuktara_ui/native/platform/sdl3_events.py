@@ -16,6 +16,7 @@ from .events import (
 
 # SDL3 event type values from SDL_events.h.
 SDL_EVENT_QUIT = 0x100
+SDL_EVENT_WINDOW_EXPOSED = 0x204
 SDL_EVENT_WINDOW_RESIZED = 0x206
 SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED = 0x207
 SDL_EVENT_WINDOW_FOCUS_GAINED = 0x20E
@@ -175,6 +176,15 @@ class SDL3EventDecoder:
 
         if kind == SDL_EVENT_QUIT:
             return InputEvent(EventType.QUIT, timestamp, raw_type=kind)
+
+        if kind == SDL_EVENT_WINDOW_EXPOSED:
+            ev = _Window.from_buffer_copy(raw)
+            return InputEvent(
+                EventType.WINDOW_EXPOSED,
+                timestamp,
+                window=WindowEvent(window_id=ev.windowID),
+                raw_type=kind,
+            )
 
         if kind in (SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED):
             ev = _Window.from_buffer_copy(raw)

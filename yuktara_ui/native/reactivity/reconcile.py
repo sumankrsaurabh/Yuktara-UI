@@ -22,6 +22,8 @@ _RUNTIME_STATE_FIELDS = frozenset({
     "accessibility_focused",
     "scroll_x", "scroll_y",
     "text_scroll_x", "text_scroll_y",
+    "_slider_interaction_state",
+    "_spinner_phase",
 })
 
 # LayoutNode is the source of truth for declarative fields.  Deriving this list

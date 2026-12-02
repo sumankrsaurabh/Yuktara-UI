@@ -1,6 +1,8 @@
 """Responsive layout selection based on available viewport width and height."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Sequence
@@ -30,7 +32,7 @@ class AdaptiveVariant:
 class AdaptiveLayout:
     """Selects the best matching layout variant for the current viewport bounds."""
     variants: Sequence[AdaptiveVariant]
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):

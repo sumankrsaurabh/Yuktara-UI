@@ -2,19 +2,38 @@ name: Native desktop integration
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     paths:
-      - "../../yuktara_ui/native/platform/**"
-      - "../../yuktara_ui/native/widgets/**"
-      - "../../yuktara_ui/native/rendering/**"
-      - "../../yuktara_ui/native/layout/**"
-      - "../../yuktara_ui/native/runtime.py"
-      - "../../yuktara_ui/native/renderer.py"
-      - "../../yuktara_ui/native/typography.py"
-      - "../../yuktara_ui/native/text/**"
-      - "../../yuktara_ui/native/dependencies/**"
+      - "yuktara_ui/native/platform/**"
+      - "yuktara_ui/native/compose/**"
+      - "yuktara_ui/native/widgets/**"
+      - "yuktara_ui/native/rendering/**"
+      - "yuktara_ui/native/layout/**"
+      - "yuktara_ui/native/runtime.py"
+      - "yuktara_ui/native/renderer.py"
+      - "yuktara_ui/native/typography.py"
+      - "yuktara_ui/native/text/**"
+      - "yuktara_ui/native/dependencies/**"
+      - "yuktara_ui/native/application.py"
       - "scripts/native_runtime_smoke.py"
-      - "examples/native/design_system_gallery.py"
+      - "scripts/native_gpu_smoke.py"
+      - ".github/workflows/native-integration.yml"
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "yuktara_ui/native/platform/**"
+      - "yuktara_ui/native/compose/**"
+      - "yuktara_ui/native/widgets/**"
+      - "yuktara_ui/native/rendering/**"
+      - "yuktara_ui/native/layout/**"
+      - "yuktara_ui/native/runtime.py"
+      - "yuktara_ui/native/renderer.py"
+      - "yuktara_ui/native/typography.py"
+      - "yuktara_ui/native/text/**"
+      - "yuktara_ui/native/dependencies/**"
+      - "yuktara_ui/native/application.py"
+      - "scripts/native_runtime_smoke.py"
+      - "scripts/native_gpu_smoke.py"
       - ".github/workflows/native-integration.yml"
   workflow_dispatch:
 
@@ -56,20 +75,16 @@ jobs:
       - name: Provision Skia and verified SDL3
         run: python -m yuktara_ui setup
 
-      - name: Capture rendered Yuktara design-system gallery
-        run: python examples/native/design_system_gallery.py --screenshot artifacts/yuktara-design-system.png
-
-      - name: Upload live-run screenshot
-        uses: actions/upload-artifact@v6
-        with:
-          name: yuktara-ui-live-screenshot
-          path: artifacts/yuktara-design-system.png
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Open a real SDL3 window and present Skia frames
         run: xvfb-run -a -s "-screen 0 1280x800x24" python scripts/native_runtime_smoke.py
         env:
           SDL_VIDEODRIVER: x11
           SDL_RENDER_DRIVER: software
           SDL_AUDIODRIVER: dummy
+
+      - name: Render Skia frames through SDL3 OpenGL
+        run: xvfb-run -a -s "-screen 0 1280x800x24" python scripts/native_gpu_smoke.py
+        env:
+          SDL_VIDEODRIVER: x11
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: "1"

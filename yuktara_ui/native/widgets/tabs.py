@@ -1,6 +1,8 @@
 """Tab navigation: TabItem and Tabs."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
@@ -45,7 +47,7 @@ class Tabs:
     tabs: Sequence[TabItem | str]
     value: str | None = None
     on_change: Callable[[str], None] | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -182,9 +184,10 @@ class Tabs:
                 weight="semibold" if selected else "medium",
                 font=self.theme.font,
                 padding=Insets.symmetric(
-                    horizontal=r.space(4),
-                    vertical=r.space(3),
+                    horizontal=self.theme.space_4,
+                    vertical=self.theme.space_3,
                 ),
+                vertical_align="center",
                 background=self.theme.primary_soft if selected else None,
                 radius=self.theme.radius_small,
                 role="tab",

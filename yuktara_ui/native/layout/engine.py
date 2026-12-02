@@ -144,12 +144,17 @@ class LayoutEngine:
             text_max_width = constraints.max_width
             if resolved_width is not None:
                 text_max_width = min(text_max_width, max(0.0, resolved_width - node.padding.horizontal))
-            layout = self.text_measurer.measure(
-                node.text or "", font_config, max_width=text_max_width,
-                wrap=node.text_wrap, line_height=node.text_line_height,
-                max_lines=node.text_max_lines, style_spans=node.text_style_spans,
-                paragraph_styles=node.text_paragraph_styles,
-            )
+            measure_options = {
+                "max_width": text_max_width,
+                "wrap": node.text_wrap,
+                "line_height": node.text_line_height,
+                "max_lines": node.text_max_lines,
+                "style_spans": node.text_style_spans,
+                "paragraph_styles": node.text_paragraph_styles,
+            }
+            if node.text_letter_spacing:
+                measure_options["letter_spacing"] = node.text_letter_spacing
+            layout = self.text_measurer.measure(node.text or "", font_config, **measure_options)
             node.text_layout = layout
             content = Size(layout.width, layout.height)
             if layout.lines:
@@ -505,6 +510,37 @@ class LayoutEngine:
         elif node.kind == "grid":
             self._arrange_grid(node, content)
             self._arrange_absolute_children(node, content)
+        node.background_bounds = bounds
+        if node.fit_background_to_content:
+            if node.kind == "text":
+                content_height = (
+                    node.text_layout.height
+                    if node.text_layout is not None
+                    else node.intrinsic_size.height
+                    if node.intrinsic_size.height > 0
+                    else node.measured_size.height - node.padding.vertical
+                )
+            else:
+                content_height = max(
+                    (
+                        child.measured_size.height
+                        for child in node.children
+                        if not _is_absolute(child)
+                    ),
+                    default=0.0,
+                )
+            surface_height = min(
+                bounds.height,
+                max(
+                    0.0,
+                    content_height + node.padding.vertical,
+                    node.background_min_height,
+                ),
+            )
+            top = bounds.y + (bounds.height - surface_height) / 2
+            node.background_bounds = Rect(
+                bounds.x, top, bounds.width, surface_height
+            )
         return LayoutResult(node.measured_size, bounds)
 
     def _child_limits(self, child, area):
@@ -693,8 +729,14 @@ class LayoutEngine:
         return self.arrange(root, bounds)
 
 
-def hit_test(root: LayoutNode, x: float, y: float) -> LayoutNode | None:
-    """Return the deepest topmost node, respecting scroll viewport clips."""
+def hit_test(
+    root: LayoutNode,
+    x: float,
+    y: float,
+    *,
+    minimum_target: float = 0.0,
+) -> LayoutNode | None:
+    """Return the deepest topmost hit, optionally expanding interactive targets."""
     point = Point(x, y)
 
     def visit(node, clip=None):
@@ -713,7 +755,57 @@ def hit_test(root: LayoutNode, x: float, y: float) -> LayoutNode | None:
                 return hit
         return node if node.bounds.contains(point) else None
 
-    return visit(root)
+    target = visit(root)
+    if target is not None or minimum_target <= 0:
+        return target
+
+    candidates = []
+
+    def collect(node, clip=None, depth=0):
+        if clip is not None and not clip.contains(point):
+            return
+        if node.kind == "scroll" or node.clip_children:
+            viewport = node.content_bounds
+            if node.kind == "scroll" and not viewport.contains(point):
+                return
+            child_clip = viewport if clip is None else _intersect(clip, viewport)
+        else:
+            child_clip = clip
+        for child in node.children:
+            collect(child, child_clip, depth + 1)
+
+        role = (node.accessibility_role or "").lower()
+        interactive = (
+            role in {
+                "button", "checkbox", "switch", "radio", "slider", "textbox",
+                "combobox", "tab", "radio-group", "radiogroup", "segment",
+                "menuitem", "link", "option", "listitem",
+            }
+            or any(
+                callable(getattr(node, name, None))
+                for name in ("on_click", "on_pointer_down", "on_key_down")
+            )
+        )
+        if not interactive or node.accessibility_disabled:
+            return
+        width = max(node.bounds.width, minimum_target)
+        height = max(node.bounds.height, minimum_target)
+        expanded = Rect(
+            node.bounds.x + (node.bounds.width - width) / 2,
+            node.bounds.y + (node.bounds.height - height) / 2,
+            width,
+            height,
+        )
+        if expanded.contains(point):
+            center_x = node.bounds.x + node.bounds.width / 2
+            center_y = node.bounds.y + node.bounds.height / 2
+            distance = (point.x - center_x) ** 2 + (point.y - center_y) ** 2
+            candidates.append((distance, -depth, node))
+
+    collect(root)
+    if not candidates:
+        return None
+    return min(candidates, key=lambda candidate: candidate[:2])[2]
 
 
 def _intersect(a: Rect, b: Rect) -> Rect:

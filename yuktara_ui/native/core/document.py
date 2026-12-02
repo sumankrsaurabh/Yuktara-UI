@@ -10,6 +10,12 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Iterable, Sequence
 
+from ..._generated_design_tokens import (
+    TOKEN_COLOR_LIGHT_BORDER,
+    TOKEN_COLOR_LIGHT_FOREGROUND,
+    TOKEN_COLOR_LIGHT_MUTED,
+    TOKEN_COLOR_LIGHT_SURFACE,
+)
 from ..text.measure import ParagraphStyle, TextLayout, TextMeasurer, TextStyleSpan
 from .typography import FontConfig
 
@@ -106,7 +112,7 @@ class PageTemplate:
     header_height: float = 28.0
     footer_height: float = 28.0
     font: FontConfig = FontConfig(size=9)
-    color: object = 0xFF667085
+    color: object = TOKEN_COLOR_LIGHT_MUTED
 
     def __post_init__(self) -> None:
         for name in ("header_left", "header_center", "header_right",
@@ -171,8 +177,8 @@ class DocumentLayout:
         return len(self.pages)
 
     def paint_page(self, renderer, page_index: int, *, x: float = 0.0, y: float = 0.0,
-                   page_color: object = 0xFFFFFFFF,
-                   border_color: object | None = 0xFFD0D5DD) -> None:
+                   page_color: object = TOKEN_COLOR_LIGHT_SURFACE,
+                   border_color: object | None = TOKEN_COLOR_LIGHT_BORDER) -> None:
         """Paint one page using the native renderer protocol (no window needed)."""
         if not 0 <= page_index < len(self.pages):
             raise IndexError("page_index is outside this document")
@@ -181,7 +187,7 @@ class DocumentLayout:
         draw_rect = getattr(renderer, "draw_rect", None)
         if not callable(draw_rect):
             raise TypeError("renderer must provide draw_rect()")
-        default_ink = parse_color(0xFF202735)
+        default_ink = parse_color(TOKEN_COLOR_LIGHT_FOREGROUND)
         draw_rect(x, y, page.width, page.height, parse_color(page_color))
         if border_color is not None:
             draw_stroke = getattr(renderer, "draw_stroke_rect", None)
@@ -221,7 +227,7 @@ class DocumentLayout:
                         paragraph.style.marker, marker_x, baseline,
                         color=parse_color(paragraph.style.marker_color
                                           if paragraph.style.marker_color is not None
-                                          else 0xFF202735), font=paragraph.font,
+                                          else TOKEN_COLOR_LIGHT_FOREGROUND), font=paragraph.font,
                     )
                     marker_painted = True
 
@@ -233,7 +239,9 @@ class DocumentLayout:
         draw_rect = getattr(renderer, "draw_rect", None)
         for run in line.paint_runs:
             run_x = line_x + run.x
-            color = parse_color(run.color if run.color is not None else 0xFF202735)
+            color = parse_color(
+                run.color if run.color is not None else TOKEN_COLOR_LIGHT_FOREGROUND
+            )
             if run.background is not None and callable(draw_rect):
                 draw_rect(run_x, line_top, run.width, line.height or 1.0, parse_color(run.background))
             if run.glyph_runs:

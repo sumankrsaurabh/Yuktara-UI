@@ -1,15 +1,22 @@
 """Native overlay widgets: dialogs, popovers, tooltips, menus, alerts and toasts."""
 from __future__ import annotations
 
+from ..composition_local import LocalTheme
+
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Sequence
 
 from ..design_rules import LayoutRules
+from ..._generated_design_tokens import (
+    TOKEN_COLOR_LIGHT_FOREGROUND,
+    TOKEN_FEEDBACK_TOAST_DURATION,
+)
 from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
 from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_UP, _unmodified
+from ._lucide import canonical_icon_name, lucide_icon_node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
@@ -34,7 +41,9 @@ def _nonnegative_number(value: float, name: str) -> float:
     return result
 
 
-def _as_node(value, color: int = 0xFF202735, *, font_family: str = "Inter") -> LayoutNode:
+def _as_node(
+    value, color: int = TOKEN_COLOR_LIGHT_FOREGROUND, *, font_family: str = "Inter"
+) -> LayoutNode:
     if isinstance(value, LayoutNode):
         return value
     if isinstance(value, str):
@@ -42,7 +51,7 @@ def _as_node(value, color: int = 0xFF202735, *, font_family: str = "Inter") -> L
             "text",
             text=value,
             font_family=font_family,
-            font_size=14,
+            font_size=16,
             text_color=color,
             intrinsic_size=Size(max(1, len(value)) * 7.5, 20),
         )
@@ -60,7 +69,7 @@ def _as_node(value, color: int = 0xFF202735, *, font_family: str = "Inter") -> L
 
 
 def _content_nodes(
-    content, color: int = 0xFF202735, *, font_family: str = "Inter"
+    content, color: int = TOKEN_COLOR_LIGHT_FOREGROUND, *, font_family: str = "Inter"
 ) -> list[LayoutNode]:
     if content is None:
         return []
@@ -81,7 +90,7 @@ class Dialog:
     content: object = ()
     actions: Sequence[object] = ()
     width: float | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -124,7 +133,7 @@ class Dialog:
             padding=Insets.all(r.space(6)),
             width=self.width,
             background=t.surface,
-            radius=t.radius_large,
+            radius=t.radius_small,
             border_color=t.border,
             border_width=1,
             key=self.key,
@@ -140,7 +149,7 @@ class Popover:
     width: float | None = None
     padding: float | None = None
     spacing: float | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     accessibility_label: str = "Popover"
     key: str | None = None
 
@@ -152,7 +161,7 @@ class Popover:
             self, "width", _positive_number(r.popover_width if self.width is None else self.width, "Popover width")
         )
         object.__setattr__(
-            self, "padding", _nonnegative_number(r.space(3.5) if self.padding is None else self.padding, "Popover padding")
+            self, "padding", _nonnegative_number(r.space(3) if self.padding is None else self.padding, "Popover padding")
         )
         object.__setattr__(
             self, "spacing", _nonnegative_number(r.space(2) if self.spacing is None else self.spacing, "Popover spacing")
@@ -166,7 +175,7 @@ class Popover:
             padding=Insets.all(self.padding),
             width=self.width,
             background=t.surface,
-            radius=t.radius_medium,
+            radius=t.radius_small,
             border_color=t.border,
             border_width=1,
             key=self.key,
@@ -178,7 +187,7 @@ class Popover:
 @dataclass
 class Tooltip:
     text: str
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     def __post_init__(self):
@@ -190,15 +199,15 @@ class Tooltip:
     def build(self) -> LayoutNode:
         t = self.theme
         r = _rules(t)
-        background = getattr(t, "inverse_surface", 0xFF252B36)
-        foreground = getattr(t, "on_inverse_surface", 0xFFFFFFFF)
+        background = t.inverse_surface
+        foreground = t.inverse_on_surface
         return LayoutNode(
             "text",
             text=self.text,
             font_family=t.font.family,
             font_size=t.type_label_medium,
             text_color=foreground,
-            padding=Insets.symmetric(vertical=r.space(1.5), horizontal=r.space(2.5)),
+            padding=Insets.symmetric(vertical=r.space(1), horizontal=r.space(2)),
             background=background,
             border_color=t.border,
             border_width=1,
@@ -231,7 +240,7 @@ class MenuItem:
 class ContextMenu:
     items: Sequence[MenuItem]
     width: float | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     accessibility_label: str = "Context menu"
     key: str | None = None
 
@@ -318,11 +327,11 @@ class ContextMenu:
 
         return LayoutNode.column(
             *nodes,
-            spacing=r.space(0.5),
-            padding=Insets.all(r.space(1.5)),
+            spacing=r.space(1),
+            padding=Insets.all(r.space(2)),
             width=self.width,
             background=t.surface,
-            radius=t.radius_medium,
+            radius=t.radius_small,
             border_color=t.border,
             border_width=1,
             key=self.key,
@@ -338,7 +347,7 @@ class Alert:
     title: str | None = None
     variant: str = "info"
     icon: str | None = None
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     VARIANTS = frozenset({"info", "success", "warning", "danger"})
@@ -352,6 +361,8 @@ class Alert:
             raise ValueError(f"Unsupported alert variant: {self.variant}")
         if self.icon is not None and not isinstance(self.icon, str):
             raise TypeError("Alert icon must be a string or None")
+        if self.icon is not None:
+            canonical_icon_name(self.icon)
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
 
@@ -359,25 +370,17 @@ class Alert:
         t = self.theme
         r = _rules(t)
         palette = {
-            "info": (t.info_soft, t.info, "i"),
-            "success": (t.success_soft, t.success, "✓"),
-            "warning": (t.warning_soft, t.warning_text, "!"),
-            "danger": (t.danger_soft, t.danger, "×"),
+            "info": (t.info_soft, t.info, "info"),
+            "success": (t.success_soft, t.success, "circle-check"),
+            "warning": (t.warning_soft, t.warning_text, "triangle-alert"),
+            "danger": (t.danger_soft, t.danger, "circle-x"),
         }
         background, accent, default_icon = palette[self.variant]
-        icon = LayoutNode(
-            "text",
-            text=self.icon or default_icon,
-            text_color=accent,
-            font_family=t.font.family,
-            font_size=t.type_title_medium,
-            font_weight="semibold",
-            width=r.space(7),
-            min_width=r.space(7),
-            text_align="center",
-            accessibility_role="image",
-            accessibility_label=self.variant.capitalize(),
-        )
+        icon = lucide_icon_node(self.icon or default_icon, r.icon_lg, accent)
+        icon.width = r.icon_lg
+        icon.min_width = r.icon_lg
+        icon.accessibility_role = "image"
+        icon.accessibility_label = self.variant.capitalize()
         message_nodes = []
         if self.title:
             message_nodes.append(
@@ -415,7 +418,7 @@ class Alert:
             spacing=r.space(3),
             padding=Insets.all(r.space(4)),
             background=background,
-            radius=t.radius_large,
+            radius=t.radius_small,
             border_color=accent,
             border_width=1,
             cross_align=Alignment.CENTER,
@@ -431,8 +434,8 @@ class Alert:
 class Toast:
     message: str
     variant: str = "info"
-    duration_ms: int | None = 3000
-    theme: NativeTheme = field(default_factory=NativeTheme)
+    duration_ms: int | None = int(TOKEN_FEEDBACK_TOAST_DURATION)
+    theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
     VARIANTS = frozenset({"info", "success", "warning", "danger"})
@@ -470,7 +473,7 @@ class Toast:
             text_color=t.foreground,
             padding=Insets.symmetric(vertical=r.space(3), horizontal=r.space(4)),
             background=t.surface,
-            radius=t.radius_medium,
+            radius=t.radius_small,
             border_color=accents[self.variant],
             border_width=1.5,
             key=self.key,

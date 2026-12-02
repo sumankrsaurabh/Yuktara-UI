@@ -12,6 +12,7 @@ import ctypes.util
 import sys
 import threading
 from collections import deque
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from math import isfinite
 from time import perf_counter
@@ -20,7 +21,18 @@ from typing import Callable, Sequence
 SDL_INIT_VIDEO = 0x00000020
 SDL_WINDOW_RESIZABLE = 0x00000020
 SDL_WINDOW_HIGH_PIXEL_DENSITY = 0x00002000
+SDL_WINDOW_OPENGL = 0x00000002
 SDL_TEXTUREACCESS_STREAMING = 1
+SDL_GL_RED_SIZE = 0
+SDL_GL_GREEN_SIZE = 1
+SDL_GL_BLUE_SIZE = 2
+SDL_GL_ALPHA_SIZE = 3
+SDL_GL_DOUBLEBUFFER = 5
+SDL_GL_STENCIL_SIZE = 7
+SDL_GL_CONTEXT_MAJOR_VERSION = 17
+SDL_GL_CONTEXT_MINOR_VERSION = 18
+SDL_GL_CONTEXT_PROFILE_MASK = 21
+SDL_GL_CONTEXT_PROFILE_CORE = 0x0001
 SDL_EVENT_QUIT = 0x100
 SDL_RENDERER_VSYNC_DISABLED = 0
 SDL_RENDERER_VSYNC_ADAPTIVE = -1
@@ -47,6 +59,30 @@ class _SDLFRect(ctypes.Structure):
         ("w", ctypes.c_float),
         ("h", ctypes.c_float),
     ]
+
+
+class _SDLWindowsPoint(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_int32), ("y", ctypes.c_int32)]
+
+
+class _SDLWindowsMessage(ctypes.Structure):
+    _fields_ = [
+        ("hwnd", ctypes.c_void_p),
+        ("message", ctypes.c_uint32),
+        ("wParam", ctypes.c_size_t),
+        ("lParam", ctypes.c_ssize_t),
+        ("time", ctypes.c_uint32),
+        ("pt", _SDLWindowsPoint),
+    ]
+
+
+_SDLWindowsMessageHook = getattr(
+    ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE
+)(
+    ctypes.c_bool,
+    ctypes.c_void_p,
+    ctypes.POINTER(_SDLWindowsMessage),
+)
 
 
 _SDLDialogCallback = ctypes.CFUNCTYPE(
@@ -126,7 +162,7 @@ class SDL3Error(RuntimeError):
 
 
 class SDL3Window:
-    """SDL3 window that presents RGBA frames through a streaming texture.
+    """SDL3 window using CPU texture presentation or an owned OpenGL context.
 
     SDL calls and presentation must remain on the thread that opens the window.
     The event API intentionally exposes raw SDL_Event bytes for the next input
@@ -146,6 +182,7 @@ class SDL3Window:
             preserve_aspect: bool = True,
             vsync: int = 1,
             library_path: str | None = None,
+            gpu_backend: str = "cpu",
     ) -> None:
         for name, value in (("width", width), ("height", height),
                             ("min_width", min_width), ("min_height", min_height)):
@@ -163,6 +200,8 @@ class SDL3Window:
             raise TypeError("vsync must be an integer interval")
         if vsync < -1:
             raise ValueError("vsync must be -1 (adaptive), 0 (off), or a positive interval")
+        if not isinstance(gpu_backend, str) or gpu_backend not in {"cpu", "opengl"}:
+            raise ValueError("gpu_backend must be 'cpu' or 'opengl'.")
         self.title = title
         self.width = width
         self.height = height
@@ -173,9 +212,13 @@ class SDL3Window:
         self.preserve_aspect = preserve_aspect
         self.requested_vsync = vsync
         self.actual_vsync: int | None = None
+        self.gl_vendor: str | None = None
+        self.gl_renderer: str | None = None
+        self.hardware_accelerated = False
         self.display_metrics: DisplayMetrics | None = None
         self.letterbox_color = (0, 0, 0, 255)
         self.library_path = library_path
+        self.gpu_backend = gpu_backend
         self._coordinate_scale = 1.0
         self._pixel_density = 1.0
         self._display_scale = 1.0
@@ -183,12 +226,15 @@ class SDL3Window:
         self._sdl_initialized = False
         self._window = None
         self._renderer = None
+        self._gl_context = None
+        self._gl_viewport = None
         self._texture = None
         self._texture_size: tuple[int, int] | None = None
         self._event_decoder = None
         self._opened = False
         self._closed = False
         self._thread_id = None
+        self._windows_message_hook = None
         self._dialog_lock = threading.Lock()
         self._dialog_results = deque()
         self._dialog_callbacks = {}
@@ -233,6 +279,29 @@ class SDL3Window:
         fn.argtypes = argtypes
         return fn
 
+    def _set_windows_message_hook(self, callback) -> None:
+        if sys.platform != "win32":
+            return
+        set_hook = self._bind(
+            "SDL_SetWindowsMessageHook",
+            None,
+            [_SDLWindowsMessageHook, ctypes.c_void_p],
+        )
+        set_hook(callback, None)
+        self._windows_message_hook = callback
+
+    def _get_windows_handle(self):
+        properties = self._bind(
+            "SDL_GetWindowProperties", ctypes.c_uint32, [ctypes.c_void_p]
+        )(self._window)
+        if not properties:
+            raise SDL3Error(f"SDL_GetWindowProperties failed: {self._error()}")
+        return self._bind(
+            "SDL_GetPointerProperty",
+            ctypes.c_void_p,
+            [ctypes.c_uint32, ctypes.c_char_p, ctypes.c_void_p],
+        )(properties, b"SDL.window.win32.hwnd", None)
+
     def _error(self) -> str:
         try:
             self._bind("SDL_GetError", ctypes.c_char_p, [])
@@ -241,7 +310,53 @@ class SDL3Window:
         except Exception:
             return "unknown SDL error"
 
+    def _read_gl_identity(self) -> None:
+        get_proc_address = self._bind(
+            "SDL_GL_GetProcAddress", ctypes.c_void_p, [ctypes.c_char_p]
+        )
+        address = get_proc_address(b"glGetString")
+        if not address:
+            return
+        function_type = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+        get_string = function_type(ctypes.c_char_p, ctypes.c_uint)(address)
+
+        def read(name: int) -> str | None:
+            value = get_string(name)
+            return value.decode("utf-8", "replace") if value else None
+
+        self.gl_vendor = read(0x1F00)
+        self.gl_renderer = read(0x1F01)
+        normalized_renderer = (self.gl_renderer or "").lower()
+        software_markers = (
+            "llvmpipe",
+            "softpipe",
+            "swiftshader",
+            "software rasterizer",
+            "swrast",
+            "gdi generic",
+            "basic render driver",
+        )
+        self.hardware_accelerated = bool(normalized_renderer) and not any(
+            marker in normalized_renderer for marker in software_markers
+        )
+
     def _apply_vsync(self) -> None:
+        if self.gpu_backend == "opengl":
+            try:
+                set_vsync = self._bind(
+                    "SDL_GL_SetSwapInterval", ctypes.c_bool, [ctypes.c_int]
+                )
+                if set_vsync(self.requested_vsync):
+                    self.actual_vsync = self.requested_vsync
+                elif self.requested_vsync != SDL_RENDERER_VSYNC_DISABLED and set_vsync(
+                    SDL_RENDERER_VSYNC_DISABLED
+                ):
+                    self.actual_vsync = SDL_RENDERER_VSYNC_DISABLED
+                else:
+                    self.actual_vsync = None
+            except AttributeError:
+                self.actual_vsync = None
+            return
         try:
             set_vsync = self._bind(
                 "SDL_SetRenderVSync", ctypes.c_bool,
@@ -286,6 +401,27 @@ class SDL3Window:
                 raise SDL3Error(f"SDL_Init failed: {self._error()}")
             self._sdl_initialized = True
 
+            if self.gpu_backend == "opengl":
+                set_gl_attribute = self._bind(
+                    "SDL_GL_SetAttribute", ctypes.c_bool, [ctypes.c_int, ctypes.c_int]
+                )
+                gl_attributes = (
+                    (SDL_GL_CONTEXT_MAJOR_VERSION, 3),
+                    (SDL_GL_CONTEXT_MINOR_VERSION, 3),
+                    (SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE),
+                    (SDL_GL_DOUBLEBUFFER, 1),
+                    (SDL_GL_RED_SIZE, 8),
+                    (SDL_GL_GREEN_SIZE, 8),
+                    (SDL_GL_BLUE_SIZE, 8),
+                    (SDL_GL_ALPHA_SIZE, 8),
+                    (SDL_GL_STENCIL_SIZE, 8),
+                )
+                for attribute, value in gl_attributes:
+                    if not set_gl_attribute(attribute, value):
+                        raise SDL3Error(
+                            f"SDL_GL_SetAttribute({attribute}) failed: {self._error()}"
+                        )
+
             create_window = self._bind(
                 "SDL_CreateWindow",
                 ctypes.c_void_p,
@@ -294,6 +430,8 @@ class SDL3Window:
             flags = SDL_WINDOW_RESIZABLE if self.resizable else 0
             if self.high_dpi:
                 flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY
+            if self.gpu_backend == "opengl":
+                flags |= SDL_WINDOW_OPENGL
             self._window = create_window(
                 self.title.encode("utf-8"), self.width, self.height, flags
             )
@@ -347,14 +485,41 @@ class SDL3Window:
                 ):
                     raise SDL3Error(f"SDL_SetWindowMinimumSize failed: {self._error()}")
 
-            create_renderer = self._bind(
-                "SDL_CreateRenderer",
-                ctypes.c_void_p,
-                [ctypes.c_void_p, ctypes.c_char_p],
-            )
-            self._renderer = create_renderer(self._window, None)
-            if not self._renderer:
-                raise SDL3Error(f"SDL_CreateRenderer failed: {self._error()}")
+            if self.gpu_backend == "opengl":
+                create_context = self._bind(
+                    "SDL_GL_CreateContext", ctypes.c_void_p, [ctypes.c_void_p]
+                )
+                self._gl_context = create_context(self._window)
+                if not self._gl_context:
+                    raise SDL3Error(f"SDL_GL_CreateContext failed: {self._error()}")
+                make_current = self._bind(
+                    "SDL_GL_MakeCurrent",
+                    ctypes.c_bool,
+                    [ctypes.c_void_p, ctypes.c_void_p],
+                )
+                if not make_current(self._window, self._gl_context):
+                    raise SDL3Error(f"SDL_GL_MakeCurrent failed: {self._error()}")
+                get_proc_address = self._bind(
+                    "SDL_GL_GetProcAddress", ctypes.c_void_p, [ctypes.c_char_p]
+                )
+                viewport_address = get_proc_address(b"glViewport")
+                if not viewport_address:
+                    raise SDL3Error("SDL_GL_GetProcAddress(glViewport) failed.")
+                function_type = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+                viewport_type = function_type(
+                    None, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int
+                )
+                self._gl_viewport = viewport_type(viewport_address)
+                self._read_gl_identity()
+            else:
+                create_renderer = self._bind(
+                    "SDL_CreateRenderer",
+                    ctypes.c_void_p,
+                    [ctypes.c_void_p, ctypes.c_char_p],
+                )
+                self._renderer = create_renderer(self._window, None)
+                if not self._renderer:
+                    raise SDL3Error(f"SDL_CreateRenderer failed: {self._error()}")
 
             self._apply_vsync()
             self._opened = True
@@ -373,6 +538,23 @@ class SDL3Window:
         current = threading.get_ident()
         if current != self._thread_id:
             raise SDL3Error("SDL window operations must run on the opening thread.")
+
+    def make_current(self) -> None:
+        """Make the SDL-owned OpenGL context current and refresh its viewport."""
+        self._assert_open()
+        if self._gl_context is None:
+            raise SDL3Error("This SDL3 window does not own an OpenGL context.")
+        make_current = self._bind(
+            "SDL_GL_MakeCurrent", ctypes.c_bool,
+            [ctypes.c_void_p, ctypes.c_void_p],
+        )
+        if not make_current(self._window, self._gl_context):
+            raise SDL3Error(f"SDL_GL_MakeCurrent failed: {self._error()}")
+        if self._gl_viewport is not None:
+            _, (width, height) = self.get_sizes()
+            if width <= 0 or height <= 0:
+                raise SDL3Error("SDL returned invalid OpenGL drawable dimensions.")
+            self._gl_viewport(0, 0, width, height)
 
     def _ensure_texture(self, width: int, height: int) -> None:
         if self._texture is not None and self._texture_size == (width, height):
@@ -710,8 +892,16 @@ class SDL3Window:
             height,
         )
 
-    def present(self, frame: PixelFrame) -> None:
+    def present(self, frame: PixelFrame | None) -> None:
         self._assert_open()
+        if self.gpu_backend == "opengl":
+            if frame is not None:
+                raise SDL3Error("OpenGL presentation accepts no CPU pixel frame.")
+            swap = self._bind("SDL_GL_SwapWindow", None, [ctypes.c_void_p])
+            swap(self._window)
+            return
+        if not isinstance(frame, PixelFrame):
+            raise TypeError("CPU presentation requires a PixelFrame.")
         self._ensure_texture(frame.width, frame.height)
         update = self._bind(
             "SDL_UpdateTexture",
@@ -842,10 +1032,28 @@ class SDL3Window:
             decoded.append(event)
         return decoded
 
-    def _idle_if_unsynchronized(self) -> None:
-        """Yield only when VSync is unavailable; a synced present is the frame clock."""
-        if self.actual_vsync in (None, SDL_RENDERER_VSYNC_DISABLED):
+    def _idle_if_unsynchronized(self, *, force: bool = False) -> None:
+        """Yield while idle, or briefly pace frames when VSync is unavailable."""
+        if force:
+            self._bind("SDL_Delay", None, [ctypes.c_uint32])(8)
+        elif self.actual_vsync in (None, SDL_RENDERER_VSYNC_DISABLED):
             self._bind("SDL_Delay", None, [ctypes.c_uint32])(1)
+
+    def _pace_frame(self, frame_started: float) -> None:
+        """Cap unsynchronized rendering to the active display's refresh rate."""
+        if self._lib is None:
+            return
+        if self.actual_vsync not in (None, SDL_RENDERER_VSYNC_DISABLED):
+            return
+        refresh_rate = (
+            self.display_metrics.refresh_rate if self.display_metrics is not None else 0.0
+        )
+        if not isfinite(refresh_rate) or not 30.0 <= refresh_rate <= 240.0:
+            refresh_rate = 60.0
+        remaining = (1.0 / refresh_rate) - (perf_counter() - frame_started)
+        if remaining > 0.0:
+            delay_ms = max(1, int(remaining * 1000.0 + 0.5))
+            self._bind("SDL_Delay", None, [ctypes.c_uint32])(delay_ms)
 
     def run(self, draw_frame: Callable[[], PixelFrame], *, on_event=None) -> None:
         """Run a raw SDL event/presentation loop until SDL_QUIT."""
@@ -877,14 +1085,99 @@ class SDL3Window:
         self.open()
         runtime_started = False
         frame_count = 0
+        last_presented_render_count: int | None = None
         previous = perf_counter()
+        windows_hook_error: list[Exception] = []
         try:
+            if self.gpu_backend == "opengl":
+                enable_gpu = getattr(runtime.renderer, "enable_gpu", None)
+                if not callable(enable_gpu):
+                    raise SDL3Error(
+                        "The renderer does not support SDL3 OpenGL integration."
+                    )
+                enable_gpu(self)
             self.sync_runtime_size(runtime)
             runtime.start()
             runtime_started = True
+            if (
+                sys.platform == "win32"
+                and self.resizable
+                and max_frames is None
+                and self._lib is not None
+            ):
+                window_handle = self._get_windows_handle()
+                if not window_handle:
+                    raise SDL3Error("SDL did not provide the native Windows window handle.")
+
+                def redraw_during_windows_resize(_userdata, message):
+                    nonlocal frame_count, last_presented_render_count, previous
+                    if windows_hook_error or not message:
+                        return True
+                    native_message = message.contents
+                    if (
+                        int(native_message.hwnd or 0) != int(window_handle)
+                        or native_message.message != 0x0005  # WM_SIZE
+                    ):
+                        return True
+                    packed_size = int(native_message.lParam) & 0xFFFFFFFF
+                    pixel_width = packed_size & 0xFFFF
+                    pixel_height = (packed_size >> 16) & 0xFFFF
+                    if pixel_width <= 0 or pixel_height <= 0:
+                        return True
+                    try:
+                        scale = self._coordinate_scale
+                        logical_width = max(1, round(pixel_width / scale))
+                        logical_height = max(1, round(pixel_height / scale))
+                        batch_events = getattr(runtime, "batch_events", None)
+                        batch_context = (
+                            batch_events() if callable(batch_events) else nullcontext()
+                        )
+                        with batch_context:
+                            now = perf_counter()
+                            runtime.process_pending()
+                            runtime.advance_time(max(0.0, (now - previous) * 1000.0))
+                            previous = now
+                            runtime.resize(
+                                logical_width,
+                                logical_height,
+                                pixel_width=pixel_width,
+                                pixel_height=pixel_height,
+                            )
+
+                        frame = frame_provider(runtime)
+                        if self.gpu_backend == "opengl":
+                            if frame is not None:
+                                raise TypeError(
+                                    "OpenGL frame_provider must return None."
+                                )
+                            flush_gpu = getattr(runtime.renderer, "flush_gpu", None)
+                            if not callable(flush_gpu):
+                                raise SDL3Error(
+                                    "The OpenGL renderer cannot submit its frame."
+                                )
+                            flush_gpu()
+                        elif not isinstance(frame, PixelFrame):
+                            raise TypeError(
+                                "frame_provider must return a PixelFrame"
+                            )
+                        self.present(frame)
+                        frame_count += 1
+                        last_presented_render_count = getattr(
+                            runtime, "frame_count", None
+                        )
+                    except Exception as exc:
+                        windows_hook_error.append(exc)
+                    return True
+
+                self._set_windows_message_hook(
+                    _SDLWindowsMessageHook(redraw_during_windows_resize)
+                )
             running = True
             while running and not runtime.quit_requested:
+                frame_started = perf_counter()
                 events = self.poll_input_events()
+                if windows_hook_error:
+                    raise windows_hook_error[0]
                 from .events import EventType
                 metrics_dirty = False
                 display_changed = False
@@ -894,44 +1187,77 @@ class SDL3Window:
                     EventType.WINDOW_DISPLAY_CHANGED,
                     EventType.WINDOW_DISPLAY_SCALE_CHANGED,
                 }
-                for event in events:
-                    if on_event is not None:
-                        on_event(event)
-                    if event.type in metrics_events:
-                        metrics_dirty = True
-                        display_changed = display_changed or event.type in {
-                            EventType.WINDOW_DISPLAY_CHANGED,
-                            EventType.WINDOW_DISPLAY_SCALE_CHANGED,
-                        }
-                        continue
-                    if not runtime.handle_event(event):
-                        running = False
-                        break
-                if running and metrics_dirty:
-                    self.sync_runtime_size(runtime)
-                if running and display_changed:
-                    self._apply_vsync()
-                runtime.process_pending()
-                now = perf_counter()
-                runtime.advance_time(max(0.0, (now - previous) * 1000.0))
-                previous = now
+                batch_events = getattr(runtime, "batch_events", None)
+                batch_context = batch_events() if callable(batch_events) else nullcontext()
+                with batch_context:
+                    for event in events:
+                        if on_event is not None:
+                            on_event(event)
+                        if event.type == EventType.WINDOW_EXPOSED:
+                            runtime.render()
+                            continue
+                        if event.type in metrics_events:
+                            metrics_dirty = True
+                            display_changed = display_changed or event.type in {
+                                EventType.WINDOW_DISPLAY_CHANGED,
+                                EventType.WINDOW_DISPLAY_SCALE_CHANGED,
+                            }
+                            continue
+                        if not runtime.handle_event(event):
+                            running = False
+                            break
+                    if running and metrics_dirty:
+                        self.sync_runtime_size(runtime)
+                    if running and display_changed:
+                        self._apply_vsync()
+                    runtime.process_pending()
+                    now = perf_counter()
+                    runtime.advance_time(max(0.0, (now - previous) * 1000.0))
+                    previous = now
                 if not running or runtime.quit_requested:
                     break
+                render_count = getattr(runtime, "frame_count", None)
+                frame_dirty = (
+                    last_presented_render_count is None
+                    or render_count is None
+                    or render_count != last_presented_render_count
+                )
+                if not frame_dirty:
+                    if not events:
+                        self._idle_if_unsynchronized(force=True)
+                    continue
                 frame = frame_provider(runtime)
-                if not isinstance(frame, PixelFrame):
+                if self.gpu_backend == "opengl":
+                    if frame is not None:
+                        raise TypeError("OpenGL frame_provider must return None.")
+                    flush_gpu = getattr(runtime.renderer, "flush_gpu", None)
+                    if not callable(flush_gpu):
+                        raise SDL3Error("The OpenGL renderer cannot submit its frame.")
+                    flush_gpu()
+                elif not isinstance(frame, PixelFrame):
                     raise TypeError("frame_provider must return a PixelFrame")
                 self.present(frame)
                 frame_count += 1
+                last_presented_render_count = render_count
+                self._pace_frame(frame_started)
                 if max_frames is not None and frame_count >= max_frames:
                     break
-                if not events:
-                    self._idle_if_unsynchronized()
         finally:
             try:
-                if runtime_started:
-                    runtime.stop()
+                if self._windows_message_hook is not None:
+                    self._set_windows_message_hook(None)
             finally:
-                self.close()
+                try:
+                    if runtime_started:
+                        runtime.stop()
+                finally:
+                    try:
+                        if self.gpu_backend == "opengl":
+                            release_gpu = getattr(runtime.renderer, "release_gpu", None)
+                            if callable(release_gpu):
+                                release_gpu()
+                    finally:
+                        self.close()
 
     def close(self) -> None:
         if self._closed:
@@ -949,6 +1275,12 @@ class SDL3Window:
             if self._renderer:
                 self._bind("SDL_DestroyRenderer", None, [ctypes.c_void_p])(self._renderer)
                 self._renderer = None
+            if self._gl_context:
+                self._bind("SDL_GL_DestroyContext", None, [ctypes.c_void_p])(
+                    self._gl_context
+                )
+                self._gl_context = None
+                self._gl_viewport = None
             if self._window:
                 self._bind("SDL_DestroyWindow", None, [ctypes.c_void_p])(self._window)
                 self._window = None

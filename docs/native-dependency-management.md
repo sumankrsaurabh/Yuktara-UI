@@ -11,7 +11,9 @@ does not need to locate SDL3 DLLs or install Skia by hand.
 | skia-python | 144.1 | PyPI |
 | pytest (dev) | 9.2.0 | PyPI |
 
-NumPy is intentionally omitted: no runtime module in this source tree imports it.
+Optional application and developer tools are declared as extras rather than
+loaded into the base runtime. See [the technology stack map](native-technology-stack.md)
+for the extras and integration status.
 
 ## Lifecycle
 
@@ -41,7 +43,17 @@ NumPy is intentionally omitted: no runtime module in this source tree imports it
 python -m yuktara_ui setup
 ```
 
-Add `--include-dev` to also provision the pinned pytest development dependency.
+Install optional packages at package-install time with the relevant extra, for
+example:
+
+```bash
+python -m pip install "yuktara-ui[full]"
+```
+
+The full extra makes the runtime stack and baseline developer tools available
+but does not enable GPU rendering or replace the current SDL and layout
+implementations. The `[gpu]` extra supplies OpenGL bindings for the planned
+prototype; it does not create an SDL GL context or GPU renderer.
 
 ## Environment controls
 

@@ -1,5 +1,10 @@
 # Yuktara UI native component library — 3.1 development
 
+The adopted design and engineering requirements are documented in
+[UI Library Design Guidelines v1.0](ui-library-design-guidelines.md). That
+document is the target standard; this catalog describes the current native
+implementation and does not imply every guideline is already implemented.
+
 Yuktara UI components are Python objects that produce a retained `LayoutNode`
 tree. Layout, painting, hit testing, event dispatch, animation and accessibility
 remain owned by the native framework. Components do not embed HTML, CSS,
@@ -15,7 +20,7 @@ JavaScript, a browser or a WebView.
 | `column(...)` | Vertical composition with spacing, alignment and weighted children. |
 | `stack(...)` | Layer multiple children in the same layout area. |
 | `Container(...)` | Generic content container with padding, margin, dimensions, fill, border and radius. |
-| `Card(...)` | Themed content surface. |
+| `Card(...)` | Themed content surface whose default corner radius follows the nested-surface inset rule, with outlined, filled, flat, elevated, glass and liquid variants. |
 | `Grid(...)` | Equal-track grid; `min_column_width` allows responsive column reflow. |
 | `ScrollView(...)` | Clipped vertical, horizontal or two-axis scrolling viewport. |
 | `Spacer(...)` | Flexible or fixed empty space. |
@@ -26,6 +31,16 @@ JavaScript, a browser or a WebView.
 `Button`, `TextField`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`,
 `Dropdown`, `Slider`, `Tabs`, `TabItem`, `SegmentedControl` and `DatePicker`
 are available. They expose native node semantics and their respective callbacks.
+Slider values track pointer drags directly; only thumb emphasis is animated, so
+visual feedback does not add lag to value changes. Touch-dragging a slider does
+not scroll its parent, and canceled pointer gestures release capture.
+Buttons, full-size text inputs, segmented options, and tabs use 12 logical px
+vertical and 24 logical px horizontal insets. Their text is vertically centered
+where appropriate, while multiline editing remains top-aligned. Compact controls
+such as chips keep their smaller, role-specific metrics. Interactive controls
+preserve the shared minimum hit target. This follows
+common cross-platform interaction conventions while keeping Yuktara's own
+theme, geometry and visual language.
 
 ### Data, navigation and hierarchy
 
@@ -44,6 +59,20 @@ are available. They expose native node semantics and their respective callbacks.
 | `FilePicker(...)` | Button integration for open, save and folder selection through an injected dialog service. |
 | `Dialog`, `Popover`, `Tooltip`, `ContextMenu`, `Toast` | Native floating surfaces and notifications. |
 | `Label`, `RichText`, `Badge`, `ProgressBar` | Text and status presentation. |
+
+### Product patterns
+
+| API | Purpose |
+|---|---|
+| `Breadcrumbs(...)` | Hierarchical navigation with a current-page semantic and selectable ancestor links. |
+| `Pagination(...)` | Bounded page controls with disabled edge states and page-change callbacks. |
+| `Skeleton(...)` | Fixed-size, accessibility-hidden loading placeholder. |
+| `EmptyState(...)` | Centered no-content guidance with optional icon and action. |
+| `MetricCard(...)` | Labeled KPI surface with optional supporting context and icon. |
+| `StatusIndicator(...)` | Textual status paired with a semantic color and accessible status value. |
+| `Callout(...)` | Persistent info, success, warning, or critical message with optional dismissal. |
+| `ProgressSteps(...)` | Multi-step progress display with current/completed states and optional step selection. |
+| `KeyValueList(...)` | Aligned read-only label/value pairs for metadata and detail panels. |
 
 ## Example
 
@@ -120,10 +149,12 @@ Cancellation is reported as an empty path tuple; an SDL error is reported as
 
 ## Gallery
 
-Run `python examples/native/advanced_component_gallery.py` after
-`python -m yuktara_ui setup`. Add `--image PATH` to preview an image with the
-native `Image` component. The gallery includes grid, containers, tables,
-navigation, tree, calendar, date picker and native file dialogs.
+Run `python examples/blank_window.py` to open the interactive component
+catalogue. Search examples, filter by category, switch light/dark/system
+appearance, and enable high contrast. The color-system section shows the active
+semantic palette and its WCAG contrast audit. Platform file dialogs and image
+decoding still require their injected SDL3 service and a valid image source,
+respectively.
 
 ## Scope and validation
 
@@ -146,25 +177,54 @@ with restrained native typography, comfortable touch targets, quiet surfaces
 and clear hierarchy. It is an original Yuktara implementation, not a copy of
 Material 3 or Apple's proprietary assets.
 
+The values below describe the shared theme used by built-in components and are
+aligned with the adopted
+[UI Library Design Guidelines v1.0](ui-library-design-guidelines.md).
+Component-specific overrides remain available, but new defaults should use
+semantic theme roles and the shared spacing, sizing and typography scales.
+
 ### Theme tokens
 
 `NativeTheme` is immutable and provides:
 
 - **Color roles:** primary, secondary, tertiary, danger, warning, success,
   information, on-colors, outline, focus, inverse surfaces and disabled roles.
+- **Color balance:** use neutral canvas and whitespace for roughly 60% of a
+  view, supporting neutral surfaces for 30%, and reserve the accent for about
+  10%. This guides the overall composition rather than prescribing exact pixel
+  ratios; keep status colors limited to their semantic purpose.
 - **Surface scale:** lowest, low, base, high and highest container roles.
-- **Shape scale:** extra-small through extra-large plus pill.
-- **Spacing scale:** 4, 8, 12, 16, 20, 24, 32, 40 and 48 logical units.
-- **Typography roles:** display, headline, title, body and label sizes.
+- **Shape scale:** 4, 8, 12 and 16 logical px, plus pill.
+- **Glass roles:** translucent `glass_surface` tint and `glass_border` highlight
+  tokens for `Surface(variant="glass")` and `Card(variant="glass")`.
+- **Yuktara signature:** `aurora_teal`, `aurora_blue`, and `aurora_violet`
+  tokens used by the Aurora Prism finish.
+- **Spacing scale:** a 4px base grid with semantic steps; regular density is
+  the default.
+- **Typography roles:** display, headline, title, body and label sizes use the
+  shared 12-48px scale, with 16px body text and Inter/system fallbacks.
 - **Control metrics:** shared small, medium and large control heights and
   icon-button dimensions, with a 44-unit default touch target.
 - **Dark palette:** `NativeTheme.dark()` supplies a complete matching semantic
   palette rather than simply inverting light colors.
+- **Color schemes:** `ColorTheme.for_scheme(...)` resolves light, dark and
+  high-contrast color roles from generated design tokens. Light/dark values
+  come from tokens; high-contrast overrides are derived in `native/colors.py`.
+  Its `to_native_theme()` method adapts that palette to native components.
+- **Contrast and states:** `audit_contrast(...)` reports WCAG ratios and
+  `apply_state_layer(...)` computes standard hover, focus, pressed and dragged
+  color overlays.
 
 Existing token names such as `primary`, `surface`, `radius_medium` and
 `radius_large` remain supported. Components should consume semantic roles
 from the supplied theme; avoid hard-coded colors, radii or arbitrary spacing
 inside new widgets.
+
+Standard content surfaces, text fields, menus, alerts and table containers use
+the compact `radius_small` shape; controls use role-appropriate shapes, while
+glass/liquid surfaces intentionally retain the larger signature shape. Keep
+one clear primary action, preserve visible pressed/disabled states, and use
+the shared minimum target for interactive controls.
 
 ### Core component patterns
 
@@ -173,17 +233,46 @@ inside new widgets.
 theme's control metrics. Enabled buttons expose hover, pressed and keyboard
 focus states; disabled buttons install no activation or pointer-state handlers.
 
-`IconButton` requires a visible glyph and a separate accessible label. Its
-standard, filled, tonal and outlined variants share the same button state
-behavior and square target metrics.
+`IconButton` accepts a Lucide icon name (for example `search`, `settings`,
+`house`, or `arrow-left`) and a separate accessible label. Common legacy names
+and symbols such as `add`, `＋`, `←`, `⌂`, and `⚙` map to Lucide icons. Unknown
+names raise `ValueError` rather than silently displaying the wrong symbol.
+`Icon` provides the same vector assets outside a button; give it a `label` when
+it conveys information, otherwise it is hidden from the accessibility tree.
+Alerts use dedicated information, success, warning and danger vector icons.
+The bundled Lucide subset and its ISC/MIT notices are in
+`yuktara_ui/native/assets/icons/lucide`.
 
 `Surface` provides lowest, low, base, high, highest and outlined surface
 roles. Use these roles to establish hierarchy before introducing custom colors
-or borders. `Card` remains available as a compatibility-friendly content
-container.
+or borders. Its glass variant and the matching `Card` variant use the oversized
+reference radius and a translucent highlight treatment. For Yuktara's
+signature **Aurora Prism** treatment, use `variant="aurora"` on either
+component. It adds three short teal, blue and violet edge facets over the
+translucent surface. The renderer does not currently provide backdrop blur or
+drop-shadow effects; Aurora Prism is defined by its own colored edge motif,
+not by imitating another platform's glass material. `Card` remains available
+as a compatibility-friendly content container. Component outlines are painted
+above child content so nested surfaces do not obscure borders.
 
-Text fields use the shared surface, outline and focus tokens. Status badges,
-switches and buttons consume the shared typography and spacing scales.
+Text fields use 16px body text with the shared surface, outline and focus
+tokens. Tables default to 48px rows, navigation and picker spacing follows the
+4px grid, and compact chips use a pill silhouette inside an accessible 48px
+target. Nested surfaces use `outer_radius = inner_radius + inset` (the smallest
+inset when padding differs by side). Status badges, switches and buttons
+consume the shared typography and spacing scales. Built-in components inherit
+the composition's active theme unless a theme is explicitly passed.
+
+### Extended controls and layouts
+
+The public API also includes `FlowRow`/`FlowColumn`, virtualized `LazyRow`,
+`RangeSlider`, `Stepper`, `SearchBar`, `SecureField`,
+`CircularProgressIndicator`, `Form`, `Section`, `GroupBox`, `Scaffold`,
+`DisclosureGroup`, `Snackbar` and `BottomSheet`. `ListItem` is an alias for
+the existing `ListTile`. These widgets use native retained layout nodes and
+can be composed with existing runtime and overlay primitives. Bottom sheets
+and snackbars build their content surfaces; applications or overlay hosts
+control their presentation and dismissal.
 
 ### Usage
 
@@ -206,9 +295,9 @@ screen = Surface(
 )
 ```
 
-Run the interactive catalogue with `python examples/native/design_system_gallery.py`.
-Use `--dark` to inspect the dark palette. The automated token and interaction
-regressions are in `tests/native/test_design_system.py`.
+Run the interactive catalogue with `python examples/blank_window.py`. The
+automated token and interaction regressions are in
+`tests/native/test_design_system.py`.
 
 ### Rendering and platform boundaries
 
@@ -227,26 +316,35 @@ The component catalogue now includes:
 - `FloatingActionButton`: small (48), regular (56) and large (96) action
   targets, plus an extended icon-and-label presentation. The accessible name
   remains the full action label in both forms.
-- `Chip`: neutral, primary, success, warning, danger and information roles,
-  with selected, disabled and optional activation semantics.
-- `Avatar`: small through extra-large initials/glyph presentation with
-  explicit accessible description and semantic color variants.
+- `Chip`: compact 32 px visual treatments inside the 44 px interaction target.
+  Selected filter chips show a leading check; assist, filter, filled and
+  outlined styles follow their distinct selection and surface roles.
+- `Avatar`: small, medium and large initials presentation with centered,
+  size-scaled typography and an explicit accessible description.
 - `ListTile`: leading content, title, optional subtitle and trailing content,
-  selected/disabled states, dense spacing and row-wide activation.
+  selected/disabled states, 56/72 px regular and 48/64 px dense row heights,
+  optional inset dividers and row-wide activation.
+
+These patterns take cues from [Material 3 chips and lists](https://m3.material.io/components/chips/overview)
+and [Apple's list guidance](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+while preserving the library's minimum touch-target and accessibility contracts.
+Button hierarchy and hit-region guidance also follows [Material 3 buttons](https://m3.material.io/components/buttons/overview)
+and [Apple's button guidance](https://developer.apple.com/design/human-interface-guidelines/buttons).
 
 Examples:
 
 ```python
-from yuktara_ui.native import Avatar, Chip, FloatingActionButton, ListTile
+from yuktara_ui.native import Avatar, Badge, Chip, FloatingActionButton, ListTile
 
 profile = Avatar("Asha Sharma", initials="AS", size="large")
-filter_chip = Chip("Recently updated", selected=True)
+filter_chip = Chip("Recently updated", selected=True, variant="filter")
 create = FloatingActionButton("Create document", icon="+", extended=True)
 row = ListTile(
     "Project files",
     subtitle="18 items",
     leading=Avatar("Project files", initials="P"),
-    trailing=Chip("Synced", variant="success"),
+    trailing=Badge("Synced", variant="success"),
+    show_divider=True,
 )
 ```
 
