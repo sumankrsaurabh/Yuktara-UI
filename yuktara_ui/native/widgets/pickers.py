@@ -13,9 +13,11 @@ from ..design_rules import LayoutRules
 from ..layout import Alignment, Insets, LayoutNode
 from ..theme import NativeTheme
 from ._base import _text_node
-from ._keycodes import _ACTIVATE_KEYS, _unmodified
+from ._keycodes import (_ACTIVATE_KEYS, _KEY_DOWN, _KEY_END, _KEY_ESCAPE, _KEY_HOME, _KEY_LEFT, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_RIGHT, _KEY_UP, _unmodified)
 from .buttons import Button, IconButton
 from .containers import Grid
+from .text_input import TextField
+from ._lucide import lucide_icon_node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
@@ -65,6 +67,7 @@ class Calendar:
     width: float | None = None
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    today: date | None = None
 
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
@@ -89,7 +92,9 @@ class Calendar:
             raise ValueError("min_date cannot be after max_date")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable")
-        self.month = self._month_start(self.month or self.value or date.today())
+        self.today = _validate_date(self.today, 'Calendar today') if self.today is not None else date.today()
+        self.month = self._month_start(self.month or self.value or self.today)
+        self.focused_date = self.value or self.today
         self._root: LayoutNode | None = None
 
     @staticmethod
@@ -100,8 +105,49 @@ class Calendar:
         month_index = self.month.month - 1 + delta
         year = self.month.year + month_index // 12
         month = month_index % 12 + 1
-        self.month = date(year, month, 1)
+        candidate = date(year, month, 1)
+        if self.min_date and candidate.replace(day=_calendar.monthrange(year, month)[1]) < self.min_date:
+            return
+        if self.max_date and candidate > self.max_date:
+            return
+        self.month = candidate
+        self.focused_date = date(year, month, min(self.focused_date.day, _calendar.monthrange(year, month)[1]))
         self._sync()
+
+    def _move_focus(self, value: date) -> None:
+        if self.min_date and value < self.min_date:
+            value = self.min_date
+        if self.max_date and value > self.max_date:
+            value = self.max_date
+        self.focused_date = value
+        self.month = self._month_start(value)
+        self._sync()
+
+    def _day_key_down(self, event, value: date) -> bool:
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", key)
+        mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+        if not _unmodified(mod):
+            return False
+        delta = {_KEY_LEFT: -1, _KEY_RIGHT: 1, _KEY_UP: -7, _KEY_DOWN: 7}.get(code)
+        if delta is not None:
+            self._move_focus(value.fromordinal(value.toordinal() + delta))
+            return True
+        if code in (_KEY_PAGE_UP, _KEY_PAGE_DOWN):
+            self._shift_month(-1 if code == _KEY_PAGE_UP else 1)
+            return True
+        if code == _KEY_HOME:
+            self._move_focus(value.fromordinal(value.toordinal() - ((value.weekday() - self.first_weekday) % 7)))
+            return True
+        if code == _KEY_END:
+            self._move_focus(value.fromordinal(value.toordinal() + (6 - ((value.weekday() - self.first_weekday) % 7))))
+            return True
+        if code in _ACTIVATE_KEYS:
+            self._select(value)
+            return True
+        if code == _KEY_ESCAPE:
+            return True
+        return False
 
     def _select(self, value: date) -> None:
         if (self.min_date and value < self.min_date) or (self.max_date and value > self.max_date):
