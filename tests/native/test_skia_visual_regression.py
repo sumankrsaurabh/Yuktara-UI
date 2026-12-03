@@ -400,11 +400,11 @@ def test_skia_rasterizes_real_toast_surface_and_semantic_border(
     root = toast.build()
     rendered = _render(root, theme, size=(160, 64))
 
-    assert root.background == theme.surface
+    assert root.background == theme.surface_container_high
     assert root.text_color == theme.foreground
     assert root.border_color == getattr(theme, border_role)
     assert root.border_width == 1.5
     # Sample the left interior padding, clear of the border and message glyphs.
     sample_x = int(root.bounds.x + 4)
     sample_y = int(root.bounds.y + root.bounds.height / 2)
-    assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.surface)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.surface_container_high)
