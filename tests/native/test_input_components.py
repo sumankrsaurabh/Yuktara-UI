@@ -260,7 +260,7 @@ def test_dropdown_supports_persistent_label_helper_and_error_hierarchy():
     invalid_root = invalid.build()
     assert invalid_root.children[0].text == "Category"
     assert invalid_root.children[-1].text == "Choose a category"
-    assert invalid_root.children[-1].color == invalid.theme.danger
+    assert invalid_root.children[-1].text_color == invalid.theme.danger
     assert invalid_root.children[1].border_color == invalid.theme.danger
 
 
