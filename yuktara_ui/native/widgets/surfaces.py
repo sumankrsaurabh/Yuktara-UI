@@ -505,60 +505,60 @@ class Card:
             node.focus_ring_width = 2.0
             state = {"hovered": False}
 
-                def sync(interaction="idle"):
-                    if self.selected:
-                        node.background, node.border_color, node.border_width = t.primary_soft, t.primary, 2.0
-                    elif interaction == "hover":
-                        node.background, node.border_color, node.border_width = t.surface_container_low, t.primary, 1.5
-                    elif interaction == "pressed":
-                        node.background, node.border_color, node.border_width = t.surface_container_high, t.primary, 1.5
-                    else:
-                        node.background = base_background
-                        node.border_color = border_color if has_border else None
-                        node.border_width = border_width
+            def sync(interaction="idle"):
+                if self.selected:
+                    node.background, node.border_color, node.border_width = t.primary_soft, t.primary, 2.0
+                elif interaction == "hover":
+                    node.background, node.border_color, node.border_width = t.surface_container_low, t.primary, 1.5
+                elif interaction == "pressed":
+                    node.background, node.border_color, node.border_width = t.surface_container_high, t.primary, 1.5
+                else:
+                    node.background = base_background
+                    node.border_color = border_color if has_border else None
+                    node.border_width = border_width
 
-                def pointer_enter(_event=None):
-                    state["hovered"] = True
-                    sync("hover")
+            def pointer_enter(_event=None):
+                state["hovered"] = True
+                sync("hover")
 
-                def pointer_leave(_event=None):
-                    state["hovered"] = False
-                    sync("idle")
+            def pointer_leave(_event=None):
+                state["hovered"] = False
+                sync("idle")
 
-                def pointer_down(_event=None):
-                    sync("pressed")
+            def pointer_down(_event=None):
+                sync("pressed")
 
-                def pointer_up(_event=None):
-                    sync("hover" if state["hovered"] else "idle")
+            def pointer_up(_event=None):
+                sync("hover" if state["hovered"] else "idle")
 
-                node.on_pointer_enter = pointer_enter
-                node.on_pointer_leave = pointer_leave
-                node.on_pointer_down = pointer_down
-                node.on_pointer_up = pointer_up
+            node.on_pointer_enter = pointer_enter
+            node.on_pointer_leave = pointer_leave
+            node.on_pointer_down = pointer_down
+            node.on_pointer_up = pointer_up
 
-                def attach_card_action(target):
-                    role = (target.accessibility_role or "").lower()
-                    interactive_roles = {
-                        "button", "checkbox", "switch", "radio", "slider",
-                        "textbox", "combobox", "tab", "segment", "link",
-                    }
-                    has_own_action = any(callable(getattr(target, name, None)) for name in (
-                        "on_click", "on_pointer_down", "on_pointer_up", "on_key_down",
-                    ))
-                    if target is not node and (has_own_action or role in interactive_roles):
-                        return
-                    for child in target.children:
-                        attach_card_action(child)
-                    if target is not node:
-                        target._card_action_parent = node
-                        target.on_click = lambda event: self.on_click(event)
-                        target.on_pointer_enter = pointer_enter
-                        target.on_pointer_leave = pointer_leave
-                        target.on_pointer_down = pointer_down
-                        target.on_pointer_up = pointer_up
-
-                for child in node.children:
+            def attach_card_action(target):
+                role = (target.accessibility_role or "").lower()
+                interactive_roles = {
+                    "button", "checkbox", "switch", "radio", "slider",
+                    "textbox", "combobox", "tab", "segment", "link",
+                }
+                has_own_action = any(callable(getattr(target, name, None)) for name in (
+                    "on_click", "on_pointer_down", "on_pointer_up", "on_key_down",
+                ))
+                if target is not node and (has_own_action or role in interactive_roles):
+                    return
+                for child in target.children:
                     attach_card_action(child)
+                if target is not node:
+                    target._card_action_parent = node
+                    target.on_click = lambda event: self.on_click(event)
+                    target.on_pointer_enter = pointer_enter
+                    target.on_pointer_leave = pointer_leave
+                    target.on_pointer_down = pointer_down
+                    target.on_pointer_up = pointer_up
+
+            for child in node.children:
+                attach_card_action(child)
         if variant == "glass":
             node.backdrop_blur = 18.0
         return node
