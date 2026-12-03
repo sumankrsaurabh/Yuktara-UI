@@ -133,3 +133,57 @@ def test_navigation_scaffold_validates_items_and_breakpoints():
             items=(NavigationItem("Home"),), content=LayoutNode.column(),
             min_rail_width=800, min_drawer_width=700,
         )
+
+
+def test_navigation_scaffold_uses_neutral_hover_and_pressed_states_per_item():
+    from yuktara_ui.native import NativeTheme
+
+    theme = NativeTheme()
+    scaffold = NavigationScaffold(
+        items=(
+            NavigationItem("Home", key="home"),
+            NavigationItem("Projects", key="projects"),
+        ),
+        content=LayoutNode.column(),
+        selected="home",
+        theme=theme,
+    )
+    scaffold.build()
+    home = scaffold._item_nodes["home"][0]
+    projects = scaffold._item_nodes["projects"][0]
+
+    assert home.focus_ring_color == theme.focus
+    assert home.focus_ring_width == 2
+    projects.on_pointer_enter(None)
+    assert projects.background == theme.surface_container_low
+    projects.on_pointer_down(None)
+    assert projects.background == theme.surface_container_high
+    projects.on_pointer_up(None)
+    assert projects.background == theme.surface_container_low
+    projects.on_pointer_leave(None)
+    assert projects.background is None
+
+    home.on_pointer_enter(None)
+    home.on_pointer_down(None)
+    assert home.background == theme.primary_soft
+    home.on_pointer_leave(None)
+    assert home.background == theme.primary_soft
+
+
+def test_disabled_navigation_items_do_not_advertise_keyboard_focus():
+    from yuktara_ui.native import NativeTheme
+
+    theme = NativeTheme()
+    drawer = NavigationDrawer(
+        items=(NavigationItem("Locked", disabled=True),),
+        theme=theme,
+    ).build()
+    scaffold = NavigationScaffold(
+        items=(NavigationItem("Locked", disabled=True, key="locked"),),
+        content=LayoutNode.column(),
+        theme=theme,
+    )
+    scaffold.build()
+
+    assert drawer.children[0].focus_ring_color is None
+    assert scaffold._item_nodes["locked"][0].focus_ring_color is None
