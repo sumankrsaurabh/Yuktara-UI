@@ -188,40 +188,45 @@ class Calendar:
                 disabled = (
                     (self.min_date is not None and day < self.min_date)
                     or (self.max_date is not None and day > self.max_date)
-                    or not in_month
                 )
                 selected = self.value == day
-                text = str(day.day) if in_month else ""
-                action = None if disabled else (lambda value=day: self._select(value))
+                today = self.today == day
+                focused = self.focused_date == day
+                accessible_date = day.strftime("%A, %B %d, %Y")
                 node = _text_node(
-                    text,
+                    str(day.day),
                     color=(
                         t.on_primary if selected else
-                        t.disabled_text if disabled else t.foreground
+                        t.disabled_text if disabled else
+                        t.muted if not in_month else t.foreground
                     ),
                     size=cell_font_size,
-                    weight="semibold" if selected else "normal",
+                    weight="semibold" if selected or today else "normal",
                     font=t.font,
                     padding=Insets.symmetric(vertical=cell_v_pad, horizontal=0.0),
                     align="center",
                     wrap=False,
-                    background=t.primary if selected else None,
+                    background=t.primary if selected else (t.primary_soft if focused else None),
                     radius=t.radius_small,
-                    height=cell_height,
-                    role="button" if in_month else "text",
-                    label=day.isoformat() if in_month else "",
+                    height=max(cell_height, t.minimum_touch_target),
+                    role="button",
+                    label=accessible_date,
                     disabled=disabled,
                     selected=selected,
-                    on_click=None if action is None else (lambda _event=None, fn=action: fn()),
+                    on_click=None if disabled else (lambda _event=None, value=day: self._select(value)),
                 )
-                _attach_activate_key(node, action)
+                node.border_color = t.primary if today and not selected else None
+                node.border_width = 1 if today and not selected else 0
+                node.accessibility_focused = focused
+                node.on_key_down = None if disabled else (lambda event, value=day: self._day_key_down(event, value))
                 day_nodes.append(
                     LayoutNode.box(
                         node,
-                        accessibility_role="button" if in_month else "text",
-                        accessibility_label=day.isoformat() if in_month else "",
+                        accessibility_role="button",
+                        accessibility_label=accessible_date,
                         accessibility_disabled=disabled,
                         accessibility_selected=selected,
+                        accessibility_focused=focused,
                     )
                 )
 
