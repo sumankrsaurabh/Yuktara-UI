@@ -563,6 +563,8 @@ class Slider:
             on_pointer_leave=None if self.disabled else self._pointer_up,
             on_key_down=None if self.disabled else self._key_down,
         )
+        node.focus_ring_color = self.theme.focus
+        node.focus_ring_width = 2
         node._slider_interaction_state = self._initial_interaction
         node.on_focus = lambda _event=None: self._animate_thumb(1.12)
         node.on_blur = lambda _event=None: self._animate_thumb(
