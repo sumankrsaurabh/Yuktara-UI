@@ -244,6 +244,33 @@ def test_calendar_enforces_minimum_and_maximum_dates():
         Calendar(min_date=date(2026, 12, 1), max_date=date(2026, 11, 1))
 
 
+def test_disabled_calendar_days_and_date_picker_trigger_have_no_focus_ring():
+    calendar = Calendar(
+        value=date(2026, 11, 10),
+        min_date=date(2026, 11, 10),
+        today=date(2026, 11, 10),
+    ).build()
+    theme = Calendar(value=date(2026, 11, 10)).theme
+    day_cells = calendar.children[2].children
+    disabled_cell = next(
+        cell.children[0] for cell in day_cells
+        if cell.children[0].accessibility_disabled
+    )
+    enabled_cell = next(
+        cell.children[0] for cell in day_cells
+        if not cell.children[0].accessibility_disabled
+    )
+    assert disabled_cell.focus_ring_color is None
+    assert disabled_cell.focus_ring_width == 0
+    assert enabled_cell.focus_ring_color == theme.focus
+    assert enabled_cell.focus_ring_width == 2
+
+    picker = DatePicker(value="2026-11-10", disabled=True)
+    picker.build()
+    assert picker._trigger.focus_ring_color is None
+    assert picker._trigger.focus_ring_width == 0
+
+
 def test_date_picker_expands_and_commits_selection():
     changes = []
     picker = DatePicker(value="2026-11-10", on_change=changes.append)
