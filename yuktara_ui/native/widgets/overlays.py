@@ -306,7 +306,11 @@ class ContextMenu:
                 on_click=None if item.disabled else item.on_click,
             )
             if not item.disabled:
-                node.focus_ring_color = t.focus\n                node.focus_ring_width = 2.0\n                node.on_pointer_enter = lambda _event=None, idx=index: highlight(idx, "hover")\n                node.on_pointer_down = lambda _event=None, idx=index: highlight(idx, "pressed")\n                node.on_pointer_up = lambda _event=None, idx=index: highlight(idx, "hover")
+                node.focus_ring_color = t.focus
+                node.focus_ring_width = 2.0
+                node.on_pointer_enter = lambda _event=None, idx=index: highlight(idx, "hover")
+                node.on_pointer_down = lambda _event=None, idx=index: highlight(idx, "pressed")
+                node.on_pointer_up = lambda _event=None, idx=index: highlight(idx, "hover")
                 node.on_pointer_leave = (
                     lambda _event=None, idx=index: highlight(-1, "idle")
                     if active_state["index"] == idx else None
