@@ -192,7 +192,9 @@ class ListTile:
             else (72 if self.subtitle is not None else 56)
         )
         tile_row.min_height = max(t.minimum_touch_target, tile_height)
-        tile_row.focus_ring_color = t.focus
+        if clickable:
+            tile_row.focus_ring_color = t.focus
+            tile_row.focus_ring_width = 2.0
         if self.show_divider:
             def paint_divider(renderer, node: LayoutNode) -> None:
                 draw_rect = getattr(renderer, "draw_rect", None)
@@ -216,6 +218,33 @@ class ListTile:
                 last_event["ref"] = event
                 self.on_click(event)
 
+            pointer_state = {"hovered": False}
+
+            def sync_surface(interaction="idle") -> None:
+                # Selection is persistent and must not disappear while pressing.
+                if self.selected:
+                    tile_row.background = t.primary_soft
+                elif interaction == "hover":
+                    tile_row.background = t.surface_container_low
+                elif interaction == "pressed":
+                    tile_row.background = t.surface_container_high
+                else:
+                    tile_row.background = background
+
+            def pointer_enter(_event=None):
+                pointer_state["hovered"] = True
+                sync_surface("hover")
+
+            def pointer_leave(_event=None):
+                pointer_state["hovered"] = False
+                sync_surface("idle")
+
+            def pointer_down(_event=None):
+                sync_surface("pressed")
+
+            def pointer_up(_event=None):
+                sync_surface("hover" if pointer_state["hovered"] else "idle")
+
             def attach(node: LayoutNode) -> None:
                 if (
                     node is not tile_row
@@ -225,34 +254,22 @@ class ListTile:
                 ):
                     node.on_pointer_up = activate
                 if node.on_pointer_enter is None:
-                    node.on_pointer_enter = lambda _event=None: setattr(
-                        tile_row, "background", t.primary_soft
-                    )
+                    node.on_pointer_enter = pointer_enter
                 if node.on_pointer_down is None:
-                    node.on_pointer_down = lambda _event=None: setattr(
-                        tile_row, "background", t.secondary_soft
-                    )
+                    node.on_pointer_down = pointer_down
+                if node.on_pointer_up is None:
+                    node.on_pointer_up = pointer_up
                 if node.on_pointer_leave is None:
-                    node.on_pointer_leave = lambda _event=None: setattr(
-                        tile_row, "background", background
-                    )
+                    node.on_pointer_leave = pointer_leave
                 for child in node.children:
                     attach(child)
 
             attach(tile_row)
             tile_row.on_click = activate
-            tile_row.on_pointer_enter = lambda _event=None: setattr(
-                tile_row, "background", t.primary_soft
-            )
-            tile_row.on_pointer_down = lambda _event=None: setattr(
-                tile_row, "background", t.secondary_soft
-            )
-            tile_row.on_pointer_up = lambda _event=None: setattr(
-                tile_row, "background", background
-            )
-            tile_row.on_pointer_leave = lambda _event=None: setattr(
-                tile_row, "background", background
-            )
+            tile_row.on_pointer_enter = pointer_enter
+            tile_row.on_pointer_down = pointer_down
+            tile_row.on_pointer_up = pointer_up
+            tile_row.on_pointer_leave = pointer_leave
 
             def on_key(event) -> bool:
                 key = getattr(event, "key", None)
