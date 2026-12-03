@@ -13,9 +13,10 @@ from ..design_rules import LayoutRules
 from ..layout import Alignment, Insets, LayoutNode
 from ..theme import NativeTheme
 from ._base import _text_node
-from ._keycodes import _ACTIVATE_KEYS, _unmodified
+from ._keycodes import (_ACTIVATE_KEYS, _KEY_DOWN, _KEY_END, _KEY_ESCAPE, _KEY_HOME, _KEY_LEFT, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_RIGHT, _KEY_UP, _unmodified)
 from .buttons import Button, IconButton
 from .containers import Grid
+from .text_input import TextField
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
@@ -65,6 +66,8 @@ class Calendar:
     width: float | None = None
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    today: date | None = None
+    on_dismiss: Callable[[], None] | None = None
 
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
@@ -89,7 +92,11 @@ class Calendar:
             raise ValueError("min_date cannot be after max_date")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable")
-        self.month = self._month_start(self.month or self.value or date.today())
+        if self.on_dismiss is not None and not callable(self.on_dismiss):
+            raise TypeError("on_dismiss must be callable")
+        self.today = _validate_date(self.today, 'Calendar today') if self.today is not None else date.today()
+        self.month = self._month_start(self.month or self.value or self.today)
+        self.focused_date = self.value or self.today
         self._root: LayoutNode | None = None
 
     @staticmethod
@@ -100,13 +107,60 @@ class Calendar:
         month_index = self.month.month - 1 + delta
         year = self.month.year + month_index // 12
         month = month_index % 12 + 1
-        self.month = date(year, month, 1)
+        candidate = date(year, month, 1)
+        if self.min_date and candidate.replace(day=_calendar.monthrange(year, month)[1]) < self.min_date:
+            return
+        if self.max_date and candidate > self.max_date:
+            return
+        self.month = candidate
+        self.focused_date = date(year, month, min(self.focused_date.day, _calendar.monthrange(year, month)[1]))
         self._sync()
+
+    def _move_focus(self, value: date) -> None:
+        if self.min_date and value < self.min_date:
+            value = self.min_date
+        if self.max_date and value > self.max_date:
+            value = self.max_date
+        self.focused_date = value
+        self.month = self._month_start(value)
+        self._sync()
+
+    def _day_key_down(self, event, value: date) -> bool:
+        value = self.focused_date
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", key)
+        mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+        if not _unmodified(mod) and not (mod == 0x0001 and code in (_KEY_PAGE_UP, _KEY_PAGE_DOWN)):
+            return False
+        delta = {_KEY_LEFT: -1, _KEY_RIGHT: 1, _KEY_UP: -7, _KEY_DOWN: 7}.get(code)
+        if delta is not None:
+            self._move_focus(value.fromordinal(value.toordinal() + delta))
+            return True
+        if code in (_KEY_PAGE_UP, _KEY_PAGE_DOWN):
+            year_step = 12 if mod & 0x0001 else 1
+            self._shift_month(-year_step if code == _KEY_PAGE_UP else year_step)
+            return True
+        if code == _KEY_HOME:
+            self._move_focus(value.fromordinal(value.toordinal() - ((value.weekday() - self.first_weekday) % 7)))
+            return True
+        if code == _KEY_END:
+            self._move_focus(value.fromordinal(value.toordinal() + (6 - ((value.weekday() - self.first_weekday) % 7))))
+            return True
+        if code in _ACTIVATE_KEYS:
+            self._select(value)
+            return True
+        if code == _KEY_ESCAPE:
+            if self.on_dismiss is not None:
+                self.on_dismiss()
+            return True
+        return False
 
     def _select(self, value: date) -> None:
         if (self.min_date and value < self.min_date) or (self.max_date and value > self.max_date):
             return
         self.value = value
+        self.month = self._month_start(value)
+        self.focused_date = value
         self._sync()
         if self.on_change is not None:
             self.on_change(value)
@@ -117,16 +171,22 @@ class Calendar:
         card_pad = r.space(2)
         inner_width = max(1.0, self.width - 2.0 * card_pad)
         month_label = date(self.month.year, self.month.month, 1).strftime("%B %Y")
+        previous_month = date(self.month.year - (self.month.month == 1), 12 if self.month.month == 1 else self.month.month - 1, 1)
+        next_month = date(self.month.year + (self.month.month == 12), 1 if self.month.month == 12 else self.month.month + 1, 1)
+        previous_disabled = bool(self.min_date and previous_month.replace(day=_calendar.monthrange(previous_month.year, previous_month.month)[1]) < self.min_date)
+        next_disabled = bool(self.max_date and next_month > self.max_date)
         previous = IconButton(
             "chevron-left",
             "Previous month",
             on_click=lambda _event=None: self._shift_month(-1),
+            disabled=previous_disabled,
             theme=t,
         ).build()
         next_button = IconButton(
             "chevron-right",
             "Next month",
             on_click=lambda _event=None: self._shift_month(1),
+            disabled=next_disabled,
             theme=t,
         ).build()
         heading = _text_node(
@@ -188,40 +248,49 @@ class Calendar:
                 disabled = (
                     (self.min_date is not None and day < self.min_date)
                     or (self.max_date is not None and day > self.max_date)
-                    or not in_month
                 )
                 selected = self.value == day
-                text = str(day.day) if in_month else ""
-                action = None if disabled else (lambda value=day: self._select(value))
+                today = self.today == day
+                focused = self.focused_date == day
+                accessible_date = day.strftime("%A, %B %d, %Y")
+                if disabled:
+                    reason = "before the minimum date" if self.min_date and day < self.min_date else "after the maximum date"
+                    accessible_date = f"{accessible_date}, unavailable: {reason}"
                 node = _text_node(
-                    text,
+                    str(day.day),
                     color=(
                         t.on_primary if selected else
-                        t.disabled_text if disabled else t.foreground
+                        t.disabled_text if disabled else
+                        t.muted if not in_month else t.foreground
                     ),
                     size=cell_font_size,
-                    weight="semibold" if selected else "normal",
+                    weight="semibold" if selected or today else "normal",
                     font=t.font,
                     padding=Insets.symmetric(vertical=cell_v_pad, horizontal=0.0),
                     align="center",
                     wrap=False,
-                    background=t.primary if selected else None,
+                    background=t.primary if selected else (t.primary_soft if focused else None),
                     radius=t.radius_small,
-                    height=cell_height,
-                    role="button" if in_month else "text",
-                    label=day.isoformat() if in_month else "",
+                    height=max(cell_height, t.minimum_touch_target),
+                    role="button",
+                    label=accessible_date,
                     disabled=disabled,
                     selected=selected,
-                    on_click=None if action is None else (lambda _event=None, fn=action: fn()),
+                    on_click=None if disabled else (lambda _event=None, value=day: self._select(value)),
                 )
-                _attach_activate_key(node, action)
+                node.border_color = t.focus if focused else (t.on_primary if selected else t.primary) if today else None
+                node.border_width = 2 if focused else (1 if today else 0)
+                node.accessibility_focused = focused
+                node.on_key_down = None if disabled else (lambda event, value=day: self._day_key_down(event, value))
                 day_nodes.append(
                     LayoutNode.box(
                         node,
-                        accessibility_role="button" if in_month else "text",
-                        accessibility_label=day.isoformat() if in_month else "",
+                        accessibility_role="button",
+                        accessibility_label=accessible_date,
+                        accessibility_value=day.isoformat(),
                         accessibility_disabled=disabled,
                         accessibility_selected=selected,
+                        accessibility_focused=focused,
                     )
                 )
 
@@ -260,25 +329,37 @@ class Calendar:
 
 @dataclass
 class DatePicker:
-    """Inline expandable date picker. The selected value is a ``datetime.date``."""
+    """Editable date field with an optional anchored calendar popover."""
     value: date | str | None = None
     placeholder: str = "Select date"
     min_date: date | None = None
     max_date: date | None = None
-    on_change: Callable[[date], None] | None = None
+    on_change: Callable[[date | None], None] | None = None
     first_weekday: int = 0
     width: float | None = None
     expanded: bool = False
     disabled: bool = False
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    label: str | None = None
+    helper_text: str | None = None
+    error_text: str | None = None
+    date_format: str = "%Y-%m-%d"
+    overlay_manager: object | None = None
+    clearable: bool = True
 
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         r = _rules(self.theme)
         if isinstance(self.value, str):
-            self.value = date.fromisoformat(self.value)
+            try:
+                self.value = date.fromisoformat(self.value)
+            except ValueError:
+                try:
+                    self.value = datetime.strptime(self.value, self.date_format).date()
+                except (ValueError, TypeError) as exc:
+                    raise ValueError('DatePicker value must match date_format or ISO YYYY-MM-DD') from exc
         if self.value is not None:
             _validate_date(self.value, "DatePicker value")
         for name, bound in (("min_date", self.min_date), ("max_date", self.max_date)):
@@ -293,75 +374,283 @@ class DatePicker:
             raise ValueError("DatePicker value is outside the allowed date range")
         if isinstance(self.first_weekday, bool) or self.first_weekday not in range(7):
             raise ValueError("first_weekday must be between 0 (Monday) and 6 (Sunday)")
-        object.__setattr__(
-            self,
-            "width",
-            _positive_number(r.calendar_width if self.width is None else self.width, "DatePicker width"),
-        )
-        if not isinstance(self.expanded, bool) or not isinstance(self.disabled, bool):
-            raise TypeError("expanded and disabled must be booleans")
+        if not isinstance(self.date_format, str) or not self.date_format.strip():
+            raise ValueError("date_format must be a non-empty strftime format")
+        try:
+            date(2026, 3, 14).strftime(self.date_format)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("date_format must be a valid strftime format") from exc
+        for name in ("label", "helper_text", "error_text"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{name} must be a non-empty string when provided")
+        if not isinstance(self.expanded, bool) or not isinstance(self.disabled, bool) or not isinstance(self.clearable, bool):
+            raise TypeError("expanded, disabled and clearable must be booleans")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable")
+        object.__setattr__(
+            self, "width",
+            _positive_number(r.calendar_width if self.width is None else self.width, "DatePicker width"),
+        )
         if self.disabled:
             self.expanded = False
+        self.is_open = bool(self.expanded)
         self._root: LayoutNode | None = None
+        self._trigger: LayoutNode | None = None
+        self._field: TextField | None = None
+        self._message_node: LayoutNode | None = None
+        self._overlay_handle = None
+        self._draft = self._formatted_value()
+        self._validation_error: str | None = None
+        if self.overlay_manager is not None:
+            self._validate_overlay_manager(self.overlay_manager)
+
+    def _formatted_value(self) -> str:
+        return self.value.strftime(self.date_format) if self.value else ""
+
+    @staticmethod
+    def _validate_overlay_manager(manager):
+        if not callable(getattr(manager, "show_popover", None)) or not callable(getattr(manager, "dismiss", None)):
+            raise TypeError("overlay_manager must provide show_popover() and dismiss()")
+
+    def attach_overlay_manager(self, manager):
+        if manager is not None:
+            self._validate_overlay_manager(manager)
+        was_open = self.is_open
+        if was_open:
+            self._set_open(False)
+        self.overlay_manager = manager
+        if was_open:
+            self._set_open(True)
+        return self
+
+    def _set_message(self, message: str | None, *, error: bool = False) -> None:
+        self._validation_error = message if error else None
+        if self._message_node is not None and message:
+            self._message_node.text = message
+            self._message_node.text_color = self.theme.danger if error else self.theme.muted
+            self._message_node.accessibility_label = message
+        elif self._message_node is not None and not message:
+            if self._root is not None and self._message_node in self._root.children:
+                self._root.children.remove(self._message_node)
+            self._message_node = None
+        elif message and self._root is not None:
+            self._message_node = _text_node(
+                message,
+                color=self.theme.danger if error else self.theme.muted,
+                size=self.theme.type_body_small,
+                font=self.theme.font,
+                wrap=True,
+            )
+            self._root.children.insert(2 if self.label else 1, self._message_node)
+
+    def _typed_changed(self, value: str) -> None:
+        self._draft = value
+        candidate = None
+        try:
+            candidate = datetime.strptime(value.strip(), self.date_format).date()
+        except (ValueError, TypeError):
+            self._set_message("Enter a valid date in the shown format.", error=True)
+            return
+        if (self.min_date and candidate < self.min_date) or (self.max_date and candidate > self.max_date):
+            self._set_message("Date is outside the allowed range.", error=True)
+            return
+        self._set_message(self.helper_text, error=False)
+        changed = candidate != self.value
+        self.value = candidate
+        if changed and self.on_change is not None:
+            self.on_change(candidate)
+
+    def _typed_submit(self, _value: str) -> None:
+        self._typed_changed(self._draft)
+        if self._validation_error is None:
+            self._set_open(False)
 
     def _picked(self, value: date) -> None:
         if self.disabled:
             return
         self.value = value
-        self.expanded = False
-        self._sync()
+        self._draft = self._formatted_value()
+        self._set_message(self.helper_text, error=False)
+        if self._field is not None:
+            self._field.value = self._draft
+            self._field.cursor = len(self._draft)
+            self._field.anchor = self._field.cursor
+            self._field._sync_node()
+        self._set_open(False)
         if self.on_change is not None:
             self.on_change(value)
 
-    def _toggle(self, _event=None) -> None:
-        if self.disabled:
+    def _clear(self, _event=None) -> None:
+        if self.disabled or not self.clearable:
             return
-        self.expanded = not self.expanded
-        self._sync()
+        changed = self.value is not None
+        self.value = None
+        self._draft = ""
+        self._set_message(self.helper_text, error=False)
+        if self._field is not None:
+            self._field.value = ""
+            self._field.cursor = self._field.anchor = 0
+            self._field._sync_node()
+        if changed and self.on_change is not None:
+            self.on_change(None)
+
+    def _pick_today(self, _event=None) -> None:
+        today = date.today()
+        if (self.min_date and today < self.min_date) or (self.max_date and today > self.max_date):
+            return
+        self._picked(today)
+
+    def _set_open(self, opened: bool) -> None:
+        opened = bool(opened)
+        if self.disabled or opened == self.is_open:
+            return
+        if self.overlay_manager is None:
+            self.is_open = opened
+            self.expanded = opened
+            if self._root is not None:
+                self._sync()
+            return
+        if opened:
+            from .overlays import Popover
+            self.is_open = self.expanded = True
+            calendar = self._calendar_content()
+            popover = Popover(
+                calendar,
+                width=self.width,
+                padding=_rules(self.theme).space(2),
+                spacing=0,
+                theme=self.theme,
+            )
+            try:
+                self._overlay_handle = self.overlay_manager.show_popover(
+                    popover,
+                    anchor=self._trigger,
+                    placement="bottom",
+                    on_dismiss=self._overlay_dismissed,
+                )
+            except Exception:
+                self._overlay_dismissed("show-failed")
+                raise
+        else:
+            self.is_open = self.expanded = False
+            handle = self._overlay_handle
+            self._overlay_handle = None
+            if handle is not None:
+                self.overlay_manager.dismiss(handle, reason="programmatic")
+            if self._trigger is not None:
+                self._trigger.accessibility_expanded = False
+
+    def _overlay_dismissed(self, _reason="programmatic") -> None:
+        self._overlay_handle = None
+        self.is_open = self.expanded = False
+        if self._trigger is not None:
+            self._trigger.accessibility_expanded = False
+
+    def _toggle(self, _event=None) -> None:
+        self._set_open(not self.is_open)
+
+    def _calendar_content(self) -> LayoutNode:
+        calendar = Calendar(
+            value=self.value,
+            min_date=self.min_date,
+            max_date=self.max_date,
+            on_change=self._picked,
+            first_weekday=self.first_weekday,
+            width=self.width,
+            theme=self.theme,
+            on_dismiss=lambda: self._set_open(False),
+        ).build()
+        actions = [
+            Button("Today", variant="text", on_click=self._pick_today, theme=self.theme).build(),
+        ]
+        if self.clearable:
+            actions.append(Button("Clear", variant="text", on_click=self._clear, theme=self.theme).build())
+        calendar.children.append(
+            LayoutNode.row(*actions, spacing=_rules(self.theme).space(2), width=calendar.width)
+        )
+        return calendar
 
     def _sync(self) -> None:
         if self._root is None:
             return
-        label = self.value.isoformat() if self.value else self.placeholder
-        trigger = Button(
-            label,
-            on_click=self._toggle,
-            variant="outline",
-            trailing_icon="chevron-up" if self.expanded else "chevron-down",
+        self._field = TextField(
+            value=self._draft,
+            placeholder=self.placeholder,
+            width=max(1.0, self.width - self.theme.control_height_medium - self.theme.space_2),
+            on_change=self._typed_changed,
+            on_submit=self._typed_submit,
             disabled=self.disabled,
             theme=self.theme,
+        )
+        field_node = self._field.build()
+        field_node.accessibility_label = self.label or self.placeholder
+        field_node.accessibility_value = self._draft or None
+        icon = IconButton(
+            "calendar-days", "Open calendar",
+            on_click=self._toggle, disabled=self.disabled, theme=self.theme,
         ).build()
-        trigger.width = self.width
-        trigger.accessibility_label = self.placeholder
-        trigger.accessibility_value = self.value.isoformat() if self.value else None
-        trigger.accessibility_expanded = self.expanded
-        children = [trigger]
-        if self.expanded and not self.disabled:
-            children.append(
-                Calendar(
-                    value=self.value,
-                    min_date=self.min_date,
-                    max_date=self.max_date,
-                    on_change=self._picked,
-                    first_weekday=self.first_weekday,
-                    width=self.width,
-                    theme=self.theme,
-                ).build()
+        self._trigger = LayoutNode.row(
+            field_node, icon,
+            spacing=_rules(self.theme).space(1),
+            width=self.width,
+            cross_align=Alignment.CENTER,
+            accessibility_role="group",
+            accessibility_label=self.label or self.placeholder,
+            accessibility_expanded=self.is_open,
+        )
+        self._trigger.on_click = self._toggle
+        self._trigger.on_key_down = None if self.disabled else self._trigger_key_down
+        children = []
+        if self.label:
+            children.append(_text_node(
+                self.label, color=self.theme.foreground,
+                size=self.theme.type_label_large, font=self.theme.font, wrap=False,
+            ))
+        children.append(self._trigger)
+        message = self.error_text or self._validation_error or self.helper_text
+        if message:
+            self._message_node = _text_node(
+                message,
+                color=self.theme.danger if self.error_text or self._validation_error else self.theme.muted,
+                size=self.theme.type_body_small,
+                font=self.theme.font,
+                wrap=True,
             )
+            children.append(self._message_node)
+        else:
+            self._message_node = None
+        if self.is_open and self.overlay_manager is None:
+            children.append(self._calendar_content())
         self._root.children = children
+        if self.is_open and self.overlay_manager is not None and self._overlay_handle is None:
+            self._set_open(True)
+
+    def _trigger_key_down(self, event) -> bool:
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", key)
+        mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+        if _unmodified(mod) and code in _ACTIVATE_KEYS:
+            self._toggle()
+            return True
+        if _unmodified(mod) and code == _KEY_ESCAPE and self.is_open:
+            self._set_open(False)
+            return True
+        return False
 
     def build(self) -> LayoutNode:
-        r = _rules(self.theme)
+        was_open = self.is_open
         self._root = LayoutNode.column(
-            spacing=r.space(2),
+            spacing=_rules(self.theme).space(2),
             width=self.width,
             key=self.key,
             accessibility_role="group",
-            accessibility_label="Date picker",
+            accessibility_label=self.label or self.placeholder,
         )
+        self.is_open = self.expanded = False
         self._sync()
+        if was_open:
+            self._set_open(True)
         return self._root
 
 

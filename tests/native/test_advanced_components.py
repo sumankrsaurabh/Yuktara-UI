@@ -225,7 +225,7 @@ def test_calendar_month_navigation_and_selection():
     assert "October 2026" in calendar.children[0].children[1].text
     day_grid = calendar.children[2]
     selected_cell = next(node for node in day_grid.children
-                         if node.accessibility_label == "2026-10-14")
+                         if node.accessibility_value == "2026-10-14")
     selected_cell.children[0].on_click(None)
     assert changes == [date(2026, 10, 14)]
 
@@ -235,7 +235,7 @@ def test_calendar_enforces_minimum_and_maximum_dates():
                         max_date=date(2026, 11, 20)).build()
     day_grid = calendar.children[2]
     too_early = next(node for node in day_grid.children
-                     if node.accessibility_label == "2026-11-04")
+                     if node.accessibility_value == "2026-11-04")
     assert too_early.children[0].on_click is None
     with pytest.raises(ValueError):
         Calendar(min_date=date(2026, 12, 1), max_date=date(2026, 11, 1))
@@ -250,11 +250,78 @@ def test_date_picker_expands_and_commits_selection():
     assert len(root.children) == 2
     day_grid = root.children[1].children[2]
     target = next(node for node in day_grid.children
-                  if node.accessibility_label == "2026-11-12")
+                  if node.accessibility_value == "2026-11-12")
     target.children[0].on_click(None)
     assert picker.value == date(2026, 11, 12)
     assert picker.expanded is False
     assert changes == [date(2026, 11, 12)]
+
+
+def test_calendar_marks_today_and_exposes_full_date_day_names():
+    today = date(2026, 12, 3)
+    calendar = Calendar(value=date(2026, 12, 5), today=today).build()
+    grid = calendar.children[2]
+    today_cell = next(node.children[0] for node in grid.children
+                      if node.accessibility_label == "Thursday, December 03, 2026")
+    assert today_cell.border_width == 1
+    assert today_cell.accessibility_focused is False
+    assert today_cell.text == "3"
+
+
+def test_calendar_keyboard_navigation_moves_focus_by_day_and_month():
+    from types import SimpleNamespace
+    from yuktara_ui.native.widgets._keycodes import _KEY_RIGHT, _KEY_PAGE_DOWN
+
+    calendar_widget = Calendar(value=date(2026, 12, 3), today=date(2026, 12, 3))
+    calendar = calendar_widget.build()
+    current = next(node.children[0] for node in calendar.children[2].children
+                   if node.accessibility_label == "Thursday, December 03, 2026")
+    assert current.on_key_down(SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RIGHT, mod=0))) is True
+    assert calendar_widget.focused_date == date(2026, 12, 4)
+    focused = next(node for node in calendar.children[2].children
+                   if node.accessibility_focused)
+    assert focused.accessibility_label == "Friday, December 04, 2026"
+    focused.children[0].on_key_down(SimpleNamespace(key=SimpleNamespace(keycode=_KEY_PAGE_DOWN, mod=0)))
+    assert calendar_widget.month == date(2027, 1, 1)
+
+
+def test_date_picker_supports_labels_typed_dates_and_validation():
+    changes = []
+    picker = DatePicker(
+        value="2026-03-14",
+        date_format="%d/%m/%Y",
+        label="Start date",
+        helper_text="Use DD/MM/YYYY",
+        on_change=changes.append,
+    )
+    root = picker.build()
+    assert root.children[0].text == "Start date"
+    field = root.children[1].children[0]
+    assert field.text == "14/03/2026"
+    picker._typed_changed("15/03/2026")
+    assert picker.value == date(2026, 3, 15)
+    assert changes == [date(2026, 3, 15)]
+    picker._typed_changed("31/02/2026")
+    assert picker.value == date(2026, 3, 15)
+    assert picker._validation_error == "Enter a valid date in the shown format."
+    assert picker._message_node.text_color == picker.theme.danger
+
+
+def test_date_picker_popover_and_today_clear_actions():
+    from yuktara_ui.native import OverlayManager
+
+    manager = OverlayManager()
+    picker = DatePicker(value="2026-03-14").attach_overlay_manager(manager)
+    root = picker.build()
+    root.children[0].on_click(None)
+    assert picker.is_open is True
+    assert len(manager.entries) == 1
+    calendar = manager.top.node.children[0]
+    assert len(calendar.children) == 4
+    picker._clear()
+    assert picker.value is None
+    picker._set_open(False)
+    assert manager.entries == ()
 
 
 def test_tree_view_expands_and_selects_items():
