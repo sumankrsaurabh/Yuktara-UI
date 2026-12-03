@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Checkbox, Dropdown, NativeTheme, RadioGroup, SegmentedControl, Slider, Switch, TabItem, Tabs, TextArea, TextField,
+    Calendar, Checkbox, DatePicker, Dropdown, NativeTheme, RadioGroup, SegmentedControl, Slider, Switch, TabItem, Tabs, TextArea, TextField,
     build_accessibility_tree, column, OverlayManager,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -1017,3 +1017,30 @@ def test_slider_uses_shared_keyboard_focus_ring():
     slider = Slider(value=25, theme=theme).build()
     assert slider.focus_ring_color == theme.focus
     assert slider.focus_ring_width == 2
+
+
+def test_date_picker_and_calendar_share_focus_and_validation_semantics():
+    from datetime import date
+
+    theme = NativeTheme()
+    picker = DatePicker(
+        value=date(2026, 12, 3),
+        label="Start date",
+        error_text="Choose an available date",
+        theme=theme,
+    )
+    root = picker.build()
+    trigger = root.children[1]
+    assert trigger.focus_ring_color == theme.focus
+    assert trigger.focus_ring_width == 2
+    assert trigger.accessibility_invalid is True
+    assert trigger.accessibility_hint == "Choose an available date"
+
+    calendar = Calendar(value=date(2026, 12, 3), theme=theme).build()
+    assert calendar.focus_ring_color == theme.focus
+    assert calendar.focus_ring_width == 2
+    days = calendar.children[2]
+    assert all(
+        child.children[0].focus_ring_color == theme.focus
+        for child in days.children
+    )
