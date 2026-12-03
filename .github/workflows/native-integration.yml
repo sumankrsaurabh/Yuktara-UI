@@ -85,8 +85,10 @@ jobs:
             -DSDL_WAYLAND=OFF
           cmake --build _deps/SDL/build --parallel
           cmake --install _deps/SDL/build
-          SDL3_LIBRARY="$(find "$RUNNER_TEMP/sdl3" -name 'libSDL3.so' -type f -print -quit)"
+          # libSDL3.so is a symlink to the versioned shared object; follow it.
+          SDL3_LIBRARY="$(find -L "$RUNNER_TEMP/sdl3" -name 'libSDL3.so' -print -quit)"
           test -n "$SDL3_LIBRARY"
+          test -e "$SDL3_LIBRARY"
           echo "YUKTARA_UI_SDL3_LIBRARY=$SDL3_LIBRARY" >> "$GITHUB_ENV"
 
       - name: Install Yuktara UI
