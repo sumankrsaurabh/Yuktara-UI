@@ -51,8 +51,13 @@ class LayoutEngine:
 
     def __init__(self, text_measurer=None):
         self.text_measurer = text_measurer
+        # Cumulative operation counters support runtime profiling without
+        # requiring a profiler or changing layout behavior.
+        self.measure_calls = 0
+        self.arrange_calls = 0
 
     def measure(self, node: LayoutNode, constraints: Constraints = Constraints()) -> Size:
+        self.measure_calls += 1
         resolved_width = _resolve_length(node.width, constraints.max_width)
         resolved_height = _resolve_length(node.height, constraints.max_height)
         max_width = min(constraints.max_width, resolved_width) if resolved_width is not None else constraints.max_width
@@ -477,6 +482,7 @@ class LayoutEngine:
         return Size(total_width, total_height)
 
     def arrange(self, node: LayoutNode, bounds: Rect) -> LayoutResult:
+        self.arrange_calls += 1
         node.bounds = bounds
         content = bounds.inset(node.padding)
         node.content_bounds = content
