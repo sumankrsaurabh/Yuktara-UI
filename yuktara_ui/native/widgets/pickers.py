@@ -67,6 +67,7 @@ class Calendar:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
     today: date | None = None
+    on_dismiss: Callable[[], None] | None = None
 
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
@@ -91,6 +92,8 @@ class Calendar:
             raise ValueError("min_date cannot be after max_date")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable")
+        if self.on_dismiss is not None and not callable(self.on_dismiss):
+            raise TypeError("on_dismiss must be callable")
         self.today = _validate_date(self.today, 'Calendar today') if self.today is not None else date.today()
         self.month = self._month_start(self.month or self.value or self.today)
         self.focused_date = self.value or self.today
@@ -147,6 +150,8 @@ class Calendar:
             self._select(value)
             return True
         if code == _KEY_ESCAPE:
+            if self.on_dismiss is not None:
+                self.on_dismiss()
             return True
         return False
 
@@ -248,6 +253,9 @@ class Calendar:
                 today = self.today == day
                 focused = self.focused_date == day
                 accessible_date = day.strftime("%A, %B %d, %Y")
+                if disabled:
+                    reason = "before the minimum date" if self.min_date and day < self.min_date else "after the maximum date"
+                    accessible_date = f"{accessible_date}, unavailable: {reason}"
                 node = _text_node(
                     str(day.day),
                     color=(
@@ -550,6 +558,7 @@ class DatePicker:
             first_weekday=self.first_weekday,
             width=self.width,
             theme=self.theme,
+            on_dismiss=lambda: self._set_open(False),
         ).build()
         actions = [
             Button("Today", variant="text", on_click=self._pick_today, theme=self.theme).build(),
