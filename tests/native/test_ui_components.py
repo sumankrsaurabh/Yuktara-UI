@@ -341,6 +341,7 @@ def test_radio_group_is_one_tab_stop_and_arrow_keys_select_options():
     root = group.build()
     dispatcher = InputDispatcher(root)
     assert dispatcher._focusables() == [root]
+    dispatcher._keyboard_modality = True
     dispatcher._set_focus(root)
     assert root.on_key_down(SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RIGHT, mod=0))) is True
     assert group.value == "Two"
