@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   raster-pixels:
-    name: Skia CPU pixel regression · Ubuntu · Python 3.13
+    name: Skia CPU pixel regression and component catalogue · Ubuntu · Python 3.13
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -42,3 +42,14 @@ jobs:
 
       - name: Run deterministic CPU raster pixel tests
         run: python -m pytest -q tests/native/test_skia_visual_regression.py
+
+      - name: Render full-page native component catalogue
+        run: python scripts/render_component_catalogue.py --output artifacts/yuktara-ui-component-catalogue.png
+
+      - name: Upload component catalogue PNG
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuktara-ui-component-catalogue
+          path: artifacts/yuktara-ui-component-catalogue.png
+          if-no-files-found: error
+          retention-days: 14
