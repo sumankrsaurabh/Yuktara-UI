@@ -325,6 +325,7 @@ def test_radio_group_has_named_group_descriptions_and_error_semantics():
     assert root.accessibility_label == "Delivery method"
     assert root.accessibility_required is True
     assert root.accessibility_invalid is True
+    assert root.accessibility_value == "Standard"
     option_group = root.children[2]
     standard, express = option_group.children
     assert standard.accessibility_selected is True
@@ -345,6 +346,7 @@ def test_radio_group_is_one_tab_stop_and_arrow_keys_select_options():
     dispatcher._set_focus(root)
     assert root.on_key_down(SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RIGHT, mod=0))) is True
     assert group.value == "Two"
+    assert root.accessibility_value == "Two"
     assert root.children[1].focus_visible is True
     assert root.children[0].accessibility_selected is False
     assert root.children[1].accessibility_selected is True
