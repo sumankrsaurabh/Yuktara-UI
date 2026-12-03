@@ -31,6 +31,9 @@ class Dropdown:
     options: Sequence[str]
     value: str | None = None
     placeholder: str = "Select an option"
+    label: str | None = None
+    helper_text: str | None = None
+    error_text: str | None = None
     width: float = 240
     disabled: bool = False
     on_change: Callable[[str], None] | None = None
@@ -50,6 +53,10 @@ class Dropdown:
             raise ValueError("Dropdown options must be unique")
         if self.value is not None and self.value not in self.options:
             raise ValueError("Dropdown value must match an option")
+        for name in ("placeholder", "label", "helper_text", "error_text"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"Dropdown {name} must be a non-empty string when provided")
         if (isinstance(self.width, bool) or not isinstance(self.width, (int, float))
                 or not isfinite(float(self.width)) or self.width <= 0):
             raise ValueError("Dropdown width must be finite and positive")
@@ -343,7 +350,7 @@ class Dropdown:
             width=self.width,
             cross_align=Alignment.CENTER,
             accessibility_role="combobox",
-            accessibility_label=self.placeholder,
+            accessibility_label=self.label or self.placeholder,
             accessibility_value=self.value,
             accessibility_disabled=self.disabled,
             on_click=None if self.disabled else self._toggle,
@@ -357,25 +364,66 @@ class Dropdown:
         )
         self._header.accessibility_role_description = "Option selector"
         self._header.accessibility_actions = ("collapse", "expand", "set_value")
-        self._header.border_color = self.theme.border
+        self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
         self._header.border_width = 1
         self._header.accessibility_expanded = False
         self._header.on_key_down = None if self.disabled else self._key_down
+        self._header.on_focus = self._focus
+        self._header.on_blur = self._blur
+        self._header.on_pointer_enter = self._pointer_enter
+        self._header.on_pointer_leave = self._pointer_leave
         self.is_open = False
         self._overlay_handle = None
         self._overlay_option_nodes = []
         self._overlay_scroll_node = None
+        option_nodes = self._option_nodes() if was_open and self.overlay_manager is None else []
+        children = []
+        if self.label:
+            label_node = _text_node(
+                self.label, color=self.theme.foreground,
+                size=self.theme.type_label_large, font=self.theme.font, wrap=False,
+            )
+            children.append(label_node)
+        children.append(self._header)
+        children.extend(option_nodes)
+        message = self.error_text or self.helper_text
+        if message:
+            message_node = _text_node(
+                message,
+                color=self.theme.danger if self.error_text else self.theme.muted,
+                size=self.theme.type_body_small,
+                font=self.theme.font,
+                wrap=True,
+            )
+            children.append(message_node)
         self._root = LayoutNode.column(
-            self._header,
-            *(self._option_nodes() if was_open and self.overlay_manager is None else []),
+            *children,
             spacing=_rules(self.theme).space(1),
             width=self.width,
             key=self.key,
             accessibility_role="group",
-            accessibility_label=self.placeholder,
+            accessibility_label=self.label or self.placeholder,
         )
         if was_open and self.overlay_manager is not None:
             self._set_open(True)
         else:
             self.is_open = was_open
         return self._root
+
+    def _focus(self, _event=None) -> None:
+        if self._header is not None and not self.disabled:
+            self._header.border_color = self.theme.danger if self.error_text else self.theme.focus
+            self._header.border_width = 2
+
+    def _blur(self, _event=None) -> None:
+        if self._header is not None:
+            self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
+            self._header.border_width = 1
+
+    def _pointer_enter(self, _event=None) -> None:
+        if self._header is not None and not self.disabled:
+            self._header.border_color = self.theme.danger if self.error_text else self.theme.outline
+
+    def _pointer_leave(self, _event=None) -> None:
+        if self._header is not None and not self.disabled:
+            self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
