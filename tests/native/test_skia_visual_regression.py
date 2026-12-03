@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, LayoutEngine, NativeTheme, Rect
+from yuktara_ui.native import Button, Card, LayoutEngine, NativeTheme, Rect, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -75,8 +75,6 @@ def test_skia_rasterizes_real_primary_button_fill(palette, scheme):
     rendered = _render(button, theme)
 
     assert button.background == theme.primary
-    # Sample the left interior at vertical center: clear of rounded corners
-    # and centered label glyphs, so the pixel must be the button fill.
     sample_x = max(1, min(6, int(button.background_bounds.width * 0.1)))
     sample_y = int(button.background_bounds.y + button.background_bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.primary)
@@ -101,3 +99,29 @@ def test_skia_rasterizes_real_card_surface_variants(palette, scheme, variant, co
     expected_color = getattr(theme, color_role)
     assert card.background == expected_color
     assert rendered.getpixel((16, 32)) == _rgba(expected_color)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("disabled", "color_role"),
+    ((False, "surface_container_lowest"), (True, "disabled_surface")),
+)
+def test_skia_rasterizes_real_text_field_surface(palette, scheme, disabled, color_role):
+    """Verify enabled and disabled TextField fills in actual CPU raster output."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    field = TextField(
+        value="Yuktara UI",
+        placeholder="Project name",
+        width=140,
+        height=48,
+        disabled=disabled,
+        theme=theme,
+    )
+    node = field.build()
+    rendered = _render(node, theme)
+
+    expected_color = getattr(theme, color_role)
+    assert node.background == expected_color
+    # The inset sample avoids the border, rounded corners, and text glyphs.
+    assert rendered.getpixel((8, 24)) == _rgba(expected_color)
