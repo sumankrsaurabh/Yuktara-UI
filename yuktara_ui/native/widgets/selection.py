@@ -911,6 +911,7 @@ class RadioGroup:
             accessibility_hint=self.helper_text,
             accessibility_orientation="horizontal" if self.direction == "row" else "vertical",
             accessibility_required=self.required, accessibility_invalid=bool(self.error_text),
+            accessibility_disabled=self.disabled,
             on_key_down=None if self.disabled else self._key_down,
             on_focus=self._on_focus, on_blur=self._on_blur,
         )
