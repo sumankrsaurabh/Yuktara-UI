@@ -12,7 +12,7 @@ from ..layout import Alignment, Insets, LayoutNode, Size
 from ..theme import NativeTheme
 from ..colors import Color, apply_state_layer
 from ._base import _node, _text_node
-from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_UP, _unmodified
+from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_LEFT, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_RIGHT, _KEY_UP, _unmodified
 from ._lucide import lucide_icon_node
 
 
@@ -692,6 +692,20 @@ class ScrollView:
             raise ValueError("ScrollView height must be positive")
         if self.axis not in {"vertical", "horizontal"}:
             raise ValueError("ScrollView axis must be vertical or horizontal")
+        if isinstance(self.step, bool) or not isinstance(self.step, (int, float)):
+            raise TypeError("ScrollView step must be a finite positive number")
+        if not isfinite(self.step) or self.step <= 0:
+            raise ValueError("ScrollView step must be a finite positive number")
+        if self.width is not None and (
+            isinstance(self.width, bool)
+            or not isinstance(self.width, (int, float))
+            or not isfinite(self.width)
+            or self.width <= 0
+        ):
+            raise ValueError("ScrollView width must be a finite positive number")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("ScrollView theme must be a NativeTheme instance")
+        self.scroll_x: float = 0.0
         self.scroll_y: float = 0.0
         self._viewport: LayoutNode | None = None
 
@@ -699,18 +713,28 @@ class ScrollView:
         vp = self._viewport
         if vp is None:
             return
-        max_scroll = 0.0
-        if vp.children:
-            content_h = vp.children[0].bounds.height
-            max_scroll = max(0.0, content_h - vp.content_bounds.height)
-        self.scroll_y = max(0.0, min(max_scroll, self.scroll_y + delta_y))
-        vp.text_scroll_y = self.scroll_y
+        if isinstance(delta_y, bool) or not isinstance(delta_y, (int, float)) or not isfinite(delta_y):
+            raise ValueError("ScrollView delta must be a finite number")
+        if self.axis == "horizontal":
+            self.scroll_x = max(0.0, min(vp.max_scroll_x, self.scroll_x + delta_y))
+            vp.scroll_x = self.scroll_x
+        else:
+            self.scroll_y = max(0.0, min(vp.max_scroll_y, self.scroll_y + delta_y))
+            vp.scroll_y = self.scroll_y
 
     def _on_key(self, event) -> bool:
         key = getattr(event, "key", None)
         code = getattr(key, "keycode", key)
         mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
         if not _unmodified(mod):
+            return False
+        if self.axis == "horizontal":
+            if code == _KEY_RIGHT:
+                self.scroll_by(self.step)
+                return True
+            if code == _KEY_LEFT:
+                self.scroll_by(-self.step)
+                return True
             return False
         if code == _KEY_DOWN:
             self.scroll_by(self.step)
@@ -749,6 +773,8 @@ class ScrollView:
             key=self.key,
             accessibility_role="region",
             accessibility_label="Scrollable view",
+            accessibility_hint="Use arrow keys to scroll" if self.axis == "horizontal" else "Use arrow keys or Page Up and Page Down to scroll",
+            accessibility_orientation=self.axis,
             on_key_down=self._on_key,
         )
         self._viewport = vp
