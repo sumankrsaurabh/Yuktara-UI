@@ -100,3 +100,15 @@ def test_tabs_use_shared_theme_metrics():
     assert tab.padding.top == theme.space_3
     assert tab.text_vertical_align == "center"
     assert tab.font_size == theme.type_label_large
+
+
+def test_tabs_apply_shared_focus_ring_to_tablist_and_each_tab():
+    theme = NativeTheme()
+    tabs = Tabs(["Overview", "Settings"], theme=theme)
+    root = tabs.build()
+    tablist = root.children[0]
+    assert tablist.focus_ring_color == theme.focus
+    assert tablist.focus_ring_width == 2
+    for tab in tablist.children:
+        assert tab.focus_ring_color == theme.focus
+        assert tab.focus_ring_width == 2
