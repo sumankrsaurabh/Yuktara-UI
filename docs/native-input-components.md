@@ -67,6 +67,44 @@ into view:
 dropdown.attach_overlay_manager(runtime.overlays)
 ```
 
+## DatePicker
+
+```python
+from yuktara_ui.native import DatePicker
+
+due_date = DatePicker(
+    value="2026-03-14",
+    label="Due date",
+    placeholder="YYYY-MM-DD",
+    date_format="%Y-%m-%d",
+    helper_text="Enter a date or choose one from the calendar",
+    min_date=date(2026, 1, 1),
+    on_change=lambda value: print(value),
+)
+```
+
+DatePicker combines an editable text field with a calendar trigger. The default
+format is ISO-style `%Y-%m-%d`; set `date_format` explicitly for localized
+forms such as `%d/%m/%Y`. Invalid and out-of-range typed values are reported
+without replacing the last valid selection. Optional labels, helper text and
+error text follow the shared form-field hierarchy.
+
+The calendar exposes full weekday/date names, a six-row seven-column grid,
+distinct selected/today/focused/disabled states, bounded month navigation,
+and arrow/Page Up/Page Down/Home/End keyboard navigation. Today and Clear
+actions are available in the calendar. Escape closes the picker. For a
+floating calendar, attach the runtime overlay manager:
+
+```python
+due_date.attach_overlay_manager(runtime.overlays)
+```
+
+Without an overlay manager, the calendar remains inline for standalone
+composition and compatibility with existing layouts. This component currently
+selects a single date; range selection is a separate interaction pattern and
+should be implemented as a dedicated range picker with two visible months on
+desktop rather than overloading this single-date control.
+
 ## Slider
 
 ```python
