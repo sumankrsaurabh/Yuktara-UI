@@ -2,7 +2,7 @@ name: Skia visual regression
 
 on:
   pull_request:
-    branches: [main, master]
+    branches: [main, master, feat/card-radio-ux]
   push:
     branches: [main, master, redesign/unified-component-system]
   workflow_dispatch:
