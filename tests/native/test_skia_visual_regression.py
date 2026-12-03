@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, Rect, Switch, TextField
+from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, RadioGroup, Rect, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -165,4 +165,24 @@ def test_skia_rasterizes_real_switch_track(palette, scheme, checked, color_role,
     expected_color = getattr(theme, color_role)
     sample_x = int(track.bounds.x + sample_offset)
     sample_y = int(track.bounds.y + track.bounds.height / 2)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("value", "expected_role"),
+    (("Option A", "primary"), ("Option B", "background")),
+)
+def test_skia_rasterizes_real_radio_group_selection(palette, scheme, value, expected_role):
+    """Verify selected and unselected RadioGroup centers in Skia CPU pixels."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    group = RadioGroup(("Option A", "Option B"), value=value, theme=theme)
+    root = group.build()
+    indicator = root.children[0].children[0]
+    rendered = _render(root, theme, size=(160, 100))
+
+    expected_color = getattr(theme, expected_role)
+    sample_x = int(indicator.bounds.x + indicator.bounds.width / 2)
+    sample_y = int(indicator.bounds.y + indicator.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
