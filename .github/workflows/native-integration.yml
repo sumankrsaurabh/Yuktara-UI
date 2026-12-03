@@ -81,7 +81,8 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3" \
             -DSDL_SHARED=ON -DSDL_STATIC=OFF \
             -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF \
-            -DSDL_EXAMPLES=OFF -DSDL_INSTALL_TESTS=OFF
+            -DSDL_EXAMPLES=OFF -DSDL_INSTALL_TESTS=OFF \
+            -DSDL_WAYLAND=OFF
           cmake --build _deps/SDL-build --parallel
           cmake --install _deps/SDL-build
           SDL3_LIBRARY="$(find "$RUNNER_TEMP/sdl3" -name 'libSDL3.so' -type f -print -quit)"
