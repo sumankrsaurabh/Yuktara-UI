@@ -276,3 +276,128 @@ def test_spacer_expands_in_linear_layout_and_rejects_negative_flex():
     assert spacer.bounds.width > 0
     with pytest.raises(ValueError):
         Spacer(flex=-1).build()
+
+
+def test_interactive_card_has_accessible_button_state_and_pointer_feedback():
+    calls = []
+    card = Card(
+        (Label("Project overview"),), on_click=lambda _event: calls.append("open"),
+        accessibility_label="Open project overview",
+    )
+    node = card.build()
+    assert node.accessibility_role == "button"
+    assert node.accessibility_label == "Open project overview"
+    assert node.focus_ring_color == card.theme.focus
+    assert node.focus_ring_width >= 2
+    node.on_pointer_enter(None)
+    assert node.border_color == card.theme.primary
+    node.on_pointer_down(None)
+    assert node.background == card.theme.surface_container_high
+    node.on_pointer_up(None)
+    node.on_click(None)
+    assert calls == ["open"]
+
+
+def test_card_selected_and_disabled_states_are_semantic():
+    selected = Card((Label("Plan"),), selected=True).build()
+    assert selected.accessibility_selected is True
+    assert selected.background == NativeTheme().primary_soft
+    disabled = Card(
+        (Label("Locked"),), on_click=lambda _event: None,
+        accessibility_label="Locked item", disabled=True,
+    ).build()
+    assert disabled.accessibility_disabled is True
+    assert disabled.on_click is None
+    assert disabled.on_pointer_enter is None
+    with pytest.raises(ValueError):
+        Card((Label("Missing name"),), on_click=lambda _event: None)
+
+
+def test_radio_group_has_named_group_descriptions_and_error_semantics():
+    group = RadioGroup(
+        ("Standard", "Express"), value="Standard", label="Delivery method",
+        helper_text="Choose one delivery option",
+        descriptions={"Standard": "Arrives in 5–7 days", "Express": "Arrives in 1–2 days"},
+        error_text="Choose a delivery method", required=True, card_style=True,
+    )
+    root = group.build()
+    assert root.accessibility_role == "radiogroup"
+    assert root.accessibility_label == "Delivery method"
+    assert root.accessibility_required is True
+    assert root.accessibility_invalid is True
+    option_group = root.children[2]
+    standard, express = option_group.children
+    assert standard.accessibility_selected is True
+    assert standard.accessibility_hint == "Arrives in 5–7 days"
+    assert standard.border_width == 2
+    assert express.border_width == 1
+
+
+def test_radio_group_is_one_tab_stop_and_arrow_keys_select_options():
+    from types import SimpleNamespace
+    from yuktara_ui.native.widgets._keycodes import _KEY_RIGHT
+
+    group = RadioGroup(("One", "Two", "Three"), value="One")
+    root = group.build()
+    dispatcher = InputDispatcher(root)
+    assert dispatcher._focusables() == [root]
+    dispatcher._keyboard_modality = True
+    dispatcher._set_focus(root)
+    assert root.on_key_down(SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RIGHT, mod=0))) is True
+    assert group.value == "Two"
+    assert root.children[1].focus_visible is True
+    assert root.children[0].accessibility_selected is False
+    assert root.children[1].accessibility_selected is True
+
+
+def test_card_clicks_through_content_and_keeps_one_keyboard_stop():
+    calls = []
+    node = Card(
+        (Label("Open details"),), on_click=lambda _event: calls.append("open"),
+        accessibility_label="Open details",
+    ).build()
+    LayoutEngine().layout(node, Rect(0, 0, 300, 120))
+    label = node.children[0]
+    dispatcher = InputDispatcher(node)
+    x, y = label.bounds.x + 2, label.bounds.y + 2
+    dispatcher.dispatch(InputEvent(EventType.POINTER_DOWN, pointer=PointerEvent(x=x, y=y, button=1)))
+    dispatcher.dispatch(InputEvent(EventType.POINTER_UP, pointer=PointerEvent(x=x, y=y, button=1)))
+    assert calls == ["open"]
+    assert dispatcher.focused is node
+    assert dispatcher._focusables() == [node]
+
+
+def test_selected_card_adds_non_color_selection_marker():
+    node = Card((Label("Selected plan"),), selected=True).build()
+    marker = node.children[-1]
+    assert marker.text == "✓"
+    assert marker.accessibility_hidden is True
+    assert node.accessibility_selected is True
+
+
+def test_clickable_card_rejects_nested_interactive_controls():
+    with pytest.raises(ValueError, match="nested interactive controls"):
+        Card(
+            (Button("Inner action", on_click=lambda _event: None),),
+            on_click=lambda _event: None,
+            accessibility_label="Open card",
+        ).build()
+
+
+def test_radio_card_selects_from_the_option_description_hit_area():
+    group = RadioGroup(
+        ("Basic", "Pro"),
+        value="Basic",
+        descriptions={"Basic": "For personal use", "Pro": "For teams"},
+        card_style=True,
+    )
+    root = group.build()
+    LayoutEngine().layout(root, Rect(0, 0, 420, 240))
+    pro = root.children[1]
+    description = pro.children[1].children[1]
+    dispatcher = InputDispatcher(root)
+    x, y = description.bounds.x + 2, description.bounds.y + 2
+    dispatcher.dispatch(InputEvent(EventType.POINTER_DOWN, pointer=PointerEvent(x=x, y=y, button=1)))
+    dispatcher.dispatch(InputEvent(EventType.POINTER_UP, pointer=PointerEvent(x=x, y=y, button=1)))
+    assert group.value == "Pro"
+    assert pro.accessibility_selected is True

@@ -50,6 +50,8 @@ This index groups the project references and feature guides by topic.
 - [Input events](native-input-events.md) — normalized event dispatch.
 - [Input components](native-input-components.md) — focusable and editable
   controls.
+- [Card and radio UX](native-card-radio-ux.md) — interactive card states and
+  accessible single-choice groups.
 - [Overlay components](native-overlay-components.md) — dialogs, menus and
   overlay behavior.
 
