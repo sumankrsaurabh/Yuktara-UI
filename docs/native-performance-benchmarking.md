@@ -26,6 +26,25 @@ Use the same machine, Python build, power profile, and dependency versions when
 comparing before/after results. Run at least three complete trials and compare
 the median and p95; do not use a single run as a release gate.
 
+## Runtime benchmark: retained runtime
+
+Run from the repository root:
+
+```bash
+python scripts/benchmark_native_runtime.py
+python scripts/benchmark_native_runtime.py --sizes 25,100,500 --iterations 30 --warmup 5
+python scripts/benchmark_native_runtime.py --output benchmark-results/runtime.json
+```
+
+This harness exercises the real `NativeRuntime`, component reconciliation,
+layout engine and retained-tree painter with a no-op renderer. It reports
+separate wall-time distributions for static render passes, state-driven
+recomposition, and viewport resize, alongside the runtime's layout, paint,
+frame and measure/arrange diagnostics. It deliberately excludes Skia raster
+cost, SDL presentation, GPU execution, and OS compositor latency. Use it to
+compare runtime orchestration and tree traversal without conflating those
+costs with a graphics driver.
+
 ## Runtime diagnostics
 
 A running `NativeRuntime` exposes an immutable diagnostics snapshot through
@@ -45,7 +64,7 @@ regions are worthwhile.
 | Benchmark | Current status | Measurement |
 |---|---|---|
 | Retained layout, multiple tree sizes | Available | layout median/p95/max |
-| Recomposition and state update | Next | build/reconcile duration and nodes touched |
+| Static render, state recomposition, viewport resize | Available (no-op renderer) | wall time plus layout/paint/frame diagnostics |
 | CPU Skia raster | Next | paint duration and pixels rendered |
 | OpenGL + Skia GPU | Next | submit/present time, missed frame budget |
 | SDL3 event-to-frame latency | Next | input timestamp to presented frame |
