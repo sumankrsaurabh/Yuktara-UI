@@ -263,7 +263,7 @@ def test_calendar_marks_today_and_exposes_full_date_day_names():
     grid = calendar.children[2]
     today_cell = next(node.children[0] for node in grid.children
                       if node.accessibility_label == "Thursday, December 03, 2026")
-    assert today_cell.border_color == calendar.children[0].children[1].text_color or today_cell.border_width == 1
+    assert today_cell.border_width == 1
     assert today_cell.accessibility_focused is False
     assert today_cell.text == "3"
 
@@ -316,7 +316,7 @@ def test_date_picker_popover_and_today_clear_actions():
     root.children[0].on_click(None)
     assert picker.is_open is True
     assert len(manager.entries) == 1
-    calendar = manager.top.node.children[0].children[0]
+    calendar = manager.top.node.children[0]
     assert len(calendar.children) == 4
     picker._clear()
     assert picker.value is None
