@@ -1,7 +1,7 @@
 # Design tokens, theming and layout rules
 
 Yuktara UI's look is defined once, in `yuktara_ui/native/design_tokens.json` (W3C
-Design Tokens Community Group format). Everything else is derived from it.
+Design Tokens Community Group format). Everything else is derived from it. The default brand is Teal; Blue is available as a complete alternative palette.
 
 ```
 design_tokens.json ──► tools/generate_design_tokens.py ──► _generated_design_tokens.py
@@ -36,6 +36,28 @@ decorative dividers only and is intentionally below 3:1.
 
 `theme_colors.audit_contrast(colors)` checks the pairs in `CONTRAST_PAIRS`; extend that list when
 you add a role.
+
+## Brand palettes
+
+The default light and dark themes use the **Teal / Fresh** palette. Applications can
+select the **Blue / Clear** palette without changing component code:
+
+```python
+from yuktara_ui.native import NativeTheme
+
+theme = NativeTheme.for_palette("teal", "light")
+blue_dark = NativeTheme.for_palette("blue", "dark")
+```
+
+Both palettes include light, dark, and high-contrast variants. Their semantic roles
+(primary, secondary, tertiary, focus, selection and on-colors) are defined in the
+`palettes` section of `design_tokens.json`; generated Python constants are committed
+and checked against the source. Success, warning, danger and informational states
+remain semantically distinct from brand accents.
+
+Palette choices are contrast-audited against the same WCAG AA text and UI pairs as
+the default theme. Bright palette swatches are used as accents or soft surfaces
+where white text would not meet contrast requirements.
 
 ## Metrics
 

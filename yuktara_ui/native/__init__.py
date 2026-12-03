@@ -58,6 +58,7 @@ __all__ += ["SemanticNode", "build_accessibility_tree", *_widget_exports]
 from .theme import NativeTheme
 from .colors import (
     Appearance,
+    BrandPalette,
     Color,
     ColorScheme,
     ColorTheme,
@@ -82,7 +83,7 @@ from .layout import (Alignment, Constraints, Insets, MainAxisAlignment, Point,
                      Rect, Size, LayoutEngine, LayoutNode)
 from .modifier import Modifier
 __all__ += [
-    "NativeTheme", "Appearance", "Color", "ColorScheme", "ColorTheme",
+    "NativeTheme", "Appearance", "BrandPalette", "Color", "ColorScheme", "ColorTheme",
     "CONTRAST_LARGE_UI", "CONTRAST_TEXT", "ContrastResult", "Intent",
     "IntentColors", "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors",
     "apply_state_layer", "audit_contrast", "colors_for_scheme", "contrast_failures",

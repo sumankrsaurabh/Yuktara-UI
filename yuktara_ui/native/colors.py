@@ -9,6 +9,7 @@ from typing import Literal
 from .. import _generated_design_tokens as tokens
 
 ColorScheme = Literal["light", "dark", "light-high-contrast", "dark-high-contrast"]
+BrandPalette = Literal["teal", "blue"]
 Appearance = Literal["light", "dark", "system"]
 InteractionState = Literal["hover", "focus", "pressed", "dragged"]
 Intent = Literal["primary", "secondary", "tertiary", "success", "warning", "danger", "info"]
@@ -254,7 +255,7 @@ _HIGH_CONTRAST_OVERRIDES = {
         "outline": "#000000", "outline_variant": "#404040", "primary": "#0033A0",
         "info": "#0033A0", "success": "#0B5D36", "warning": "#6B3A00",
         "warning_text": "#5A3000", "danger": "#8F1111", "secondary": "#1F2937",
-        "tertiary": "#4C2A9E", "focus": "#0000D6", "disabled_text": "#505050",
+        "tertiary": "#4C2A9E", "on_tertiary": "#FFFFFF", "focus": "#0000D6", "disabled_text": "#505050",
         "disabled_surface": "#E6E6E6",
     }),
     "dark": _overrides({
@@ -263,7 +264,7 @@ _HIGH_CONTRAST_OVERRIDES = {
         "outline": "#FFFFFF", "outline_variant": "#BFBFBF", "primary": "#9EC1FF",
         "info": "#9EC1FF", "success": "#8FE8B7", "warning": "#FFE08A",
         "warning_text": "#FFE08A", "danger": "#FFB3AD", "secondary": "#E6E6E6",
-        "tertiary": "#D6C2FF", "focus": "#FFD60A", "disabled_text": "#B0B0B0",
+        "tertiary": "#D6C2FF", "on_tertiary": "#271B43", "focus": "#FFD60A", "disabled_text": "#B0B0B0",
         "disabled_surface": "#1F1F1F",
     }),
 }
@@ -296,10 +297,34 @@ def resolve_scheme(
 class ColorTheme:
     scheme: ColorScheme
     colors: ThemeColors
+    palette: BrandPalette = "teal"
 
     @classmethod
     def for_scheme(cls, scheme: ColorScheme) -> ColorTheme:
-        return cls(scheme, colors_for_scheme(scheme))
+        return cls(scheme, colors_for_scheme(scheme), "teal")
+
+    @classmethod
+    def for_palette(cls, palette: BrandPalette, scheme: ColorScheme = "light") -> ColorTheme:
+        """Build a complete light/dark theme using a bundled brand palette."""
+        if palette not in ("teal", "blue"):
+            raise ValueError("palette must be 'teal' or 'blue'")
+        if scheme not in ("light", "dark", "light-high-contrast", "dark-high-contrast"):
+            raise ValueError("scheme must be light, dark, light-high-contrast, or dark-high-contrast")
+        mode = scheme.split("-")[0]
+        base = _load_tokens(mode)
+        overrides = {}
+        for field_name in ("primary", "on_primary", "primary_soft", "secondary",
+                           "on_secondary", "secondary_soft", "tertiary", "on_tertiary",
+                           "tertiary_soft", "focus", "selection"):
+            token_name = f"TOKEN_PALETTES_{palette.upper()}_{mode.upper()}_{field_name.upper()}"
+            raw = getattr(tokens, token_name)
+            overrides[field_name] = Color(
+                (raw >> 16) & 255, (raw >> 8) & 255, raw & 255, (raw >> 24) & 255
+            )
+        colors = replace(base, **overrides)
+        if scheme.endswith("high-contrast"):
+            colors = replace(colors, **_HIGH_CONTRAST_OVERRIDES[mode])
+        return cls(scheme, colors, palette)
 
     @classmethod
     def resolve(
@@ -334,7 +359,7 @@ class ColorTheme:
             on_background=values["foreground"],
             on_surface=values["foreground"],
         )
-        return NativeTheme(name=f"yuktara-clarity-{self.scheme}", **values)
+        return NativeTheme(name=f"yuktara-{self.palette}-{self.scheme}", **values)
 
 
 CONTRAST_PAIRS: tuple[tuple[str, str, float, str], ...] = (
