@@ -77,25 +77,8 @@ class Surface:
         }
         outlined = self.variant == "outlined"
         glass = self.variant == "glass"
-        card_children = [_node(child) for child in self.children]
-        if self.selected:
-            marker = _text_node(
-                "✓", color=t.on_primary, size=t.type_body_medium,
-                weight="semibold", font=t.font, align="center",
-            )
-            marker.position = "absolute"
-            marker.top = r.space(2)
-            marker.right = r.space(2)
-            marker.width = 22
-            marker.height = 22
-            marker.background = t.primary
-            marker.radius = t.radius_pill
-            marker.text_align = "center"
-            marker.text_vertical_align = "center"
-            marker.accessibility_hidden = True
-            card_children.append(marker)
         node = LayoutNode.column(
-            *card_children,
+            *[_node(child) for child in self.children],
             spacing=self.spacing,
             padding=self.padding,
             background=backgrounds[self.variant],
@@ -429,6 +412,7 @@ class Card:
 
     def build(self) -> LayoutNode:
         t = self.theme
+        r = _rules(t)
         variant = self.variant or ("outlined" if self.bordered else "flat")
         backgrounds = {
             "outlined": t.surface,
@@ -448,7 +432,7 @@ class Card:
             min(self.padding.top, self.padding.right, self.padding.bottom, self.padding.left),
         )
         card_children = [_node(child) for child in self.children]
-        if self.on_click is not None and not self.disabled:
+        if self.on_click is not None:
             interactive_roles = {
                 "button", "checkbox", "switch", "radio", "slider",
                 "textbox", "combobox", "tab", "segment", "link",
