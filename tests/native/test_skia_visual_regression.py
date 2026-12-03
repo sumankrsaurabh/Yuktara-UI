@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Alert, Button, Card, Checkbox, Dialog, Dropdown, LayoutEngine, NativeTheme, Popover, ProgressBar, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
+from yuktara_ui.native import Alert, Button, Card, Checkbox, Dialog, Dropdown, LayoutEngine, NativeTheme, Popover, ProgressBar, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField, Tooltip
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -359,3 +359,21 @@ def test_skia_rasterizes_real_alert_semantic_surface(palette, scheme, variant, c
     sample_x = int(root.bounds.right - max(10, root.radius + 3))
     sample_y = int(root.bounds.y + root.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
+
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_skia_rasterizes_real_tooltip_inverse_surface(palette, scheme):
+    """Verify Tooltip inverse-surface styling reaches Skia CPU pixels."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    tooltip = Tooltip("Tooltip sample", theme=theme)
+    root = tooltip.build()
+    rendered = _render(root, theme, size=(160, 64))
+
+    assert root.background == theme.inverse_surface
+    assert root.text_color == theme.inverse_on_surface
+    # Sample the bottom-right padding, clear of text, border, and rounded corners.
+    sample_x = int(root.bounds.right - 3)
+    sample_y = int(root.bounds.bottom - 3)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.inverse_surface)
