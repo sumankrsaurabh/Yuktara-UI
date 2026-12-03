@@ -49,13 +49,23 @@ from yuktara_ui.native import Dropdown
 period = Dropdown(
     ("Daily", "Weekly", "Monthly"),
     value="Weekly",
+    label="Billing period",
+    helper_text="Choose how often you want to be billed",
     on_change=lambda value: print(value),
 )
 ```
 
+Dropdown shares the text-field visual language: a persistent optional label,
+consistent control geometry, explicit hover and keyboard-focus borders, and
+inline helper or error messaging. Keep the label visible after a selection;
+use the placeholder only as an unselected prompt. Error messaging takes
+precedence over helper text and uses the theme danger role.
+
 The trigger toggles the option list. Enter/Space opens it; Up/Down changes the
-active option; Enter selects; Escape closes. Without an attached runtime
-manager, the options remain inline for standalone layout compatibility.
+active option; Home/End jump to the first/last option; Enter selects; Escape
+closes. Selected and keyboard-active options have distinct semantics and
+visual treatment. Without an attached runtime manager, the options remain
+inline for standalone layout compatibility.
 
 
 To render the options in the floating overlay layer, attach the runtime manager
