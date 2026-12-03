@@ -325,7 +325,8 @@ def test_radio_group_has_named_group_descriptions_and_error_semantics():
     assert root.accessibility_label == "Delivery method"
     assert root.accessibility_required is True
     assert root.accessibility_invalid is True
-    standard, express = root.children[2:4]
+    option_group = root.children[2]
+    standard, express = option_group.children
     assert standard.accessibility_selected is True
     assert standard.accessibility_hint == "Arrives in 5–7 days"
     assert standard.border_width == 2
