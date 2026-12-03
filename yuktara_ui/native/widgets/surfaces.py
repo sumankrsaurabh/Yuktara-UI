@@ -500,11 +500,10 @@ class Card:
             accessibility_selected=self.selected,
             on_click=None if self.on_click is None or self.disabled else lambda event: self.on_click(event),
         )
-        if self.on_click is not None:
+        if self.on_click is not None and not self.disabled:
             node.focus_ring_color = t.focus
             node.focus_ring_width = 2.0
-            if not self.disabled:
-                state = {"hovered": False}
+            state = {"hovered": False}
 
                 def sync(interaction="idle"):
                     if self.selected:
