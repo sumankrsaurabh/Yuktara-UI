@@ -132,9 +132,9 @@ class Dialog:
             spacing=r.space(4),
             padding=Insets.all(r.space(6)),
             width=self.width,
-            background=t.surface,
-            radius=t.radius_small,
-            border_color=t.border,
+            background=t.surface_container_low,
+            radius=t.radius_medium,
+            border_color=t.outline_variant,
             border_width=1,
             key=self.key,
             accessibility_role="dialog",
@@ -174,9 +174,9 @@ class Popover:
             spacing=self.spacing,
             padding=Insets.all(self.padding),
             width=self.width,
-            background=t.surface,
-            radius=t.radius_small,
-            border_color=t.border,
+            background=t.surface_container,
+            radius=t.radius_medium,
+            border_color=t.outline_variant,
             border_width=1,
             key=self.key,
             accessibility_role="group",
@@ -266,13 +266,21 @@ class ContextMenu:
         t = self.theme
         r = _rules(t)
         nodes: list[LayoutNode] = []
-        active_state = {"index": -1}
+        active_state = {"index": -1, "interaction": "focus"}
 
-        def highlight(target_index: int) -> None:
+        def highlight(target_index: int, interaction: str = "focus") -> None:
             active_state["index"] = target_index
+            active_state["interaction"] = interaction
             for idx, item_node in enumerate(nodes):
-                item_node.background = t.primary_soft if idx == target_index else None
-                item_node.accessibility_focused = idx == target_index
+                if idx != target_index:
+                    item_node.background = None
+                elif interaction == "pressed":
+                    item_node.background = t.surface_container_high
+                elif interaction == "hover":
+                    item_node.background = t.surface_container_low
+                else:
+                    item_node.background = t.primary_soft
+                item_node.accessibility_focused = idx == target_index and interaction == "focus"
 
         def move_focus(current_index: int, delta: int) -> None:
             count = len(self.items)
@@ -298,12 +306,12 @@ class ContextMenu:
                 on_click=None if item.disabled else item.on_click,
             )
             if not item.disabled:
-                node.on_pointer_enter = lambda _event=None, idx=index: highlight(idx)
+                node.focus_ring_color = t.focus\n                node.focus_ring_width = 2.0\n                node.on_pointer_enter = lambda _event=None, idx=index: highlight(idx, "hover")\n                node.on_pointer_down = lambda _event=None, idx=index: highlight(idx, "pressed")\n                node.on_pointer_up = lambda _event=None, idx=index: highlight(idx, "hover")
                 node.on_pointer_leave = (
-                    lambda _event=None, idx=index: highlight(-1)
+                    lambda _event=None, idx=index: highlight(-1, "idle")
                     if active_state["index"] == idx else None
                 )
-                node.on_focus = lambda _event=None, idx=index: highlight(idx)
+                node.on_focus = lambda _event=None, idx=index: highlight(idx, "focus")
 
                 def on_key(event, idx=index, callback=item.on_click) -> bool:
                     key = getattr(event, "key", None)
@@ -330,9 +338,9 @@ class ContextMenu:
             spacing=r.space(1),
             padding=Insets.all(r.space(2)),
             width=self.width,
-            background=t.surface,
-            radius=t.radius_small,
-            border_color=t.border,
+            background=t.surface_container,
+            radius=t.radius_medium,
+            border_color=t.outline_variant,
             border_width=1,
             key=self.key,
             accessibility_role="menu",
@@ -472,8 +480,8 @@ class Toast:
             font_weight="medium",
             text_color=t.foreground,
             padding=Insets.symmetric(vertical=r.space(3), horizontal=r.space(4)),
-            background=t.surface,
-            radius=t.radius_small,
+            background=t.surface_container_high,
+            radius=t.radius_medium,
             border_color=accents[self.variant],
             border_width=1.5,
             key=self.key,
