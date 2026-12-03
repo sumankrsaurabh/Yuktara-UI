@@ -740,12 +740,20 @@ class RadioGroup:
     def _sync_option_states(self):
         for option, node in self._built_nodes.items():
             selected = option == self.value
+            interaction = self._option_interactions.get(option, "idle")
             node.accessibility_selected = selected
             node.focus_visible = self._group_focused and option == self._active_option
             if self.card_style:
-                node.background = self.theme.primary_soft if selected else self.theme.surface
-                node.border_color = self.theme.primary if selected else self.theme.outline_variant
-                node.border_width = 2.0 if selected else 1.0
+                if selected:
+                    node.background, node.border_color, node.border_width = self.theme.primary_soft, self.theme.primary, 2.0
+                elif interaction == "hover":
+                    node.background, node.border_color, node.border_width = self.theme.surface_container_low, self.theme.primary, 1.5
+                elif interaction == "pressed":
+                    node.background, node.border_color, node.border_width = self.theme.surface_container_high, self.theme.primary, 1.5
+                else:
+                    node.background, node.border_color, node.border_width = self.theme.surface, self.theme.outline_variant, 1.0
+            elif not selected:
+                node.background = self.theme.surface_container_low if interaction in {"hover", "pressed"} else None
 
     def _select(self, option: str):
         if self.disabled or option not in self.options:
@@ -793,6 +801,7 @@ class RadioGroup:
     def build(self) -> LayoutNode:
         r = _rules(self.theme)
         self._built_nodes = {}
+        self._option_interactions = {}
         children = []
         if self.label:
             children.append(_text_node(
@@ -847,16 +856,30 @@ class RadioGroup:
                 on_click=None if self.disabled else lambda _event=None, value=option: self._select(value),
             )
             self._built_nodes[option] = node
+            self._option_interactions[option] = "idle"
+            if not self.disabled:
+                def set_interaction(state, value=option):
+                    self._option_interactions[value] = state
+                    self._sync_option_states()
+                node.on_pointer_enter = lambda _event=None, fn=set_interaction: fn("hover")
+                node.on_pointer_leave = lambda _event=None, fn=set_interaction: fn("idle")
+                node.on_pointer_down = lambda _event=None, fn=set_interaction: fn("pressed")
+                node.on_pointer_up = lambda _event=None, fn=set_interaction: fn("hover" if self._option_interactions.get(option) == "hover" else "idle")
             option_nodes.append(node)
 
         factory = LayoutNode.row if self.direction == "row" else LayoutNode.column
-        children.extend(option_nodes)
+        has_field_copy = bool(self.label or self.helper_text or self.error_text)
+        if has_field_copy:
+            children.append(factory(*option_nodes, spacing=r.space(2)))
+        else:
+            children.extend(option_nodes)
         if self.error_text:
             children.append(_text_node(
                 self.error_text, color=self.theme.danger, size=self.theme.type_body_medium,
                 font=self.theme.font, role="text", label=self.error_text,
             ))
-        root = factory(
+        root_factory = LayoutNode.column if has_field_copy else factory
+        root = root_factory(
             *children, spacing=r.space(3), key=self.key,
             accessibility_role="radiogroup", accessibility_label=self.label or "Selection",
             accessibility_hint=self.helper_text,
