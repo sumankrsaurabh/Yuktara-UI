@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, Dialog, Dropdown, LayoutEngine, NativeTheme, Popover, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
+from yuktara_ui.native import Button, Card, Checkbox, Dialog, Dropdown, LayoutEngine, NativeTheme, Popover, ProgressBar, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -307,3 +307,31 @@ def test_skia_rasterizes_real_popover_surface(palette, scheme):
     assert root.background == theme.surface
     # Sample inside the right padding, away from the text and rounded corners.
     assert rendered.getpixel((130, 48)) == _rgba(theme.surface)
+
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("value", "active_x", "inactive_x", "active_role"),
+    (
+        (0, 8, 120, "surface_container_highest"),
+        (50, 24, 120, "primary"),
+        (100, 120, 8, "primary"),
+    ),
+)
+def test_skia_rasterizes_real_progress_bar_fill_and_track(
+    palette, scheme, value, active_x, inactive_x, active_role
+):
+    """Verify determinate ProgressBar fill and track pixels in Skia CPU output."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    progress = ProgressBar(value=value, width=140, height=16, theme=theme)
+    root = progress.build()
+    rendered = _render(root, theme, size=(160, 48))
+
+    active_color = getattr(theme, active_role)
+    inactive_color = (
+        theme.primary if value == 0 else theme.surface_container_highest
+    )
+    assert rendered.getpixel((active_x, 8)) == _rgba(active_color)
+    assert rendered.getpixel((inactive_x, 8)) == _rgba(inactive_color)
