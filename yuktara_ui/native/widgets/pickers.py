@@ -127,7 +127,7 @@ class Calendar:
         key = getattr(event, "key", None)
         code = getattr(key, "keycode", key)
         mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
-        if not _unmodified(mod):
+        if not _unmodified(mod) and not (mod == 0x0001 and code in (_KEY_PAGE_UP, _KEY_PAGE_DOWN)):
             return False
         delta = {_KEY_LEFT: -1, _KEY_RIGHT: 1, _KEY_UP: -7, _KEY_DOWN: 7}.get(code)
         if delta is not None:
