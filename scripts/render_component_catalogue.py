@@ -1,16 +1,16 @@
 """Render the complete native component gallery to one tall PNG.
 
 The catalogue reuses the live component builders from the interactive gallery
-and paints their layout tree through the Skia CPU renderer. Some controls use
-curated sample values (such as selected/checked states), so this is a visual
-component overview rather than an untouched-state API reference.
+and paints their layout trees through the Skia CPU renderer. Each category is
+rendered in a bounded canvas to prevent fill-sized examples from stretching
+the complete document. Some controls use curated sample values, so this is a
+visual overview rather than an untouched-state API reference.
 """
 from __future__ import annotations
 
 import argparse
 import sys
 from io import BytesIO
-from math import ceil
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -27,60 +27,68 @@ from yuktara_ui.native.rendering.renderer import (  # noqa: E402
 )
 from component_gallery import ComponentGallery, PAGES  # noqa: E402
 
+PAGE_HEIGHT = 2200
+PAGE_GAP = 24
+
+
+def _render_tree(root, width: int, max_height: int, theme: NativeTheme) -> Image.Image:
+    engine = LayoutEngine()
+    engine.layout(root, Rect(0, 0, width, max_height))
+    renderer = SkiaRenderer(RenderSize(width, max_height))
+    try:
+        engine.layout(root, Rect(0, 0, width, max_height))
+        LayoutTreePainter(
+            renderer, default_text_color=theme.foreground
+        ).paint(root, clear_color=theme.background)
+        rendered = Image.open(BytesIO(renderer.to_png_bytes())).convert("RGB")
+    finally:
+        renderer.release_gpu()
+
+    background = Image.new("RGB", rendered.size, rendered.getpixel((0, 0)))
+    difference = ImageChops.difference(rendered, background).convert("L")
+    bounds = difference.point(lambda value: 255 if value > 8 else 0).getbbox()
+    if bounds is not None:
+        bottom = min(max_height, bounds[3] + 32)
+        rendered = rendered.crop((0, 0, width, bottom))
+    return rendered
+
 
 def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
     theme = NativeTheme()
     gallery = ComponentGallery()
 
-    content = [
+    header = column(
         Text("Yuktara UI", role="headline"),
         Text("Native component catalogue · all seven gallery categories", role="body"),
         Text(
             "Skia CPU render · default light theme · representative component examples",
             role="caption",
         ),
-    ]
+        spacing=8,
+        padding=32,
+    )
+    sections = [_render_tree(header, width, 320, theme)]
     for page in PAGES:
-        content.append(
-            column(
-                Text(page, role="h3"),
-                gallery._page(page),
-                spacing=16,
-            )
+        page_root = column(
+            Text(page, role="h3"),
+            gallery._page(page),
+            spacing=16,
+            padding=32,
         )
+        sections.append(_render_tree(page_root, width, PAGE_HEIGHT, theme))
 
-    root = column(*content, spacing=28, padding=32)
-    engine = LayoutEngine()
-    engine.layout(root, Rect(0, 0, width, 24000))
-    height = max(1, ceil(root.measured_size.height))
-    if height > 24000:
-        raise RuntimeError(
-            f"Catalogue is {height}px tall; split it into multiple exports."
-        )
+    background = sections[0].getpixel((0, 0))
+    total_height = sum(section.height for section in sections)
+    total_height += PAGE_GAP * (len(sections) - 1)
+    catalogue = Image.new("RGB", (width, total_height), background)
+    y = 0
+    for section in sections:
+        catalogue.paste(section, (0, y))
+        y += section.height + PAGE_GAP
 
-    renderer = SkiaRenderer(RenderSize(width, height))
-    try:
-        engine.layout(root, Rect(0, 0, width, height))
-        LayoutTreePainter(
-            renderer, default_text_color=theme.foreground
-        ).paint(root, clear_color=theme.background)
-        rendered = Image.open(BytesIO(renderer.to_png_bytes())).convert("RGB")
-        background = Image.new("RGB", rendered.size, rendered.getpixel((0, 0)))
-        difference = ImageChops.difference(rendered, background).convert("L")
-        bounds = difference.point(
-            lambda value: 255 if value > 8 else 0
-        ).getbbox()
-        if bounds is not None:
-            # The layout engine's measured height includes unused flex space.
-            # Trim only the trailing blank canvas, retaining a comfortable margin.
-            content_bottom = min(height, bounds[3] + 48)
-            rendered = rendered.crop((0, 0, width, content_bottom))
-        output.parent.mkdir(parents=True, exist_ok=True)
-        rendered.save(output, format="PNG")
-    finally:
-        renderer.release_gpu()
-
-    return width, rendered.height
+    output.parent.mkdir(parents=True, exist_ok=True)
+    catalogue.save(output, format="PNG", optimize=True)
+    return width, total_height
 
 
 def main() -> None:
