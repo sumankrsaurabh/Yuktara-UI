@@ -169,7 +169,7 @@ class InputDispatcher:
         result = []
         for root in self._roots():
             for node in self._walk(root):
-                if node.accessibility_disabled:
+                if node.accessibility_disabled or getattr(node, "_card_action_parent", None) is not None:
                     continue
                 role = (node.accessibility_role or "").lower()
                 if role == "radio":
@@ -245,7 +245,7 @@ class InputDispatcher:
     def _focus_first_in_root(self, root):
         focusables = []
         for node in self._walk(root):
-            if node.accessibility_disabled:
+            if node.accessibility_disabled or getattr(node, "_card_action_parent", None) is not None:
                 continue
             role = (node.accessibility_role or "").lower()
             if role == "radio":
