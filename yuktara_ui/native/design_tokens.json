@@ -40,7 +40,7 @@
       },
       "primary-soft": {
         "$type": "color",
-        "$value": "#C7F9CC"
+        "$value": "#80ED99"
       },
       "success": {
         "$type": "color",
@@ -108,23 +108,23 @@
       },
       "secondary": {
         "$type": "color",
-        "$value": "#38A3A5"
+        "$value": "#22577A"
       },
       "on-secondary": {
         "$type": "color",
-        "$value": "#082B3A"
+        "$value": "#FFFFFF"
       },
       "secondary-soft": {
         "$type": "color",
-        "$value": "#80ED99"
+        "$value": "#C7F9CC"
       },
       "tertiary": {
         "$type": "color",
-        "$value": "#57CC99"
+        "$value": "#38A3A5"
       },
       "on-tertiary": {
         "$type": "color",
-        "$value": "#073B2B"
+        "$value": "#082B3A"
       },
       "tertiary-soft": {
         "$type": "color",
@@ -641,27 +641,27 @@
         },
         "primary_soft": {
           "$type": "color",
-          "$value": "#C7F9CC"
+          "$value": "#80ED99"
         },
         "secondary": {
           "$type": "color",
-          "$value": "#38A3A5"
+          "$value": "#22577A"
         },
         "on_secondary": {
           "$type": "color",
-          "$value": "#082B3A"
+          "$value": "#FFFFFF"
         },
         "secondary_soft": {
           "$type": "color",
-          "$value": "#80ED99"
+          "$value": "#C7F9CC"
         },
         "tertiary": {
           "$type": "color",
-          "$value": "#57CC99"
+          "$value": "#38A3A5"
         },
         "on_tertiary": {
           "$type": "color",
-          "$value": "#073B2B"
+          "$value": "#082B3A"
         },
         "tertiary_soft": {
           "$type": "color",
@@ -747,15 +747,15 @@
         },
         "secondary_soft": {
           "$type": "color",
-          "$value": "#CAF0F8"
+          "$value": "#FFFFFF"
         },
         "tertiary": {
           "$type": "color",
-          "$value": "#00B4D8"
+          "$value": "#03045E"
         },
         "on_tertiary": {
           "$type": "color",
-          "$value": "#00303A"
+          "$value": "#FFFFFF"
         },
         "tertiary_soft": {
           "$type": "color",
@@ -797,11 +797,11 @@
         },
         "tertiary": {
           "$type": "color",
-          "$value": "#0077B6"
+          "$value": "#90E0EF"
         },
         "on_tertiary": {
           "$type": "color",
-          "$value": "#FFFFFF"
+          "$value": "#03045E"
         },
         "tertiary_soft": {
           "$type": "color",
