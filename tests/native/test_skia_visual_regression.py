@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, Dialog, Dropdown, LayoutEngine, NativeTheme, Popover, ProgressBar, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
+from yuktara_ui.native import Alert, Button, Card, Checkbox, Dialog, Dropdown, LayoutEngine, NativeTheme, Popover, ProgressBar, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -332,3 +332,30 @@ def test_skia_rasterizes_real_progress_bar_fill_and_track(
     # Sample the bar centerline, well inside each rendered segment.
     for sample_x, color_role in expected_samples:
         assert rendered.getpixel((sample_x, 8)) == _rgba(getattr(theme, color_role))
+
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("variant", "color_role"),
+    (
+        ("info", "info_soft"),
+        ("success", "success_soft"),
+        ("warning", "warning_soft"),
+        ("danger", "danger_soft"),
+    ),
+)
+def test_skia_rasterizes_real_alert_semantic_surface(palette, scheme, variant, color_role):
+    """Verify all semantic Alert surfaces reach the real Skia CPU raster output."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    alert = Alert("A concise status message", title="Status", variant=variant, theme=theme)
+    root = alert.build()
+    rendered = _render(root, theme, size=(160, 96))
+
+    expected_color = getattr(theme, color_role)
+    assert root.background == expected_color
+    # The far-right interior sample avoids the icon, text, border, and rounded corner.
+    sample_x = int(root.bounds.right - max(10, root.radius + 3))
+    sample_y = int(root.bounds.y + root.bounds.height / 2)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
