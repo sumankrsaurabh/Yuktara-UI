@@ -72,6 +72,38 @@ def test_chip_variants_follow_filter_selection_and_touch_target_metrics():
     assert filter_chip.children[-1].accessibility_hidden is True
 
 
+def test_chip_uses_semantic_state_layers_for_hover_and_pressed():
+    from yuktara_ui.native.colors import Color, apply_state_layer
+
+    theme = NativeTheme()
+    node = Chip("Filter", on_click=lambda: None, theme=theme).build()
+    resting = node.background
+    foreground = theme.on_surface
+
+    node.on_pointer_enter(None)
+    expected_hover = apply_state_layer(
+        Color((resting >> 16) & 255, (resting >> 8) & 255, resting & 255,
+              (resting >> 24) & 255),
+        Color((foreground >> 16) & 255, (foreground >> 8) & 255,
+              foreground & 255, (foreground >> 24) & 255),
+        "hover",
+    ).to_argb()
+    assert node.background == expected_hover
+
+    node.on_pointer_down(None)
+    expected_pressed = apply_state_layer(
+        Color((resting >> 16) & 255, (resting >> 8) & 255, resting & 255,
+              (resting >> 24) & 255),
+        Color((foreground >> 16) & 255, (foreground >> 8) & 255,
+              foreground & 255, (foreground >> 24) & 255),
+        "pressed",
+    ).to_argb()
+    assert node.background == expected_pressed
+
+    node.on_pointer_leave(None)
+    assert node.background == resting
+
+
 def test_chip_keeps_a_32_pixel_visual_inside_a_48_pixel_hit_target():
     from yuktara_ui.native.layout import LayoutEngine, Rect
 
