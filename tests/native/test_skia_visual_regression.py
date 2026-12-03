@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, Dropdown, LayoutEngine, NativeTheme, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
+from yuktara_ui.native import Button, Card, Checkbox, Dialog, Dropdown, LayoutEngine, NativeTheme, Popover, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -278,3 +278,32 @@ def test_skia_rasterizes_real_dropdown_active_and_selected_options(palette, sche
         sample_x = int(option.bounds.x + 8)
         sample_y = int(option.bounds.y + option.bounds.height / 2)
         assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected)
+
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_skia_rasterizes_real_dialog_surface(palette, scheme):
+    """Verify the real Dialog surface reaches Skia CPU pixels."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    dialog = Dialog("Confirm action", content="Continue with this operation?", width=140, theme=theme)
+    root = dialog.build()
+    rendered = _render(root, theme, size=(160, 180))
+
+    assert root.background == theme.surface
+    # Sample the right interior edge, clear of title/body text and rounded corners.
+    assert rendered.getpixel((130, 100)) == _rgba(theme.surface)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_skia_rasterizes_real_popover_surface(palette, scheme):
+    """Verify the real Popover surface reaches Skia CPU pixels."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    popover = Popover("Popover content", width=140, theme=theme)
+    root = popover.build()
+    rendered = _render(root, theme, size=(160, 100))
+
+    assert root.background == theme.surface
+    # Sample inside the right padding, away from the text and rounded corners.
+    assert rendered.getpixel((130, 48)) == _rgba(theme.surface)
