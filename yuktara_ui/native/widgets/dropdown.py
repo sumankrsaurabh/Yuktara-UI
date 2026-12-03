@@ -224,7 +224,7 @@ class Dropdown:
             selected = option == self.value
             node.background = (
                 self.theme.primary_soft if active else
-                self.theme.surface_variant if selected else self.theme.surface
+                self.theme.surface_container if selected else self.theme.surface
             )
             node.accessibility_focused = active
             node.accessibility_selected = selected
