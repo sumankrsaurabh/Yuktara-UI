@@ -17,7 +17,6 @@ from ._keycodes import (_ACTIVATE_KEYS, _KEY_DOWN, _KEY_END, _KEY_ESCAPE, _KEY_H
 from .buttons import Button, IconButton
 from .containers import Grid
 from .text_input import TextField
-from ._lucide import lucide_icon_node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
@@ -124,6 +123,7 @@ class Calendar:
         self._sync()
 
     def _day_key_down(self, event, value: date) -> bool:
+        value = self.focused_date
         key = getattr(event, "key", None)
         code = getattr(key, "keycode", key)
         mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
@@ -134,7 +134,8 @@ class Calendar:
             self._move_focus(value.fromordinal(value.toordinal() + delta))
             return True
         if code in (_KEY_PAGE_UP, _KEY_PAGE_DOWN):
-            self._shift_month(-1 if code == _KEY_PAGE_UP else 1)
+            year_step = 12 if mod & 0x0001 else 1
+            self._shift_month(-year_step if code == _KEY_PAGE_UP else year_step)
             return True
         if code == _KEY_HOME:
             self._move_focus(value.fromordinal(value.toordinal() - ((value.weekday() - self.first_weekday) % 7)))
@@ -569,7 +570,6 @@ class DatePicker:
         field_node = self._field.build()
         field_node.accessibility_label = self.label or self.placeholder
         field_node.accessibility_value = self._draft or None
-        field_node.on_click = self._toggle
         icon = IconButton(
             "calendar-days", "Open calendar",
             on_click=self._toggle, disabled=self.disabled, theme=self.theme,
