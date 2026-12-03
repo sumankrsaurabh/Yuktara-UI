@@ -270,8 +270,8 @@ class Calendar:
                     selected=selected,
                     on_click=None if disabled else (lambda _event=None, value=day: self._select(value)),
                 )
-                node.border_color = t.primary if today and not selected else None
-                node.border_width = 1 if today and not selected else 0
+                node.border_color = t.focus if focused else (t.on_primary if selected else t.primary) if today else None
+                node.border_width = 2 if focused else (1 if today else 0)
                 node.accessibility_focused = focused
                 node.on_key_down = None if disabled else (lambda event, value=day: self._day_key_down(event, value))
                 day_nodes.append(
@@ -344,7 +344,13 @@ class DatePicker:
             raise TypeError("theme must be a NativeTheme instance")
         r = _rules(self.theme)
         if isinstance(self.value, str):
-            self.value = date.fromisoformat(self.value)
+            try:
+                self.value = date.fromisoformat(self.value)
+            except ValueError:
+                try:
+                    self.value = datetime.strptime(self.value, self.date_format).date()
+                except (ValueError, TypeError) as exc:
+                    raise ValueError('DatePicker value must match date_format or ISO YYYY-MM-DD') from exc
         if self.value is not None:
             _validate_date(self.value, "DatePicker value")
         for name, bound in (("min_date", self.min_date), ("max_date", self.max_date)):
