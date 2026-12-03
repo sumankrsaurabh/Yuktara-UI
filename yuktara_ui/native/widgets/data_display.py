@@ -460,6 +460,22 @@ class Accordion:
                 on_click=None if action is None else (lambda _e=None, fn=action: fn()),
             )
             _attach_activate_key(header, action)
+            if action is not None:
+                header.focus_ring_color = t.focus
+                header.focus_ring_width = 2.0
+                header.accessibility_actions = ("activate",)
+                header.on_pointer_enter = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container
+                )
+                header.on_pointer_down = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container_high
+                )
+                header.on_pointer_up = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container
+                )
+                header.on_pointer_leave = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container_low
+                )
             section_children = [header]
             if is_open:
                 section_children.append(
@@ -609,6 +625,24 @@ class DataTable:
             elif row_idx == len(self.rows) - 1:
                 row_node.paint_callback = _paint_table_edge(square_top=True)
             _attach_activate_key(row_node, action)
+            if action is not None:
+                row_node.focus_ring_color = t.focus
+                row_node.focus_ring_width = 2.0
+                row_node.accessibility_actions = ("activate",)
+                resting_background = row_bg
+                if not selected:
+                    row_node.on_pointer_enter = lambda _event=None, node=row_node: setattr(
+                        node, "background", t.surface_container_low
+                    )
+                    row_node.on_pointer_down = lambda _event=None, node=row_node: setattr(
+                        node, "background", t.surface_container
+                    )
+                    row_node.on_pointer_up = lambda _event=None, node=row_node: setattr(
+                        node, "background", t.surface_container_low
+                    )
+                    row_node.on_pointer_leave = lambda _event=None, node=row_node, bg=resting_background: setattr(
+                        node, "background", bg
+                    )
             self._row_nodes.append(row_node)
             body_rows.append(row_node)
 
