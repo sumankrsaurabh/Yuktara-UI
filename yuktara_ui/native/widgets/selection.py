@@ -817,7 +817,16 @@ class RadioGroup:
         option_nodes = []
         for option in self.options:
             selected = option == self.value
-            select_option = None if self.disabled else lambda _event=None, value=option: self._select(value)
+            def select_option(_event=None, value=option):
+                if self.disabled:
+                    return
+                self._select(value)
+                current = self._option_interactions.get(value)
+                self._option_interactions[value] = "hover" if current == "hover" else "idle"
+                self._sync_option_states()
+
+            if self.disabled:
+                select_option = None
             indicator = LayoutNode.box(
                 width=20, height=20, intrinsic_size=Size(20, 20),
                 on_pointer_up=select_option,
@@ -861,10 +870,15 @@ class RadioGroup:
                 def set_interaction(state, value=option):
                     self._option_interactions[value] = state
                     self._sync_option_states()
-                node.on_pointer_enter = lambda _event=None, fn=set_interaction: fn("hover")
-                node.on_pointer_leave = lambda _event=None, fn=set_interaction: fn("idle")
-                node.on_pointer_down = lambda _event=None, fn=set_interaction: fn("pressed")
-                node.on_pointer_up = lambda _event=None, value=option: set_interaction("hover" if self._option_interactions.get(value) == "hover" else "idle")
+                def attach_option_events(target):
+                    target.on_pointer_enter = lambda _event=None, fn=set_interaction: fn("hover")
+                    target.on_pointer_leave = lambda _event=None, fn=set_interaction: fn("idle")
+                    target.on_pointer_down = lambda _event=None, fn=set_interaction: fn("pressed")
+                    if target is not indicator and target is not node and target.on_pointer_up is None:
+                        target.on_pointer_up = select_option
+                    for child in target.children:
+                        attach_option_events(child)
+                attach_option_events(node)
             option_nodes.append(node)
 
         factory = LayoutNode.row if self.direction == "row" else LayoutNode.column
