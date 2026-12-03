@@ -612,7 +612,7 @@ class SegmentedControl:
         self.value = option
         for label, node in self._nodes.items():
             selected = label == option
-            node.background = self.theme.surface if selected else self.theme.surface_variant
+            node.background = self.theme.surface if selected else self.theme.surface_container
             node.text_color = self.theme.primary if selected else self.theme.foreground
             node.accessibility_selected = selected
         if self._built_root is not None:
@@ -664,7 +664,7 @@ class SegmentedControl:
                     horizontal=self.theme.space_4,
                     vertical=self.theme.space_3,
                 ),
-                background=self.theme.surface if selected else self.theme.surface_variant,
+                background=self.theme.surface if selected else self.theme.surface_container,
                 radius=self.theme.radius_small,
                 role="radio",
                 label=option,
@@ -688,7 +688,7 @@ class SegmentedControl:
             *nodes,
             spacing=r.space(1),
             padding=Insets.all(r.space(1)),
-            background=self.theme.surface_variant,
+            background=self.theme.surface_container,
             radius=self.theme.radius_medium,
             key=self.key,
             accessibility_role="radiogroup",
