@@ -296,16 +296,25 @@ class ProgressBar:
     key: str | None = None
 
     def __post_init__(self):
+        numeric = (self.value, self.minimum, self.maximum)
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) for value in numeric):
+            raise TypeError("ProgressBar value, minimum and maximum must be finite numbers")
         if self.maximum <= self.minimum:
             raise ValueError("ProgressBar maximum must exceed minimum")
-        if not isfinite(self.value) or not (self.minimum <= self.value <= self.maximum):
+        if not (self.minimum <= self.value <= self.maximum):
             raise ValueError("ProgressBar value must be within minimum and maximum")
-        if self.width is not None and (
-            isinstance(self.width, bool)
-            or not isfinite(self.width)
-            or self.width <= 0
-        ):
-            raise ValueError("ProgressBar width must be positive")
+        for name, dimension in (("width", self.width), ("height", self.height)):
+            if dimension is not None and (
+                isinstance(dimension, bool)
+                or not isinstance(dimension, (int, float))
+                or not isfinite(dimension)
+                or dimension <= 0
+            ):
+                raise ValueError(f"ProgressBar {name} must be positive")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("ProgressBar label must be a non-empty accessible name")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("ProgressBar theme must be a NativeTheme instance")
         self._node: LayoutNode | None = None
 
     @property
@@ -313,6 +322,8 @@ class ProgressBar:
         return (self.value - self.minimum) / (self.maximum - self.minimum)
 
     def set_value(self, value: float) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+            raise ValueError("ProgressBar value must be a finite number")
         clamped = min(self.maximum, max(self.minimum, float(value)))
         self.value = clamped
         if self._node is not None:
