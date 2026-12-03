@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from yuktara_ui.native import (
-    Avatar, Chip, FloatingActionButton, ListTile, NativeTheme,
+    Avatar, Chip, FloatingActionButton, ListTile, NativeTheme, ProgressBar,
 )
 
 
@@ -270,6 +270,29 @@ def test_disabled_list_tile_does_not_install_row_activation():
 
     assert tile.accessibility_disabled is True
     assert tile.on_click is None
+
+
+def test_progress_bar_validates_geometry_and_accessible_name():
+    with pytest.raises(ValueError, match="height"):
+        ProgressBar(height=0)
+    with pytest.raises(ValueError, match="accessible name"):
+        ProgressBar(label=" ")
+    with pytest.raises(TypeError, match="finite numbers"):
+        ProgressBar(maximum=float("inf"))
+
+
+def test_progress_bar_set_value_rejects_non_finite_and_updates_semantics():
+    bar = ProgressBar(value=25, minimum=0, maximum=50)
+    node = bar.build()
+
+    bar.set_value(40)
+    assert node.accessibility_range_value == 40
+    assert node.accessibility_value == "80%"
+
+    with pytest.raises(ValueError, match="finite number"):
+        bar.set_value(float("nan"))
+    with pytest.raises(ValueError, match="finite number"):
+        bar.set_value(True)
 
 
 def test_content_components_validate_inputs():
