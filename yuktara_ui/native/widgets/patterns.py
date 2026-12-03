@@ -302,7 +302,7 @@ class MetricCard:
             *children,
             spacing=self.theme.space_2,
             padding=self.theme.space_4,
-            background=self.theme.surface,
+            background=self.theme.surface_container_low,
             radius=self.theme.radius_medium,
             border_color=self.theme.outline_variant,
             border_width=1,
