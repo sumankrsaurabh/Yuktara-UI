@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import argparse
 import sys
+from io import BytesIO
 from math import ceil
 from pathlib import Path
+
+from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -61,12 +64,23 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
         LayoutTreePainter(
             renderer, default_text_color=theme.foreground
         ).paint(root, clear_color=theme.background)
+        rendered = Image.open(BytesIO(renderer.to_png_bytes())).convert("RGB")
+        background = Image.new("RGB", rendered.size, rendered.getpixel((0, 0)))
+        difference = ImageChops.difference(rendered, background).convert("L")
+        bounds = difference.point(
+            lambda value: 255 if value > 8 else 0
+        ).getbbox()
+        if bounds is not None:
+            # The layout engine's measured height includes unused flex space.
+            # Trim only the trailing blank canvas, retaining a comfortable margin.
+            content_bottom = min(height, bounds[3] + 48)
+            rendered = rendered.crop((0, 0, width, content_bottom))
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_bytes(renderer.to_png_bytes())
+        rendered.save(output, format="PNG")
     finally:
         renderer.release_gpu()
 
-    return width, height
+    return width, rendered.height
 
 
 def main() -> None:
