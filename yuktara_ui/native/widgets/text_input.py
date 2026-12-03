@@ -51,8 +51,6 @@ class TextField:
     """Single-line native text input with keyboard focus and editing."""
     value: str = ""
     placeholder: str = ""
-    label: str | None = None
-    error_text: str | None = None
     width: float = 240
     height: float | None = None
     on_change: Callable[[str], None] | None = None
@@ -68,6 +66,8 @@ class TextField:
     clipboard: object | None = field(default=None, repr=False, compare=False)
     text_input: object | None = field(default=None, repr=False, compare=False)
     key: str | None = None
+    label: str | None = None
+    error_text: str | None = None
 
     def __post_init__(self):
         if not isinstance(self.value, str) or not isinstance(self.placeholder, str):
