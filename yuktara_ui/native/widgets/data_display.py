@@ -629,20 +629,23 @@ class DataTable:
                 row_node.focus_ring_color = t.focus
                 row_node.focus_ring_width = 2.0
                 row_node.accessibility_actions = ("activate",)
-                resting_background = row_bg
-                if not selected:
-                    row_node.on_pointer_enter = lambda _event=None, node=row_node: setattr(
-                        node, "background", t.surface_container_low
-                    )
-                    row_node.on_pointer_down = lambda _event=None, node=row_node: setattr(
-                        node, "background", t.surface_container
-                    )
-                    row_node.on_pointer_up = lambda _event=None, node=row_node: setattr(
-                        node, "background", t.surface_container_low
-                    )
-                    row_node.on_pointer_leave = lambda _event=None, node=row_node, bg=resting_background: setattr(
-                        node, "background", bg
-                    )
+
+                def sync_row_surface(state="idle", node=row_node, index=row_idx):
+                    if self.selected_row == index:
+                        node.background = t.primary_soft
+                    elif state == "hover":
+                        node.background = t.surface_container_low
+                    elif state == "pressed":
+                        node.background = t.surface_container
+                    else:
+                        node.background = (
+                            t.surface if index % 2 == 0 else t.surface_container_lowest
+                        )
+
+                row_node.on_pointer_enter = lambda _event=None, sync=sync_row_surface: sync("hover")
+                row_node.on_pointer_down = lambda _event=None, sync=sync_row_surface: sync("pressed")
+                row_node.on_pointer_up = lambda _event=None, sync=sync_row_surface: sync("hover")
+                row_node.on_pointer_leave = lambda _event=None, sync=sync_row_surface: sync("idle")
             self._row_nodes.append(row_node)
             body_rows.append(row_node)
 
