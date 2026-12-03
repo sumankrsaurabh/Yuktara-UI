@@ -414,6 +414,10 @@ class DatePicker:
             self._message_node.text = message
             self._message_node.text_color = self.theme.danger if error else self.theme.muted
             self._message_node.accessibility_label = message
+        elif self._message_node is not None and not message:
+            if self._root is not None and self._message_node in self._root.children:
+                self._root.children.remove(self._message_node)
+            self._message_node = None
         elif message and self._root is not None:
             self._message_node = _text_node(
                 message,
