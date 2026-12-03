@@ -269,10 +269,10 @@ class Chip:
             pill.on_pointer_enter = lambda _event=None: setattr(
                 pill,
                 "background",
-                _blend_argb(resting_background, 0.92),
+                _state_layer_argb(resting_background, fg, "hover"),
             )
             pill.on_pointer_down = lambda _event=None: setattr(
-                pill, "background", _blend_argb(resting_background, 0.82)
+                pill, "background", _state_layer_argb(resting_background, fg, "pressed")
             )
             pill.on_pointer_up = lambda _event=None: setattr(
                 pill, "background", resting_background
