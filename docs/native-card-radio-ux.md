@@ -60,8 +60,9 @@ move to the first and last option; Space confirms the active option. The whole
 option row, including its description, is clickable. Card-style options use
 the radio dot, selected border and surface tint together, so selection is not
 communicated by color alone. Hover, pressed, focus, disabled and error states
-are distinct. The group label is announced as the radiogroup name and each
-option exposes its label and optional description.
+are distinct. The group label is announced as the radiogroup name, its value mirrors the
+currently selected option, and each option exposes its label and optional
+description.
 
 Prefer a vertical stack for most groups. Use a horizontal layout only for short
 labels and compact option sets. For long option lists, use a dropdown or
