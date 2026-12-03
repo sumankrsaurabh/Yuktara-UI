@@ -69,6 +69,10 @@ def test_runtime_diagnostics_track_frames_resizes_and_immutable_timings():
     assert diagnostics.last_layout_ns >= 0
     assert diagnostics.last_overlay_layout_ns >= 0
     assert diagnostics.last_paint_ns >= 0
+    assert diagnostics.last_measure_calls == 1
+    assert diagnostics.last_arrange_calls == 1
+    assert diagnostics.total_measure_calls == 2
+    assert diagnostics.total_arrange_calls == 2
     assert diagnostics.last_frame_ns >= 0
     assert diagnostics.total_frame_ns >= diagnostics.last_frame_ns
     assert diagnostics.max_frame_ns >= diagnostics.last_frame_ns

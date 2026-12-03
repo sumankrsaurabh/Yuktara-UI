@@ -64,6 +64,10 @@ class RuntimeDiagnostics:
     last_layout_ns: int = 0
     last_overlay_layout_ns: int = 0
     last_paint_ns: int = 0
+    last_measure_calls: int = 0
+    last_arrange_calls: int = 0
+    total_measure_calls: int = 0
+    total_arrange_calls: int = 0
     last_frame_ns: int = 0
     total_frame_ns: int = 0
     max_frame_ns: int = 0
@@ -558,6 +562,8 @@ class NativeRuntime:
         try:
             while True:
                 self._pending_render = False
+                measure_calls_before = self.layout_engine.measure_calls
+                arrange_calls_before = self.layout_engine.arrange_calls
                 layout_started_ns = perf_counter_ns()
                 self.layout_engine.layout(self.root, Rect(0, 0, self.width, self.height))
                 layout_ns = perf_counter_ns() - layout_started_ns
@@ -565,6 +571,8 @@ class NativeRuntime:
                 overlay_layout_started_ns = perf_counter_ns()
                 self.overlays.layout(self.layout_engine, self.width, self.height)
                 overlay_layout_ns = perf_counter_ns() - overlay_layout_started_ns
+                measure_calls = self.layout_engine.measure_calls - measure_calls_before
+                arrange_calls = self.layout_engine.arrange_calls - arrange_calls_before
 
                 paint_started_ns = perf_counter_ns()
                 self.painter.paint(self.root, clear_color=self.clear_color)
@@ -580,6 +588,14 @@ class NativeRuntime:
                     last_layout_ns=layout_ns,
                     last_overlay_layout_ns=overlay_layout_ns,
                     last_paint_ns=paint_ns,
+                    last_measure_calls=measure_calls,
+                    last_arrange_calls=arrange_calls,
+                    total_measure_calls=(
+                        self._diagnostics.total_measure_calls + measure_calls
+                    ),
+                    total_arrange_calls=(
+                        self._diagnostics.total_arrange_calls + arrange_calls
+                    ),
                 )
                 if not self._pending_render:
                     break

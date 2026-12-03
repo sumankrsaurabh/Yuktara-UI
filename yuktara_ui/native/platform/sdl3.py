@@ -1222,8 +1222,12 @@ class SDL3Window:
                 if not running or runtime.quit_requested:
                     break
                 render_count = getattr(runtime, "frame_count", None)
+                # A bounded run is also used by headless smoke tests. Force
+                # presentation on each loop iteration so a static scene cannot
+                # become idle before max_frames is reached.
                 frame_dirty = (
-                    last_presented_render_count is None
+                    max_frames is not None
+                    or last_presented_render_count is None
                     or render_count is None
                     or render_count != last_presented_render_count
                 )
