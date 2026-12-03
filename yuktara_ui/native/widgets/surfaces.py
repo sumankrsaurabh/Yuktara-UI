@@ -368,7 +368,7 @@ class AppBar:
 
 @dataclass
 class Card:
-    """Content container with semantic fills."""
+    """Themed content surface with optional accessible card interaction."""
     children: Sequence[object] = ()
     padding: float | Insets | None = None
     spacing: float | None = None
@@ -378,6 +378,11 @@ class Card:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     variant: str | None = None
     key: str | None = None
+    on_click: Callable[[object], None] | None = None
+    accessibility_label: str | None = None
+    accessibility_hint: str | None = None
+    selected: bool = False
+    disabled: bool = False
 
     VARIANTS = frozenset({"outlined", "filled", "flat", "elevated", "glass"})
 
@@ -386,6 +391,12 @@ class Card:
             raise ValueError(f"Unsupported card variant: {self.variant}")
         if not isinstance(self.bordered, bool):
             raise TypeError("Card bordered must be a boolean")
+        if not isinstance(self.selected, bool) or not isinstance(self.disabled, bool):
+            raise TypeError("Card selected and disabled must be booleans")
+        if self.on_click is not None and not callable(self.on_click):
+            raise TypeError("Card on_click must be callable")
+        if self.on_click is not None and not self.accessibility_label:
+            raise ValueError("Interactive cards require an accessibility_label")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         r = _rules(self.theme)
@@ -409,41 +420,69 @@ class Card:
             "elevated": t.surface_container_high,
             "glass": t.glass_surface,
         }
-        has_border = (
-            variant in {"outlined", "glass"}
-            if self.variant is not None else self.bordered
-        )
-        border_color = (
-            t.glass_border if variant == "glass" else
+        has_border = variant in {"outlined", "glass"} if self.variant is not None else self.bordered
+        border_color = t.glass_border if variant == "glass" else (
             t.outline_variant if self.variant is not None else t.border
         )
         border_width = 1.5 if variant == "glass" else 1 if has_border else 0
+        base_background = self.background if self.background is not None else backgrounds[variant]
+        base_radius = self.radius if self.radius is not None else nested_radius(
+            t.radius_extra_large if variant == "glass" else t.radius_small,
+            min(self.padding.top, self.padding.right, self.padding.bottom, self.padding.left),
+        )
         node = LayoutNode.column(
             *[_node(child) for child in self.children],
             spacing=self.spacing,
             padding=self.padding,
-            background=self.background if self.background is not None else backgrounds[variant],
-            radius=(
-                    self.radius
-                    if self.radius is not None
-                    else nested_radius(
-                        t.radius_extra_large
-                        if variant == "glass"
-                        else t.radius_small,
-                        min(
-                            self.padding.top,
-                            self.padding.right,
-                            self.padding.bottom,
-                            self.padding.left,
-                        ),
-                    )
-                ),
-            border_color=border_color if has_border else None,
-                border_width=border_width,
+            background=t.primary_soft if self.selected else base_background,
+            radius=base_radius,
+            border_color=t.primary if self.selected else (border_color if has_border else None),
+            border_width=2.0 if self.selected else border_width,
             cross_align=Alignment.STRETCH,
             key=self.key,
-            accessibility_role="group",
+            accessibility_role="button" if self.on_click is not None else "group",
+            accessibility_label=self.accessibility_label,
+            accessibility_hint=self.accessibility_hint,
+            accessibility_disabled=self.disabled,
+            accessibility_selected=self.selected,
+            on_click=None if self.on_click is None or self.disabled else lambda event: self.on_click(event),
         )
+        if self.on_click is not None:
+            node.focus_ring_color = t.focus
+            node.focus_ring_width = 2.0
+            if not self.disabled:
+                state = {"hovered": False}
+
+                def sync(interaction="idle"):
+                    if self.selected:
+                        node.background, node.border_color, node.border_width = t.primary_soft, t.primary, 2.0
+                    elif interaction == "hover":
+                        node.background, node.border_color, node.border_width = t.surface_container_low, t.primary, 1.5
+                    elif interaction == "pressed":
+                        node.background, node.border_color, node.border_width = t.surface_container_high, t.primary, 1.5
+                    else:
+                        node.background = base_background
+                        node.border_color = border_color if has_border else None
+                        node.border_width = border_width
+
+                def pointer_enter(_event=None):
+                    state["hovered"] = True
+                    sync("hover")
+
+                def pointer_leave(_event=None):
+                    state["hovered"] = False
+                    sync("idle")
+
+                def pointer_down(_event=None):
+                    sync("pressed")
+
+                def pointer_up(_event=None):
+                    sync("hover" if state["hovered"] else "idle")
+
+                node.on_pointer_enter = pointer_enter
+                node.on_pointer_leave = pointer_leave
+                node.on_pointer_down = pointer_down
+                node.on_pointer_up = pointer_up
         if variant == "glass":
             node.backdrop_blur = 18.0
         return node
