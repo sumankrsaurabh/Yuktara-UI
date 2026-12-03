@@ -864,7 +864,7 @@ class RadioGroup:
                 node.on_pointer_enter = lambda _event=None, fn=set_interaction: fn("hover")
                 node.on_pointer_leave = lambda _event=None, fn=set_interaction: fn("idle")
                 node.on_pointer_down = lambda _event=None, fn=set_interaction: fn("pressed")
-                node.on_pointer_up = lambda _event=None, fn=set_interaction: fn("hover" if self._option_interactions.get(option) == "hover" else "idle")
+                node.on_pointer_up = lambda _event=None, value=option: set_interaction("hover" if self._option_interactions.get(value) == "hover" else "idle")
             option_nodes.append(node)
 
         factory = LayoutNode.row if self.direction == "row" else LayoutNode.column
