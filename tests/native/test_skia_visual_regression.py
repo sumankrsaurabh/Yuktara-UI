@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, RadioGroup, Rect, Switch, TextField
+from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, RadioGroup, Rect, SegmentedControl, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -185,4 +185,26 @@ def test_skia_rasterizes_real_radio_group_selection(palette, scheme, value, expe
     expected_color = getattr(theme, expected_role)
     sample_x = int(indicator.bounds.x + indicator.bounds.width / 2)
     sample_y = int(indicator.bounds.y + indicator.bounds.height / 2)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("value", "option", "color_role"),
+    (("A", "A", "surface"), ("A", "B", "surface_variant")),
+)
+def test_skia_rasterizes_real_segmented_control_surfaces(palette, scheme, value, option, color_role):
+    """Verify selected and unselected segment fills reach Skia CPU pixels."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    control = SegmentedControl(("A", "B"), value=value, theme=theme)
+    root = control.build()
+    segment = control._nodes[option]
+    rendered = _render(root, theme, size=(160, 64))
+
+    expected_color = getattr(theme, color_role)
+    assert segment.background == expected_color
+    # Sample inside the segment's padded background, away from its label glyph.
+    sample_x = int(segment.bounds.x + 4)
+    sample_y = int(segment.bounds.y + segment.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
