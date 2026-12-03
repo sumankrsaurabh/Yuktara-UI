@@ -347,3 +347,28 @@ def test_radio_group_is_one_tab_stop_and_arrow_keys_select_options():
     assert root.children[1].focus_visible is True
     assert root.children[0].accessibility_selected is False
     assert root.children[1].accessibility_selected is True
+
+
+def test_card_clicks_through_content_and_keeps_one_keyboard_stop():
+    calls = []
+    node = Card(
+        (Label("Open details"),), on_click=lambda _event: calls.append("open"),
+        accessibility_label="Open details",
+    ).build()
+    LayoutEngine().layout(node, Rect(0, 0, 300, 120))
+    label = node.children[0]
+    dispatcher = InputDispatcher(node)
+    x, y = label.bounds.x + 2, label.bounds.y + 2
+    dispatcher.dispatch(InputEvent(EventType.POINTER_DOWN, pointer=PointerEvent(x=x, y=y, button=1)))
+    dispatcher.dispatch(InputEvent(EventType.POINTER_UP, pointer=PointerEvent(x=x, y=y, button=1)))
+    assert calls == ["open"]
+    assert dispatcher.focused is node
+    assert dispatcher._focusables() == [node]
+
+
+def test_selected_card_adds_non_color_selection_marker():
+    node = Card((Label("Selected plan"),), selected=True).build()
+    marker = node.children[-1]
+    assert marker.text == "✓"
+    assert marker.accessibility_hidden is True
+    assert node.accessibility_selected is True
