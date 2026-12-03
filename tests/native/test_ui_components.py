@@ -372,3 +372,31 @@ def test_selected_card_adds_non_color_selection_marker():
     assert marker.text == "✓"
     assert marker.accessibility_hidden is True
     assert node.accessibility_selected is True
+
+
+def test_clickable_card_rejects_nested_interactive_controls():
+    with pytest.raises(ValueError, match="nested interactive controls"):
+        Card(
+            (Button("Inner action", on_click=lambda _event: None),),
+            on_click=lambda _event: None,
+            accessibility_label="Open card",
+        ).build()
+
+
+def test_radio_card_selects_from_the_option_description_hit_area():
+    group = RadioGroup(
+        ("Basic", "Pro"),
+        value="Basic",
+        descriptions={"Basic": "For personal use", "Pro": "For teams"},
+        card_style=True,
+    )
+    root = group.build()
+    LayoutEngine().layout(root, Rect(0, 0, 420, 240))
+    pro = root.children[1]
+    description = pro.children[1].children[1]
+    dispatcher = InputDispatcher(root)
+    x, y = description.bounds.x + 2, description.bounds.y + 2
+    dispatcher.dispatch(InputEvent(EventType.POINTER_DOWN, pointer=PointerEvent(x=x, y=y, button=1)))
+    dispatcher.dispatch(InputEvent(EventType.POINTER_UP, pointer=PointerEvent(x=x, y=y, button=1)))
+    assert group.value == "Pro"
+    assert pro.accessibility_selected is True
