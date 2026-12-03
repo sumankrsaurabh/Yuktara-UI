@@ -255,7 +255,7 @@ _HIGH_CONTRAST_OVERRIDES = {
         "outline": "#000000", "outline_variant": "#404040", "primary": "#0033A0",
         "info": "#0033A0", "success": "#0B5D36", "warning": "#6B3A00",
         "warning_text": "#5A3000", "danger": "#8F1111", "secondary": "#1F2937",
-        "tertiary": "#4C2A9E", "focus": "#0000D6", "disabled_text": "#505050",
+        "tertiary": "#4C2A9E", "on_tertiary": "#FFFFFF", "focus": "#0000D6", "disabled_text": "#505050",
         "disabled_surface": "#E6E6E6",
     }),
     "dark": _overrides({
@@ -264,7 +264,7 @@ _HIGH_CONTRAST_OVERRIDES = {
         "outline": "#FFFFFF", "outline_variant": "#BFBFBF", "primary": "#9EC1FF",
         "info": "#9EC1FF", "success": "#8FE8B7", "warning": "#FFE08A",
         "warning_text": "#FFE08A", "danger": "#FFB3AD", "secondary": "#E6E6E6",
-        "tertiary": "#D6C2FF", "focus": "#FFD60A", "disabled_text": "#B0B0B0",
+        "tertiary": "#D6C2FF", "on_tertiary": "#271B43", "focus": "#FFD60A", "disabled_text": "#B0B0B0",
         "disabled_surface": "#1F1F1F",
     }),
 }
