@@ -210,8 +210,6 @@ class Tabs:
                 node.focus_ring_color = self.theme.focus
                 node.focus_ring_width = 2
 
-                pointer_state = {"hovered": False}
-
                 def sync_surface(state="idle", target=node, tab=item):
                     if tab.label == self.value:
                         target.background = self.theme.primary_soft
