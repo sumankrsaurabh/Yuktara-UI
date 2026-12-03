@@ -142,8 +142,11 @@ def test_table_builds_accessible_weighted_rows_and_cells():
         striped=True, theme=theme,
     ).build()
     assert table.accessibility_role == "table"
-    assert table.background == theme.surface
+    assert table.background == theme.surface_container_low
     assert table.radius == theme.radius_small
+    assert table.children[0].children[0].background == theme.surface_container
+    assert table.children[1].children[0].background == theme.surface
+    assert table.children[2].children[0].background == theme.surface_container_low
     assert len(table.children) == 3
     assert table.children[0].accessibility_role == "row"
     assert table.children[0].children[0].accessibility_role == "columnheader"
