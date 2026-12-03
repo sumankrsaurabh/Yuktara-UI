@@ -311,7 +311,7 @@ class Calendar:
 
 @dataclass
 class DatePicker:
-    """Inline expandable date picker. The selected value is a ``datetime.date``."""
+    """Editable date field with an optional anchored calendar popover."""
     value: date | str | None = None
     placeholder: str = "Select date"
     min_date: date | None = None
@@ -323,6 +323,12 @@ class DatePicker:
     disabled: bool = False
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    label: str | None = None
+    helper_text: str | None = None
+    error_text: str | None = None
+    date_format: str = "%Y-%m-%d"
+    overlay_manager: object | None = None
+    clearable: bool = True
 
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
@@ -344,75 +350,261 @@ class DatePicker:
             raise ValueError("DatePicker value is outside the allowed date range")
         if isinstance(self.first_weekday, bool) or self.first_weekday not in range(7):
             raise ValueError("first_weekday must be between 0 (Monday) and 6 (Sunday)")
-        object.__setattr__(
-            self,
-            "width",
-            _positive_number(r.calendar_width if self.width is None else self.width, "DatePicker width"),
-        )
-        if not isinstance(self.expanded, bool) or not isinstance(self.disabled, bool):
-            raise TypeError("expanded and disabled must be booleans")
+        if not isinstance(self.date_format, str) or not self.date_format.strip():
+            raise ValueError("date_format must be a non-empty strftime format")
+        try:
+            date(2026, 3, 14).strftime(self.date_format)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("date_format must be a valid strftime format") from exc
+        for name in ("label", "helper_text", "error_text"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{name} must be a non-empty string when provided")
+        if not isinstance(self.expanded, bool) or not isinstance(self.disabled, bool) or not isinstance(self.clearable, bool):
+            raise TypeError("expanded, disabled and clearable must be booleans")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable")
+        object.__setattr__(
+            self, "width",
+            _positive_number(r.calendar_width if self.width is None else self.width, "DatePicker width"),
+        )
         if self.disabled:
             self.expanded = False
+        self.is_open = bool(self.expanded)
         self._root: LayoutNode | None = None
+        self._trigger: LayoutNode | None = None
+        self._field: TextField | None = None
+        self._message_node: LayoutNode | None = None
+        self._overlay_handle = None
+        self._draft = self._formatted_value()
+        self._validation_error: str | None = None
+        if self.overlay_manager is not None:
+            self._validate_overlay_manager(self.overlay_manager)
+
+    def _formatted_value(self) -> str:
+        return self.value.strftime(self.date_format) if self.value else ""
+
+    @staticmethod
+    def _validate_overlay_manager(manager):
+        if not callable(getattr(manager, "show_popover", None)) or not callable(getattr(manager, "dismiss", None)):
+            raise TypeError("overlay_manager must provide show_popover() and dismiss()")
+
+    def attach_overlay_manager(self, manager):
+        if manager is not None:
+            self._validate_overlay_manager(manager)
+        was_open = self.is_open
+        if was_open:
+            self._set_open(False)
+        self.overlay_manager = manager
+        if was_open:
+            self._set_open(True)
+        return self
+
+    def _set_message(self, message: str | None, *, error: bool = False) -> None:
+        self._validation_error = message if error else None
+        if self._message_node is not None and message:
+            self._message_node.text = message
+            self._message_node.text_color = self.theme.danger if error else self.theme.muted
+            self._message_node.accessibility_label = message
+
+    def _typed_changed(self, value: str) -> None:
+        self._draft = value
+        candidate = None
+        try:
+            candidate = datetime.strptime(value.strip(), self.date_format).date()
+        except (ValueError, TypeError):
+            self._set_message("Enter a valid date in the shown format.", error=True)
+            return
+        if (self.min_date and candidate < self.min_date) or (self.max_date and candidate > self.max_date):
+            self._set_message("Date is outside the allowed range.", error=True)
+            return
+        self._set_message(self.helper_text, error=False)
+        changed = candidate != self.value
+        self.value = candidate
+        if changed and self.on_change is not None:
+            self.on_change(candidate)
+
+    def _typed_submit(self, _value: str) -> None:
+        self._typed_changed(self._draft)
+        if self._validation_error is None:
+            self._set_open(False)
 
     def _picked(self, value: date) -> None:
         if self.disabled:
             return
         self.value = value
-        self.expanded = False
-        self._sync()
+        self._draft = self._formatted_value()
+        self._set_message(self.helper_text, error=False)
+        if self._field is not None:
+            self._field.value = self._draft
+            self._field.cursor = len(self._draft)
+            self._field.anchor = self._field.cursor
+            self._field._sync_node()
+        self._set_open(False)
         if self.on_change is not None:
             self.on_change(value)
 
-    def _toggle(self, _event=None) -> None:
-        if self.disabled:
+    def _clear(self, _event=None) -> None:
+        if self.disabled or not self.clearable:
             return
-        self.expanded = not self.expanded
-        self._sync()
+        self.value = None
+        self._draft = ""
+        self._set_message(self.helper_text, error=False)
+        if self._field is not None:
+            self._field.value = ""
+            self._field.cursor = self._field.anchor = 0
+            self._field._sync_node()
+
+    def _set_open(self, opened: bool) -> None:
+        opened = bool(opened)
+        if self.disabled or opened == self.is_open:
+            return
+        if self.overlay_manager is None:
+            self.is_open = opened
+            self.expanded = opened
+            if self._root is not None:
+                self._sync()
+            return
+        if opened:
+            from .overlays import Popover
+            self.is_open = self.expanded = True
+            calendar = self._calendar_content()
+            popover = Popover(
+                calendar,
+                width=self.width,
+                padding=_rules(self.theme).space(2),
+                spacing=0,
+                theme=self.theme,
+            )
+            try:
+                self._overlay_handle = self.overlay_manager.show_popover(
+                    popover,
+                    anchor=self._trigger,
+                    placement="bottom",
+                    on_dismiss=self._overlay_dismissed,
+                )
+            except Exception:
+                self._overlay_dismissed("show-failed")
+                raise
+        else:
+            self.is_open = self.expanded = False
+            handle = self._overlay_handle
+            self._overlay_handle = None
+            if handle is not None:
+                self.overlay_manager.dismiss(handle, reason="programmatic")
+            if self._trigger is not None:
+                self._trigger.accessibility_expanded = False
+
+    def _overlay_dismissed(self, _reason="programmatic") -> None:
+        self._overlay_handle = None
+        self.is_open = self.expanded = False
+        if self._trigger is not None:
+            self._trigger.accessibility_expanded = False
+
+    def _toggle(self, _event=None) -> None:
+        self._set_open(not self.is_open)
+
+    def _calendar_content(self) -> LayoutNode:
+        calendar = Calendar(
+            value=self.value,
+            min_date=self.min_date,
+            max_date=self.max_date,
+            on_change=self._picked,
+            first_weekday=self.first_weekday,
+            width=self.width,
+            theme=self.theme,
+        ).build()
+        actions = [
+            Button("Today", variant="text", on_click=lambda _event=None: self._picked(date.today()), theme=self.theme).build(),
+        ]
+        if self.clearable:
+            actions.append(Button("Clear", variant="text", on_click=self._clear, theme=self.theme).build())
+        calendar.children.append(
+            LayoutNode.row(*actions, spacing=_rules(self.theme).space(2), width=calendar.width)
+        )
+        return calendar
 
     def _sync(self) -> None:
         if self._root is None:
             return
-        label = self.value.isoformat() if self.value else self.placeholder
-        trigger = Button(
-            label,
-            on_click=self._toggle,
-            variant="outline",
-            trailing_icon="chevron-up" if self.expanded else "chevron-down",
+        self._field = TextField(
+            value=self._draft,
+            placeholder=self.placeholder,
+            width=max(1.0, self.width - self.theme.control_height_medium - self.theme.space_2),
+            on_change=self._typed_changed,
+            on_submit=self._typed_submit,
             disabled=self.disabled,
             theme=self.theme,
+        )
+        field_node = self._field.build()
+        field_node.accessibility_label = self.label or self.placeholder
+        field_node.accessibility_value = self._draft or None
+        field_node.on_click = self._toggle
+        icon = IconButton(
+            "calendar-days", "Open calendar",
+            on_click=self._toggle, disabled=self.disabled, theme=self.theme,
         ).build()
-        trigger.width = self.width
-        trigger.accessibility_label = self.placeholder
-        trigger.accessibility_value = self.value.isoformat() if self.value else None
-        trigger.accessibility_expanded = self.expanded
-        children = [trigger]
-        if self.expanded and not self.disabled:
-            children.append(
-                Calendar(
-                    value=self.value,
-                    min_date=self.min_date,
-                    max_date=self.max_date,
-                    on_change=self._picked,
-                    first_weekday=self.first_weekday,
-                    width=self.width,
-                    theme=self.theme,
-                ).build()
+        self._trigger = LayoutNode.row(
+            field_node, icon,
+            spacing=_rules(self.theme).space(1),
+            width=self.width,
+            cross_align=Alignment.CENTER,
+            accessibility_role="group",
+            accessibility_label=self.label or self.placeholder,
+            accessibility_expanded=self.is_open,
+        )
+        self._trigger.on_click = self._toggle
+        self._trigger.on_key_down = None if self.disabled else self._trigger_key_down
+        children = []
+        if self.label:
+            children.append(_text_node(
+                self.label, color=self.theme.foreground,
+                size=self.theme.type_label_large, font=self.theme.font, wrap=False,
+            ))
+        children.append(self._trigger)
+        message = self.error_text or self._validation_error or self.helper_text
+        if message:
+            self._message_node = _text_node(
+                message,
+                color=self.theme.danger if self.error_text or self._validation_error else self.theme.muted,
+                size=self.theme.type_body_small,
+                font=self.theme.font,
+                wrap=True,
             )
+            children.append(self._message_node)
+        else:
+            self._message_node = None
+        if self.is_open and self.overlay_manager is None:
+            children.append(self._calendar_content())
         self._root.children = children
+        if self.is_open and self.overlay_manager is not None and self._overlay_handle is None:
+            self._set_open(True)
+
+    def _trigger_key_down(self, event) -> bool:
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", key)
+        mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+        if _unmodified(mod) and code in _ACTIVATE_KEYS:
+            self._toggle()
+            return True
+        if _unmodified(mod) and code == _KEY_ESCAPE and self.is_open:
+            self._set_open(False)
+            return True
+        return False
 
     def build(self) -> LayoutNode:
-        r = _rules(self.theme)
+        was_open = self.is_open
         self._root = LayoutNode.column(
-            spacing=r.space(2),
+            spacing=_rules(self.theme).space(2),
             width=self.width,
             key=self.key,
             accessibility_role="group",
-            accessibility_label="Date picker",
+            accessibility_label=self.label or self.placeholder,
         )
+        self.is_open = self.expanded = False
         self._sync()
+        if was_open:
+            self._set_open(True)
         return self._root
 
 
