@@ -553,6 +553,27 @@ def test_tabs_support_widget_content_and_disabled_tabs():
         Tabs(("A",), value="B")
 
 
+@pytest.mark.parametrize(
+    "theme",
+    [
+        NativeTheme.for_palette("teal", "light"),
+        NativeTheme.for_palette("teal", "dark"),
+        NativeTheme.for_palette("blue", "light"),
+        NativeTheme.for_palette("blue", "dark"),
+    ],
+)
+def test_dropdown_and_segmented_control_use_semantic_selection_surfaces(theme):
+    dropdown = Dropdown(("One", "Two"), value="One", theme=theme)
+    options = dropdown._option_nodes()
+    assert options[0].background == theme.surface_container
+    assert options[1].background == theme.surface
+
+    segmented = SegmentedControl(("One", "Two"), theme=theme).build()
+    assert segmented.background == theme.surface_container
+    assert segmented.children[0].background == theme.surface
+    assert segmented.children[1].background == theme.surface_container
+
+
 def test_segmented_control_selects_mutually_exclusive_option():
     changes = []
     control = SegmentedControl(("Day", "Week", "Month"), value="Day", on_change=changes.append)
