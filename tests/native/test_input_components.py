@@ -592,7 +592,8 @@ def test_focused_state_is_exposed_in_accessibility_snapshot():
 def test_mouse_focused_radio_keeps_semantics_without_keyboard_focus_ring():
     from yuktara_ui.native import RadioGroup
 
-    root = layout(RadioGroup(("Developer", "Admin"), value="Developer", direction="row").build())
+    group = RadioGroup(("Developer", "Admin"), value="Developer", direction="row")
+    root = layout(group.build())
     dispatcher = InputDispatcher(root)
     admin = root.children[1]
     x = admin.bounds.x + admin.bounds.width / 2
@@ -604,14 +605,17 @@ def test_mouse_focused_radio_keeps_semantics_without_keyboard_focus_ring():
     assert root.children[1].accessibility_selected is True
     assert root.children[0].accessibility_selected is False
     assert admin.accessibility_selected is True
-    assert dispatcher.focused is admin
+    assert dispatcher.focused is root
+    assert root.accessibility_focused is False
     assert admin.accessibility_focused is True
     assert admin.focus_visible is False
 
     dispatcher.dispatch(key(KEY_RIGHT))
-    assert dispatcher.focused is admin
+    assert dispatcher.focused is root
     assert root.children[0].accessibility_selected is True
-    assert admin.focus_visible is True
+    assert root.children[0].accessibility_focused is True
+    assert root.children[0].focus_visible is True
+    assert admin.focus_visible is False
 
 
 def test_mouse_focused_button_does_not_show_keyboard_focus_ring():
