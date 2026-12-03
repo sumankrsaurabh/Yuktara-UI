@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, RadioGroup, Rect, SegmentedControl, Switch, TextField
+from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -208,3 +208,22 @@ def test_skia_rasterizes_real_segmented_control_surfaces(palette, scheme, value,
     sample_x = int(segment.bounds.x + 4)
     sample_y = int(segment.bounds.y + segment.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("disabled", "active_role"),
+    ((False, "primary"), (True, "disabled_text")),
+)
+def test_skia_rasterizes_real_slider_track_and_active_fill(palette, scheme, disabled, active_role):
+    """Verify Slider active and inactive track pixels in the real Skia CPU path."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    slider = Slider(value=50, minimum=0, maximum=100, width=140, disabled=disabled, theme=theme)
+    root = slider.build()
+    rendered = _render(root, theme, size=(160, 64))
+
+    center_y = int(root.bounds.y + root.bounds.height / 2)
+    # These points are on either side of the thumb and away from rounded endpoints.
+    assert rendered.getpixel((30, center_y)) == _rgba(getattr(theme, active_role))
+    assert rendered.getpixel((110, center_y)) == _rgba(theme.border)
