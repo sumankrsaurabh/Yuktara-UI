@@ -40,7 +40,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
     for page in PAGES:
         content.append(
             column(
-                Text(page, role="h2"),
+                Text(page, role="h3"),
                 gallery._page(page),
                 spacing=16,
             )
