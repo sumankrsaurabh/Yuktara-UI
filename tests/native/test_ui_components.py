@@ -330,6 +330,7 @@ def test_card_selected_and_disabled_states_are_semantic():
     assert disabled.accessibility_disabled is True
     assert disabled.on_click is None
     assert disabled.on_pointer_enter is None
+    assert disabled.focus_ring_color is None
     with pytest.raises(ValueError):
         Card((Label("Missing name"),), on_click=lambda _event: None)
 
