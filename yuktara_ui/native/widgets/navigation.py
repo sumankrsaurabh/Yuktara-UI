@@ -417,10 +417,10 @@ class NavigationScaffold:
                 else:
                     target.background = None
 
-            node.on_pointer_enter = lambda _event=None: sync_item_surface("hover")
-            node.on_pointer_down = lambda _event=None: sync_item_surface("pressed")
-            node.on_pointer_up = lambda _event=None: sync_item_surface("hover")
-            node.on_pointer_leave = lambda _event=None: sync_item_surface("idle")
+            node.on_pointer_enter = lambda _event=None, sync=sync_item_surface: sync("hover")
+            node.on_pointer_down = lambda _event=None, sync=sync_item_surface: sync("pressed")
+            node.on_pointer_up = lambda _event=None, sync=sync_item_surface: sync("hover")
+            node.on_pointer_leave = lambda _event=None, sync=sync_item_surface: sync("idle")
         self._item_nodes.setdefault(self._key(item), []).append(node)
         return node
 
