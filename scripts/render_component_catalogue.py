@@ -1,21 +1,28 @@
 """Render the complete native component gallery to one tall PNG.
 
-This uses the same live component builders as examples/component_gallery.py and
-the Skia CPU renderer. The gallery examples intentionally use curated sample
-values (for example, selected controls) rather than claiming every widget is in
-an untouched/unconfigured state.
+The catalogue reuses the live component builders from the interactive gallery
+and paints their layout tree through the Skia CPU renderer. Some controls use
+curated sample values (such as selected/checked states), so this is a visual
+component overview rather than an untouched-state API reference.
 """
 from __future__ import annotations
 
 import argparse
+import sys
 from math import ceil
 from pathlib import Path
 
-from yuktara_ui import LayoutEngine, NativeTheme, Rect, Text, column
-from yuktara_ui.native.rendering import LayoutTreePainter
-from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = ROOT / "examples"
+sys.path.insert(0, str(EXAMPLES))
 
-from examples.component_gallery import ComponentGallery, PAGES
+from yuktara_ui import LayoutEngine, NativeTheme, Rect, Text, column  # noqa: E402
+from yuktara_ui.native.rendering import LayoutTreePainter  # noqa: E402
+from yuktara_ui.native.rendering.renderer import (  # noqa: E402
+    RenderSize,
+    SkiaRenderer,
+)
+from component_gallery import ComponentGallery, PAGES  # noqa: E402
 
 
 def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
@@ -26,7 +33,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
         Text("Yuktara UI", role="headline"),
         Text("Native component catalogue · all seven gallery categories", role="body"),
         Text(
-            "Skia CPU render · teal light theme · representative component examples",
+            "Skia CPU render · default light theme · representative component examples",
             role="caption",
         ),
     ]
@@ -41,9 +48,6 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
 
     root = column(*content, spacing=28, padding=32)
     engine = LayoutEngine()
-
-    # First pass measures the content with a generous finite height. The
-    # second pass uses the measured height, avoiding a clipped scroll viewport.
     engine.layout(root, Rect(0, 0, width, 24000))
     height = max(1, ceil(root.measured_size.height))
     if height > 24000:
