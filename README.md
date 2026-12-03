@@ -105,6 +105,16 @@ controls, layouts, data views, navigation, product patterns, and surfaces:
 python -m examples.component_gallery
 ```
 
+For a working desktop application built from the same controls, run Yuktara
+Flow, a local-first project planner with task search, due dates, notes, project
+progress, and a Material-inspired navigation layout:
+
+```bash
+python -m examples.yuktara_flow
+```
+
+Yuktara Flow stores its data in `~/.yuktara/deskflow.json`.
+
 ## Development checks
 
 ```bash

@@ -1,5 +1,11 @@
 # Yuktara UI native component library — 3.1 development
 
+For an integrated desktop application built from public widgets, run
+[`examples/yuktara_flow.py`](../examples/yuktara_flow.py). It combines task
+entry, search, project progress, notes, preferences and local persistence in a
+Material-inspired workspace. The separate component gallery is not part of the
+application flow.
+
 The adopted design and engineering requirements are documented in
 [UI Library Design Guidelines v1.0](ui-library-design-guidelines.md). That
 document is the target standard; this catalog describes the current native
