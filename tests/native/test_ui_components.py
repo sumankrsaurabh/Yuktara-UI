@@ -403,3 +403,9 @@ def test_radio_card_selects_from_the_option_description_hit_area():
     dispatcher.dispatch(InputEvent(EventType.POINTER_UP, pointer=PointerEvent(x=x, y=y, button=1)))
     assert group.value == "Pro"
     assert pro.accessibility_selected is True
+
+
+def test_disabled_radio_group_is_not_a_keyboard_tab_stop():
+    root = RadioGroup(("One", "Two"), disabled=True).build()
+    assert root.accessibility_disabled is True
+    assert InputDispatcher(root)._focusables() == []
