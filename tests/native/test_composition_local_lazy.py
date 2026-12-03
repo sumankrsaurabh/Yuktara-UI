@@ -85,6 +85,28 @@ def test_lazy_column_composes_only_window_and_keeps_locals_for_scroll_recomposit
     assert viewport.text_scroll_y == 50
 
 
+def test_lazy_column_spacing_is_included_once_in_virtual_content_extent():
+    composed = []
+    lazy = LazyColumn(
+        count=100,
+        item_content=lambda index: composed.append(index) or LayoutNode("text", text=str(index)),
+        item_height=10,
+        height=20,
+        spacing=5,
+        overscan=0,
+    )
+    viewport = lazy.build()
+
+    # 100 ten-point items plus 99 five-point gaps.
+    expected_extent = 100 * 10 + 99 * 5
+    assert viewport.children[-1].height == expected_extent - 2 * 10 - 2 * 5
+
+    lazy.scroll_to(10_000)
+    assert lazy.scroll_offset == expected_extent - 20
+    assert [node.text for node in viewport.children if node.kind == "text"] == ["98", "99"]
+    assert viewport.children[0].height == 98 * 15 - 5
+
+
 def test_lazy_column_empty_and_validation_edges():
     lazy = LazyColumn(count=0, item_content=lambda _index: None)
     assert lazy.build().children == []
