@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, LayoutEngine, NativeTheme, Rect
+from yuktara_ui.native import Button, Card, LayoutEngine, NativeTheme, Rect
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -80,3 +80,24 @@ def test_skia_rasterizes_real_primary_button_fill(palette, scheme):
     sample_x = max(1, min(6, int(button.background_bounds.width * 0.1)))
     sample_y = int(button.background_bounds.y + button.background_bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.primary)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("variant", "color_role"),
+    (
+        ("filled", "surface_container_low"),
+        ("elevated", "surface_container_high"),
+        ("outlined", "surface"),
+    ),
+)
+def test_skia_rasterizes_real_card_surface_variants(palette, scheme, variant, color_role):
+    """Check semantic card fills from real widget construction through Skia."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    card = Card((), variant=variant, theme=theme).build()
+    rendered = _render(card, theme)
+
+    expected_color = getattr(theme, color_role)
+    assert card.background == expected_color
+    assert rendered.getpixel((16, 32)) == _rgba(expected_color)
