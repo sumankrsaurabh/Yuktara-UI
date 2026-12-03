@@ -342,6 +342,32 @@ def test_tree_view_expands_and_selects_items():
     assert build_accessibility_tree(root).role == "tree"
 
 
+def test_tree_view_uses_shared_row_focus_and_pointer_hierarchy():
+    tree = TreeView([
+        TreeItem("Folder", children=(TreeItem("Child"),), key="folder"),
+        TreeItem("Locked", disabled=True, key="locked"),
+    ])
+    root = tree.build()
+    theme = tree.theme
+    folder, locked = root.children
+
+    assert root.background == theme.surface_container_low
+    assert folder.focus_ring_color == theme.focus
+    assert folder.focus_ring_width == 2.0
+    assert folder.accessibility_actions == ("activate",)
+    folder.on_pointer_enter(None)
+    assert folder.background == theme.surface_container_low
+    folder.on_pointer_down(None)
+    assert folder.background == theme.surface_container_high
+    folder.on_pointer_up(None)
+    assert folder.background == theme.surface_container_low
+    folder.on_pointer_leave(None)
+    assert folder.background is None
+
+    assert locked.focus_ring_color is None
+    assert locked.on_click is None
+
+
 def test_accordion_uses_vector_chevron_for_disclosure_state():
     from yuktara_ui.native import Accordion, AccordionItem
 
