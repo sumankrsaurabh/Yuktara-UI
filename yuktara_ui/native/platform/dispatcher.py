@@ -172,6 +172,8 @@ class InputDispatcher:
                 if node.accessibility_disabled:
                     continue
                 role = (node.accessibility_role or "").lower()
+                if role == "radio":
+                    continue
                 if (node.on_key_down is not None or node.on_text_input is not None
                         or (node.on_click is not None and role != "dialog-overlay")
                         or role in self.FOCUS_ROLES):
@@ -246,6 +248,8 @@ class InputDispatcher:
             if node.accessibility_disabled:
                 continue
             role = (node.accessibility_role or "").lower()
+            if role == "radio":
+                continue
             if (node.on_key_down is not None or node.on_text_input is not None
                     or (node.on_click is not None and role != "dialog-overlay")
                     or role in self.FOCUS_ROLES):
