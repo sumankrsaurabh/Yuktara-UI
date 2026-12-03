@@ -48,6 +48,27 @@ def test_button_variants_and_disabled_semantics():
         Button("Bad", variant="neon")
 
 
+def test_button_uses_consistent_semantic_state_layers():
+    theme = NativeTheme()
+    node = Button("Save", theme=theme).build()
+    resting = node.background
+    node.on_pointer_enter(None)
+    hover = node.background
+    node.on_pointer_down(None)
+    pressed = node.background
+    node.on_pointer_leave(None)
+    assert hover != resting
+    assert pressed != hover
+    assert node.background == resting
+
+    quiet = Button("Cancel", variant="ghost", theme=theme).build()
+    assert quiet.background is None
+    quiet.on_pointer_enter(None)
+    assert quiet.background == theme.primary_soft
+    quiet.on_pointer_down(None)
+    assert quiet.background == theme.secondary_soft
+
+
 def test_button_click_dispatches_once():
     calls = []
     node = Button("Save", on_click=lambda event: calls.append("saved")).build()
