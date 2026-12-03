@@ -28,11 +28,14 @@ the median and p95; do not use a single run as a release gate.
 
 ## Runtime diagnostics
 
-A running `NativeRuntime` already exposes an immutable diagnostics snapshot
-through `runtime.diagnostics`. It records frame count and the most recent,
-total and maximum frame, layout, overlay-layout and paint durations in
-nanoseconds. Capture these values while exercising a representative UI on
-physical hardware. The current render path still performs full-root layout and
+A running `NativeRuntime` exposes an immutable diagnostics snapshot through
+`runtime.diagnostics`. It records frame count and the most recent, total and
+maximum frame, layout, overlay-layout and paint durations in nanoseconds. It
+also reports `last_measure_calls` and `last_arrange_calls` for the most recent
+render pass, plus cumulative `total_measure_calls` and `total_arrange_calls`.
+These counters include root and overlay layout work and quantify how much of
+the retained tree the engine visits per frame. Capture these values while
+exercising a representative UI on physical hardware. The current render path still performs full-root layout and
 painting for each invalidated frame, so these phase timings are the baseline
 for deciding whether dirty-subtree layout, display-list caching, or damage
 regions are worthwhile.
