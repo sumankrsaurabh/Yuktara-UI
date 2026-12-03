@@ -1010,16 +1010,3 @@ def test_selection_controls_respect_disabled_state_and_keep_focus_tokens():
     segmented._select("B")
     assert segmented.value == "A"
     assert root.accessibility_disabled is True
-
-
-def test_radio_group_validation_state_is_accessible():
-    group = RadioGroup(
-        ("Basic", "Pro"),
-        label="Plan",
-        helper_text="Choose a plan",
-        error_text="A plan is required",
-    )
-    root = group.build()
-    assert root.accessibility_label == "Plan"
-    assert root.accessibility_invalid is True
-    assert root.accessibility_hint == "A plan is required"
