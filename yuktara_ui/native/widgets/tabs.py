@@ -161,6 +161,8 @@ class Tabs:
                 )
                 node.font_weight = "semibold" if selected else "medium"
                 node.accessibility_selected = selected
+                node.focus_ring_color = self.theme.focus
+                node.focus_ring_width = 2
                 node.accessibility_disabled = item.disabled
                 if move_focus:
                     node.accessibility_focused = selected
@@ -201,6 +203,8 @@ class Tabs:
             )
             if not item.disabled:
                 node.on_key_down = lambda event, label=item.label: self._tab_key(event, label)
+            node.focus_ring_color = self.theme.focus
+            node.focus_ring_width = 2
             self._tab_nodes[item.label] = node
             nodes.append(node)
         tablist = LayoutNode.row(
@@ -211,6 +215,8 @@ class Tabs:
             accessibility_label="Tabs",
             accessibility_orientation="horizontal",
         )
+        tablist.focus_ring_color = self.theme.focus
+        tablist.focus_ring_width = 2
         self._root = LayoutNode.column(
             tablist,
             self._content_node(),
