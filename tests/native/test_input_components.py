@@ -1010,3 +1010,10 @@ def test_selection_controls_respect_disabled_state_and_keep_focus_tokens():
     segmented._select("B")
     assert segmented.value == "A"
     assert root.accessibility_disabled is True
+
+
+def test_slider_uses_shared_keyboard_focus_ring():
+    theme = NativeTheme()
+    slider = Slider(value=25, theme=theme).build()
+    assert slider.focus_ring_color == theme.focus
+    assert slider.focus_ring_width == 2
