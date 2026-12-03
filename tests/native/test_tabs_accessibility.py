@@ -100,3 +100,47 @@ def test_tabs_use_shared_theme_metrics():
     assert tab.padding.top == theme.space_3
     assert tab.text_vertical_align == "center"
     assert tab.font_size == theme.type_label_large
+
+
+def test_tabs_apply_shared_focus_ring_to_tablist_and_each_tab():
+    theme = NativeTheme()
+    tabs = Tabs(["Overview", "Settings"], theme=theme)
+    root = tabs.build()
+    tablist = root.children[0]
+    assert tablist.focus_ring_color == theme.focus
+    assert tablist.focus_ring_width == 2
+    for tab in tablist.children:
+        assert tab.focus_ring_color == theme.focus
+        assert tab.focus_ring_width == 2
+
+
+def test_tabs_use_neutral_pointer_states_and_no_focus_ring_for_disabled_tabs():
+    theme = NativeTheme()
+    tabs = Tabs(
+        [TabItem("Overview"), TabItem("Locked", disabled=True), TabItem("Members")],
+        theme=theme,
+    )
+    tabs.build()
+    overview = tabs._tab_nodes["Overview"]
+    locked = tabs._tab_nodes["Locked"]
+
+    assert overview.focus_ring_color == theme.focus
+    assert overview.focus_ring_width == 2
+    assert locked.focus_ring_color is None
+    assert locked.focus_ring_width == 0
+
+    members = tabs._tab_nodes["Members"]
+    members.on_pointer_enter(None)
+    assert members.background == theme.surface_container_low
+    members.on_pointer_down(None)
+    assert members.background == theme.surface_container_high
+    members.on_pointer_up(None)
+    assert members.background == theme.surface_container_low
+    members.on_pointer_leave(None)
+    assert members.background is None
+
+    overview.on_pointer_enter(None)
+    overview.on_pointer_down(None)
+    assert overview.background == theme.primary_soft
+    overview.on_pointer_leave(None)
+    assert overview.background == theme.primary_soft

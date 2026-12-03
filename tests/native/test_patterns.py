@@ -90,6 +90,7 @@ def test_metric_card_exposes_its_value_and_supporting_context():
     assert node.children[1].text == "1250"
     assert node.children[1].accessibility_value == "1250"
     assert node.children[2].text == "+12% this month"
+    assert node.background == NativeTheme().surface_container_low
 
 
 @pytest.mark.parametrize(

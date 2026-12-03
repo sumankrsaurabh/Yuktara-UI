@@ -2,7 +2,7 @@ import pytest
 
 from yuktara_ui.native import (
     Button, ContextMenu, Dialog, MenuItem, NativeRuntime, Popover, TextField,
-    Toast, Tooltip, column,
+    NativeTheme, Toast, Tooltip, column,
 )
 from yuktara_ui.native.layout import LayoutNode, Point, Rect, Size
 from yuktara_ui.native.platform.events import EventType, InputEvent, KeyEvent, PointerEvent
@@ -131,6 +131,45 @@ def test_context_menu_items_invoke_callback_and_menu_clamps_to_viewport():
     assert runtime.overlays.entries == ()
     assert runtime.dispatcher.focused is None
     runtime.stop()
+
+
+def test_overlay_surfaces_follow_shared_surface_hierarchy():
+    theme = NativeTheme()
+    dialog = Dialog("Confirm", "Body", theme=theme).build()
+    popover = Popover("Actions", theme=theme).build()
+    menu = ContextMenu([MenuItem("Open")], theme=theme).build()
+    toast = Toast("Saved", theme=theme).build()
+
+    assert dialog.background == theme.surface_container_low
+    assert popover.background == theme.surface_container
+    assert menu.background == theme.surface_container
+    assert toast.background == theme.surface_container_high
+    assert dialog.border_color == theme.outline_variant
+    assert popover.border_color == theme.outline_variant
+    assert menu.border_color == theme.outline_variant
+
+
+def test_context_menu_has_distinct_hover_pressed_and_keyboard_focus_states():
+    theme = NativeTheme()
+    first, second = ContextMenu(
+        [MenuItem("Open"), MenuItem("Rename")], theme=theme
+    ).build().children
+
+    assert first.focus_ring_color == theme.focus
+    assert first.focus_ring_width == 2.0
+    first.on_pointer_enter(None)
+    assert first.background == theme.surface_container_low
+    assert first.accessibility_focused is False
+    first.on_pointer_down(None)
+    assert first.background == theme.surface_container_high
+    first.on_pointer_up(None)
+    assert first.background == theme.surface_container_low
+    first.on_focus(None)
+    assert first.background == theme.primary_soft
+    assert first.accessibility_focused is True
+    second.on_pointer_enter(None)
+    assert first.background is None
+    assert second.background == theme.surface_container_low
 
 
 def test_disabled_context_menu_item_has_no_click_handler():

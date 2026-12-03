@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Dropdown, NativeTheme, SegmentedControl, Slider, TabItem, Tabs, TextArea, TextField,
+    Calendar, Checkbox, DatePicker, Dropdown, NativeTheme, RadioGroup, SegmentedControl, Slider, Switch, TabItem, Tabs, TextArea, TextField,
     build_accessibility_tree, column, OverlayManager,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -71,6 +71,45 @@ def test_text_inputs_use_shared_insets_and_align_single_line_text_center():
         assert node.padding.left == node.padding.right == 16
     assert field.text_vertical_align == "center"
     assert area.text_vertical_align == "start"
+
+
+def test_text_field_uses_label_and_semantic_validation_state():
+    theme = NativeTheme()
+    field = TextField(
+        placeholder="name@example.com",
+        label="Email address",
+        error_text="Enter a valid email address",
+        theme=theme,
+    )
+    node = field.build()
+
+    assert node.accessibility_label == "Email address"
+    assert node.accessibility_invalid is True
+    assert node.accessibility_hint == "Enter a valid email address"
+    assert node.border_color == theme.danger
+    assert node.border_width == 2
+    assert node.focus_ring_color == theme.focus
+
+    field._focus()
+    assert node.border_color == theme.danger
+    assert node.focus_ring_color == theme.focus
+    field._pointer_enter()
+    field._blur()
+    assert node.border_color == theme.danger
+    assert node.accessibility_invalid is True
+
+
+def test_text_area_and_secure_field_inherit_field_semantics():
+    from yuktara_ui.native import SecureField
+
+    area = TextArea(label="Description", error_text="Required").build()
+    password = SecureField(label="Password", error_text="Too short").build()
+
+    assert area.accessibility_label == "Description"
+    assert area.accessibility_invalid is True
+    assert password.accessibility_label == "Password"
+    assert password.accessibility_invalid is True
+    assert password.accessibility_value == ""
 
 
 def test_text_field_hover_uses_outline_and_focus_keeps_focus_color():
@@ -280,6 +319,47 @@ def test_dropdown_focus_and_hover_states_are_distinct():
     assert header.border_width == 1
 
 
+def test_dropdown_exposes_shared_focus_ring_and_accessible_validation():
+    theme = NativeTheme()
+    dropdown = Dropdown(
+        ("Personal", "Business"),
+        label="Account type",
+        helper_text="Choose the type of account",
+        error_text="Select an account type",
+        theme=theme,
+    )
+    header = dropdown.build().children[1]
+
+    assert header.focus_ring_color == theme.focus
+    assert header.focus_ring_width == 2
+    assert header.accessibility_hint == "Select an account type"
+    assert header.accessibility_invalid is True
+
+    dropdown._pointer_enter()
+    assert header.border_color == theme.danger
+    dropdown._focus()
+    assert header.border_color == theme.danger
+    dropdown._blur()
+    assert header.border_color == theme.danger
+    assert header.border_width == 2
+
+
+def test_disabled_dropdown_visual_state_overrides_validation_decoration():
+    dropdown = Dropdown(
+        ("A", "B"),
+        label="Category",
+        error_text="Required",
+        disabled=True,
+    )
+    header = dropdown.build().children[1]
+
+    assert header.background == dropdown.theme.disabled_surface
+    assert header.border_color == dropdown.theme.disabled_text
+    assert header.accessibility_invalid is True
+    dropdown._pointer_enter()
+    assert header.border_color == dropdown.theme.disabled_text
+
+
 def test_dropdown_rejects_invalid_options_and_value():
     with pytest.raises(ValueError):
         Dropdown(())
@@ -471,6 +551,27 @@ def test_tabs_support_widget_content_and_disabled_tabs():
         Tabs(("A", "A"))
     with pytest.raises(ValueError):
         Tabs(("A",), value="B")
+
+
+@pytest.mark.parametrize(
+    "theme",
+    [
+        NativeTheme.for_palette("teal", "light"),
+        NativeTheme.for_palette("teal", "dark"),
+        NativeTheme.for_palette("blue", "light"),
+        NativeTheme.for_palette("blue", "dark"),
+    ],
+)
+def test_dropdown_and_segmented_control_use_semantic_selection_surfaces(theme):
+    dropdown = Dropdown(("One", "Two"), value="One", theme=theme)
+    options = dropdown._option_nodes()
+    assert options[0].background == theme.surface_container
+    assert options[1].background == theme.surface
+
+    segmented = SegmentedControl(("One", "Two"), theme=theme).build()
+    assert segmented.background == theme.surface_container
+    assert segmented.children[0].background == theme.surface
+    assert segmented.children[1].background == theme.surface_container
 
 
 def test_segmented_control_selects_mutually_exclusive_option():
@@ -887,3 +988,80 @@ def test_dropdown_keyboard_navigation_scrolls_active_option_into_view():
     assert scroll.scroll_y > 0
     assert active.bounds.y >= scroll.content_bounds.y
     assert active.bounds.bottom <= scroll.content_bounds.bottom
+
+
+
+def test_selection_controls_use_shared_focus_and_accessibility_state():
+    theme = NativeTheme()
+    checkbox = Checkbox("Accept terms", theme=theme).build()
+    switch = Switch("Enable sync", theme=theme).build()
+    segmented = SegmentedControl(("Day", "Week"), theme=theme)
+    segmented_root = segmented.build()
+
+    assert checkbox.focus_ring_color == theme.focus
+    assert checkbox.focus_ring_width == 2
+    switch_track = switch.children[0]
+    assert switch_track.focus_ring_color == theme.focus
+    assert switch_track.accessibility_hint == "Toggle setting"
+    assert segmented_root.focus_ring_color == theme.focus
+    assert segmented_root.accessibility_value == "Day"
+    assert segmented_root.accessibility_disabled is False
+
+    segmented._select("Week")
+    assert segmented_root.accessibility_value == "Week"
+
+
+def test_selection_controls_respect_disabled_state_and_keep_focus_tokens():
+    theme = NativeTheme()
+    checkbox = Checkbox("Locked", checked=False, disabled=True, theme=theme)
+    checkbox_node = checkbox.build()
+    checkbox._toggle()
+    assert checkbox.checked is False
+    assert checkbox_node.accessibility_disabled is True
+    assert checkbox_node.focus_ring_color == theme.focus
+
+    switch = Switch("Locked", disabled=True, theme=theme)
+    switch_root = switch.build()
+    switch._toggle()
+    assert switch.checked is False
+    assert switch_root.children[0].accessibility_disabled is True
+
+    segmented = SegmentedControl(("A", "B"), disabled=True, theme=theme)
+    root = segmented.build()
+    segmented._select("B")
+    assert segmented.value == "A"
+    assert root.accessibility_disabled is True
+
+
+def test_slider_uses_shared_keyboard_focus_ring():
+    theme = NativeTheme()
+    slider = Slider(value=25, theme=theme).build()
+    assert slider.focus_ring_color == theme.focus
+    assert slider.focus_ring_width == 2
+
+
+def test_date_picker_and_calendar_share_focus_and_validation_semantics():
+    from datetime import date
+
+    theme = NativeTheme()
+    picker = DatePicker(
+        value=date(2026, 12, 3),
+        label="Start date",
+        error_text="Choose an available date",
+        theme=theme,
+    )
+    root = picker.build()
+    trigger = root.children[1]
+    assert trigger.focus_ring_color == theme.focus
+    assert trigger.focus_ring_width == 2
+    assert trigger.accessibility_invalid is True
+    assert trigger.accessibility_hint == "Choose an available date"
+
+    calendar = Calendar(value=date(2026, 12, 3), theme=theme).build()
+    assert calendar.focus_ring_color == theme.focus
+    assert calendar.focus_ring_width == 2
+    days = calendar.children[2]
+    assert all(
+        child.children[0].focus_ring_color == theme.focus
+        for child in days.children
+    )

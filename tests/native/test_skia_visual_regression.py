@@ -192,7 +192,7 @@ def test_skia_rasterizes_real_radio_group_selection(palette, scheme, value, expe
 @pytest.mark.parametrize("scheme", SCHEMES)
 @pytest.mark.parametrize(
     ("value", "option", "color_role"),
-    (("A", "A", "surface"), ("A", "B", "surface_variant")),
+    (("A", "A", "surface"), ("A", "B", "surface_container")),
 )
 def test_skia_rasterizes_real_segmented_control_surfaces(palette, scheme, value, option, color_role):
     """Verify selected and unselected segment fills reach Skia CPU pixels."""
@@ -290,9 +290,9 @@ def test_skia_rasterizes_real_dialog_surface(palette, scheme):
     root = dialog.build()
     rendered = _render(root, theme, size=(160, 180))
 
-    assert root.background == theme.surface
+    assert root.background == theme.surface_container_low
     # Sample the right interior edge, clear of title/body text and rounded corners.
-    assert rendered.getpixel((130, 100)) == _rgba(theme.surface)
+    assert rendered.getpixel((130, 100)) == _rgba(theme.surface_container_low)
 
 
 @pytest.mark.parametrize("palette", PALETTES)
@@ -304,9 +304,9 @@ def test_skia_rasterizes_real_popover_surface(palette, scheme):
     root = popover.build()
     rendered = _render(root, theme, size=(160, 100))
 
-    assert root.background == theme.surface
+    assert root.background == theme.surface_container
     # Sample inside the right padding, away from the text and rounded corners.
-    assert rendered.getpixel((130, 48)) == _rgba(theme.surface)
+    assert rendered.getpixel((130, 48)) == _rgba(theme.surface_container)
 
 
 
@@ -400,11 +400,11 @@ def test_skia_rasterizes_real_toast_surface_and_semantic_border(
     root = toast.build()
     rendered = _render(root, theme, size=(160, 64))
 
-    assert root.background == theme.surface
+    assert root.background == theme.surface_container_high
     assert root.text_color == theme.foreground
     assert root.border_color == getattr(theme, border_role)
     assert root.border_width == 1.5
     # Sample the left interior padding, clear of the border and message glyphs.
     sample_x = int(root.bounds.x + 4)
     sample_y = int(root.bounds.y + root.bounds.height / 2)
-    assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.surface)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.surface_container_high)

@@ -122,6 +122,8 @@ class Checkbox:
             accessibility_hint="Toggle checkbox",
             on_click=None if self.disabled else self._toggle,
         )
+        node.focus_ring_color = self.theme.focus
+        node.focus_ring_width = 2
         if not self.disabled:
             _attach_activate_key(node, self._toggle)
         self._built_node = node
@@ -319,6 +321,7 @@ class Switch:
         )
         track.focus_ring_color = t.focus
         track.focus_ring_width = 2
+        track.accessibility_hint = "Toggle setting"
         if not self.disabled:
             _attach_activate_key(track, self._toggle)
         caption = _text_node(
@@ -560,6 +563,8 @@ class Slider:
             on_pointer_leave=None if self.disabled else self._pointer_up,
             on_key_down=None if self.disabled else self._key_down,
         )
+        node.focus_ring_color = self.theme.focus
+        node.focus_ring_width = 2
         node._slider_interaction_state = self._initial_interaction
         node.on_focus = lambda _event=None: self._animate_thumb(1.12)
         node.on_blur = lambda _event=None: self._animate_thumb(
@@ -599,6 +604,7 @@ class SegmentedControl:
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         self._nodes: dict[str, LayoutNode] = {}
+        self._built_root: LayoutNode | None = None
 
     def _select(self, option: str) -> None:
         if self.disabled or option == self.value:
@@ -606,9 +612,11 @@ class SegmentedControl:
         self.value = option
         for label, node in self._nodes.items():
             selected = label == option
-            node.background = self.theme.surface if selected else self.theme.surface_variant
+            node.background = self.theme.surface if selected else self.theme.surface_container
             node.text_color = self.theme.primary if selected else self.theme.foreground
             node.accessibility_selected = selected
+        if self._built_root is not None:
+            self._built_root.accessibility_value = option
         if self.on_change is not None:
             self.on_change(option)
 
@@ -656,7 +664,7 @@ class SegmentedControl:
                     horizontal=self.theme.space_4,
                     vertical=self.theme.space_3,
                 ),
-                background=self.theme.surface if selected else self.theme.surface_variant,
+                background=self.theme.surface if selected else self.theme.surface_container,
                 radius=self.theme.radius_small,
                 role="radio",
                 label=option,
@@ -670,21 +678,29 @@ class SegmentedControl:
                 self.theme.minimum_touch_target,
             )
             node.text_vertical_align = "center"
+            node.focus_ring_color = self.theme.focus
+            node.focus_ring_width = 2
             node.fit_background_to_content = True
             node.on_key_down = None if self.disabled else self._key_down
             self._nodes[option] = node
             nodes.append(node)
-        return LayoutNode.row(
+        root = LayoutNode.row(
             *nodes,
             spacing=r.space(1),
             padding=Insets.all(r.space(1)),
-            background=self.theme.surface_variant,
+            background=self.theme.surface_container,
             radius=self.theme.radius_medium,
             key=self.key,
             accessibility_role="radiogroup",
             accessibility_label="Selection",
+            accessibility_value=self.value or "",
+            accessibility_disabled=self.disabled,
             accessibility_orientation="horizontal",
         )
+        root.focus_ring_color = self.theme.focus
+        root.focus_ring_width = 2
+        self._built_root = root
+        return root
 
 
 @dataclass

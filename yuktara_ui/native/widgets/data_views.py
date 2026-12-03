@@ -141,8 +141,8 @@ class Table:
                         vertical=rules.space(2),
                     ),
                     background=(
-                        t.surface_variant if header else
-                        (t.surface if not self.striped or index % 2 == 0 else t.background)
+                        t.surface_container if header else
+                        (t.surface if not self.striped or index % 2 == 0 else t.surface_container_low)
                     ),
                     border_color=border,
                     border_width=0.5,
@@ -169,7 +169,7 @@ class Table:
         return LayoutNode.column(
             *row_nodes,
             spacing=0,
-            background=t.surface,
+            background=t.surface_container_low,
             radius=t.radius_small,
             key=self.key,
             accessibility_role="table",
@@ -382,6 +382,24 @@ class TreeView:
             )
             row_node.accessibility_expanded = is_expanded if has_children else None
             if not item.disabled:
+                row_node.focus_ring_color = self.theme.focus
+                row_node.focus_ring_width = 2.0
+
+                def sync_row_surface(state="idle", target=row_node, item_key=key):
+                    if self.selected == item_key:
+                        target.background = self.theme.primary_soft
+                    elif state == "hover":
+                        target.background = self.theme.surface_container_low
+                    elif state == "pressed":
+                        target.background = self.theme.surface_container_high
+                    else:
+                        target.background = None
+
+                row_node.on_pointer_enter = lambda _event=None, sync=sync_row_surface: sync("hover")
+                row_node.on_pointer_down = lambda _event=None, sync=sync_row_surface: sync("pressed")
+                row_node.on_pointer_up = lambda _event=None, sync=sync_row_surface: sync("hover")
+                row_node.on_pointer_leave = lambda _event=None, sync=sync_row_surface: sync("idle")
+                row_node.accessibility_actions = ("activate",)
                 row_node.on_key_down = (
                     lambda event, value=item, item_key=key, p_key=item_parent, r_idx=row_index:
                     self._handle_key_down(
@@ -402,7 +420,7 @@ class TreeView:
             spacing=rules.space(1),
             width=self.width,
             padding=Insets.all(rules.space(2)),
-            background=self.theme.surface,
+            background=self.theme.surface_container_low,
             radius=self.theme.radius_small,
             key=self.key,
             accessibility_role="tree",

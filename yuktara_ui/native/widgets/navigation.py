@@ -198,18 +198,24 @@ class NavigationDrawer:
                 )
             _attach_activate_key(node, action)
             node.min_height = max(t.minimum_touch_target, r.control_height("medium"))
-            node.focus_ring_color = t.focus
             if not item.disabled:
-                node.on_pointer_enter = lambda _event=None, target=node: setattr(
-                    target, "background", t.primary_soft
-                )
-                node.on_pointer_leave = lambda _event=None, target=node, value=item: setattr(
-                    target,
-                    "background",
-                    t.primary_soft
-                    if self.selected in {self._key(value), value.label}
-                    else None,
-                )
+                node.focus_ring_color = t.focus
+                node.focus_ring_width = 2.0
+                def sync_item_surface(state="idle", target=node, value=item):
+                    selected_now = self.selected in {self._key(value), value.label}
+                    if selected_now:
+                        target.background = t.primary_soft
+                    elif state == "hover":
+                        target.background = t.surface_container_low
+                    elif state == "pressed":
+                        target.background = t.surface_container_high
+                    else:
+                        target.background = None
+
+                node.on_pointer_enter = lambda _event=None, sync=sync_item_surface: sync("hover")
+                node.on_pointer_down = lambda _event=None, sync=sync_item_surface: sync("pressed")
+                node.on_pointer_up = lambda _event=None, sync=sync_item_surface: sync("hover")
+                node.on_pointer_leave = lambda _event=None, sync=sync_item_surface: sync("idle")
             self._item_nodes[key] = node
             drawer_children.append(node)
         if self.footer is not None:
@@ -396,18 +402,25 @@ class NavigationScaffold:
             t.minimum_touch_target,
             r.control_height("medium") if mode != "bottom" else t.minimum_touch_target,
         )
-        node.focus_ring_color = t.focus
         if not item.disabled:
-            node.on_pointer_enter = lambda _event=None, target=node: setattr(
-                target, "background", t.primary_soft
-            )
-            node.on_pointer_leave = lambda _event=None, target=node, value=item: setattr(
-                target,
-                "background",
-                t.primary_soft
-                if self.selected in {self._key(value), value.label}
-                else None,
-            )
+            node.focus_ring_color = t.focus
+            node.focus_ring_width = 2.0
+
+            def sync_item_surface(state="idle", target=node, value=item):
+                selected_now = self.selected in {self._key(value), value.label}
+                if selected_now:
+                    target.background = t.primary_soft
+                elif state == "hover":
+                    target.background = t.surface_container_low
+                elif state == "pressed":
+                    target.background = t.surface_container_high
+                else:
+                    target.background = None
+
+            node.on_pointer_enter = lambda _event=None, sync=sync_item_surface: sync("hover")
+            node.on_pointer_down = lambda _event=None, sync=sync_item_surface: sync("pressed")
+            node.on_pointer_up = lambda _event=None, sync=sync_item_surface: sync("hover")
+            node.on_pointer_leave = lambda _event=None, sync=sync_item_surface: sync("idle")
         self._item_nodes.setdefault(self._key(item), []).append(node)
         return node
 

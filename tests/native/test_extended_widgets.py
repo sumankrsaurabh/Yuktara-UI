@@ -185,6 +185,7 @@ def test_snackbar_action_and_bottom_sheet_semantics():
     assert snackbar.accessibility_live == "polite"
     assert sheet.accessibility_role == "dialog"
     assert sheet.accessibility_label == "Settings"
+    assert sheet.background == NativeTheme().surface_container_low
     assert NativeTheme().radius_medium == sheet.radius
 
 
@@ -196,10 +197,20 @@ def test_form_groupbox_scaffold_and_disclosure_group_compose():
     scaffold = Scaffold(Label("Body"), top_bar=Label("Toolbar")).build()
 
     disclosure_node = form_node.children[1]
-    disclosure_node.children[0].on_click()
+    header = disclosure_node.children[0]
+    assert header.focus_ring_color == NativeTheme().focus
+    assert header.focus_ring_width == 2.0
+    header.on_pointer_enter(None)
+    assert header.background == NativeTheme().surface_container
+    header.on_pointer_down(None)
+    assert header.background == NativeTheme().surface_container_high
+    header.on_pointer_leave(None)
+    assert header.background == NativeTheme().surface_container_low
+    header.on_click()
 
     assert form_node.accessibility_role == "form"
     assert group.accessibility_label == "Group"
+    assert group.background == NativeTheme().surface_container
     assert scaffold.accessibility_role == "application"
     assert disclosure.expanded
     assert len(disclosure_node.children) == 2

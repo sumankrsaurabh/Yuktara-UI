@@ -10,6 +10,7 @@ from math import isfinite
 from ..design_rules import LayoutRules, nested_radius
 from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
+from ..colors import Color, apply_state_layer
 from ... import _generated_design_tokens as tokens
 from ._base import _text_node
 from ._keycodes import _ACTIVATE_KEYS, _unmodified
@@ -18,10 +19,6 @@ from ._lucide import lucide_icon_node, lucide_svg
 
 def _rules(theme: NativeTheme) -> LayoutRules:
     return getattr(theme, "rules", LayoutRules())
-
-
-def _blend_argb(color: int, alpha: float) -> int:
-    return (int(max(0, min(255, round(((color >> 24) & 0xFF) * alpha)))) << 24) | (color & 0xFFFFFF)
 
 
 def _attach_button_interactions(
@@ -36,16 +33,30 @@ def _attach_button_interactions(
     if inactive:
         return
 
-    hover_background = (
-        _blend_argb(resting_background, 0.92)
-        if resting_background is not None
-        else theme.primary_soft
-    )
-    pressed_background = (
-        _blend_argb(resting_background, 0.82)
-        if resting_background is not None
-        else theme.secondary_soft
-    )
+    def argb_color(value: int) -> Color:
+        return Color(
+            (value >> 16) & 0xFF,
+            (value >> 8) & 0xFF,
+            value & 0xFF,
+            (value >> 24) & 0xFF,
+        )
+
+    if resting_background is not None:
+        base = argb_color(resting_background)
+        if resting_background == theme.primary:
+            content_color = theme.on_primary
+        elif resting_background == theme.danger:
+            content_color = theme.on_danger
+        elif resting_background == theme.secondary_soft:
+            content_color = theme.secondary
+        else:
+            content_color = theme.primary
+        content = argb_color(content_color)
+        hover_background = apply_state_layer(base, content, "hover").to_argb()
+        pressed_background = apply_state_layer(base, content, "pressed").to_argb()
+    else:
+        hover_background = theme.primary_soft
+        pressed_background = theme.secondary_soft
     node.on_key_down = on_key
     node.accessibility_actions = ("activate",)
     node.on_pointer_enter = lambda _event=None: setattr(

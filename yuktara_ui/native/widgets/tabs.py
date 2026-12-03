@@ -161,6 +161,12 @@ class Tabs:
                 )
                 node.font_weight = "semibold" if selected else "medium"
                 node.accessibility_selected = selected
+                if item.disabled:
+                    node.focus_ring_color = None
+                    node.focus_ring_width = 0
+                else:
+                    node.focus_ring_color = self.theme.focus
+                    node.focus_ring_width = 2
                 node.accessibility_disabled = item.disabled
                 if move_focus:
                     node.accessibility_focused = selected
@@ -201,6 +207,26 @@ class Tabs:
             )
             if not item.disabled:
                 node.on_key_down = lambda event, label=item.label: self._tab_key(event, label)
+                node.focus_ring_color = self.theme.focus
+                node.focus_ring_width = 2
+
+                def sync_surface(state="idle", target=node, tab=item):
+                    if tab.label == self.value:
+                        target.background = self.theme.primary_soft
+                    elif state == "hover":
+                        target.background = self.theme.surface_container_low
+                    elif state == "pressed":
+                        target.background = self.theme.surface_container_high
+                    else:
+                        target.background = None
+
+                node.on_pointer_enter = lambda _event=None, sync=sync_surface: sync("hover")
+                node.on_pointer_down = lambda _event=None, sync=sync_surface: sync("pressed")
+                node.on_pointer_up = lambda _event=None, sync=sync_surface: sync("hover")
+                node.on_pointer_leave = lambda _event=None, sync=sync_surface: sync("idle")
+            else:
+                node.focus_ring_color = None
+                node.focus_ring_width = 0
             self._tab_nodes[item.label] = node
             nodes.append(node)
         tablist = LayoutNode.row(
@@ -211,6 +237,8 @@ class Tabs:
             accessibility_label="Tabs",
             accessibility_orientation="horizontal",
         )
+        tablist.focus_ring_color = self.theme.focus
+        tablist.focus_ring_width = 2
         self._root = LayoutNode.column(
             tablist,
             self._content_node(),

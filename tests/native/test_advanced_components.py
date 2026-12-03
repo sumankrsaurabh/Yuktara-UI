@@ -142,8 +142,11 @@ def test_table_builds_accessible_weighted_rows_and_cells():
         striped=True, theme=theme,
     ).build()
     assert table.accessibility_role == "table"
-    assert table.background == theme.surface
+    assert table.background == theme.surface_container_low
     assert table.radius == theme.radius_small
+    assert table.children[0].children[0].background == theme.surface_container
+    assert table.children[1].children[0].background == theme.surface
+    assert table.children[2].children[0].background == theme.surface_container_low
     assert len(table.children) == 3
     assert table.children[0].accessibility_role == "row"
     assert table.children[0].children[0].accessibility_role == "columnheader"
@@ -239,6 +242,33 @@ def test_calendar_enforces_minimum_and_maximum_dates():
     assert too_early.children[0].on_click is None
     with pytest.raises(ValueError):
         Calendar(min_date=date(2026, 12, 1), max_date=date(2026, 11, 1))
+
+
+def test_disabled_calendar_days_and_date_picker_trigger_have_no_focus_ring():
+    calendar = Calendar(
+        value=date(2026, 11, 10),
+        min_date=date(2026, 11, 10),
+        today=date(2026, 11, 10),
+    ).build()
+    theme = Calendar(value=date(2026, 11, 10)).theme
+    day_cells = calendar.children[2].children
+    disabled_cell = next(
+        cell.children[0] for cell in day_cells
+        if cell.children[0].accessibility_disabled
+    )
+    enabled_cell = next(
+        cell.children[0] for cell in day_cells
+        if not cell.children[0].accessibility_disabled
+    )
+    assert disabled_cell.focus_ring_color is None
+    assert disabled_cell.focus_ring_width == 0
+    assert enabled_cell.focus_ring_color == theme.focus
+    assert enabled_cell.focus_ring_width == 2
+
+    picker = DatePicker(value="2026-11-10", disabled=True)
+    picker.build()
+    assert picker._trigger.focus_ring_color is None
+    assert picker._trigger.focus_ring_width == 0
 
 
 def test_date_picker_expands_and_commits_selection():
@@ -340,6 +370,32 @@ def test_tree_view_expands_and_selects_items():
     assert tree.selected == "report"
     assert selected[-1].label == "Report"
     assert build_accessibility_tree(root).role == "tree"
+
+
+def test_tree_view_uses_shared_row_focus_and_pointer_hierarchy():
+    tree = TreeView([
+        TreeItem("Folder", children=(TreeItem("Child"),), key="folder"),
+        TreeItem("Locked", disabled=True, key="locked"),
+    ])
+    root = tree.build()
+    theme = tree.theme
+    folder, locked = root.children
+
+    assert root.background == theme.surface_container_low
+    assert folder.focus_ring_color == theme.focus
+    assert folder.focus_ring_width == 2.0
+    assert folder.accessibility_actions == ("activate",)
+    folder.on_pointer_enter(None)
+    assert folder.background == theme.surface_container_low
+    folder.on_pointer_down(None)
+    assert folder.background == theme.surface_container_high
+    folder.on_pointer_up(None)
+    assert folder.background == theme.surface_container_low
+    folder.on_pointer_leave(None)
+    assert folder.background is None
+
+    assert locked.focus_ring_color is None
+    assert locked.on_click is None
 
 
 def test_accordion_uses_vector_chevron_for_disclosure_state():
