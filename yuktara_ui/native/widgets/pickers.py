@@ -287,6 +287,7 @@ class Calendar:
                         node,
                         accessibility_role="button",
                         accessibility_label=accessible_date,
+                        accessibility_value=day.isoformat(),
                         accessibility_disabled=disabled,
                         accessibility_selected=selected,
                         accessibility_focused=focused,
