@@ -324,7 +324,7 @@ class DatePicker:
     placeholder: str = "Select date"
     min_date: date | None = None
     max_date: date | None = None
-    on_change: Callable[[date], None] | None = None
+    on_change: Callable[[date | None], None] | None = None
     first_weekday: int = 0
     width: float | None = None
     expanded: bool = False
@@ -422,7 +422,7 @@ class DatePicker:
                 font=self.theme.font,
                 wrap=True,
             )
-            self._root.children.insert(1 if self.label else 2, self._message_node)
+            self._root.children.insert(2 if self.label else 1, self._message_node)
 
     def _typed_changed(self, value: str) -> None:
         self._draft = value
@@ -464,6 +464,7 @@ class DatePicker:
     def _clear(self, _event=None) -> None:
         if self.disabled or not self.clearable:
             return
+        changed = self.value is not None
         self.value = None
         self._draft = ""
         self._set_message(self.helper_text, error=False)
@@ -471,6 +472,14 @@ class DatePicker:
             self._field.value = ""
             self._field.cursor = self._field.anchor = 0
             self._field._sync_node()
+        if changed and self.on_change is not None:
+            self.on_change(None)
+
+    def _pick_today(self, _event=None) -> None:
+        today = date.today()
+        if (self.min_date and today < self.min_date) or (self.max_date and today > self.max_date):
+            return
+        self._picked(today)
 
     def _set_open(self, opened: bool) -> None:
         opened = bool(opened)
@@ -532,7 +541,7 @@ class DatePicker:
             theme=self.theme,
         ).build()
         actions = [
-            Button("Today", variant="text", on_click=lambda _event=None: self._picked(date.today()), theme=self.theme).build(),
+            Button("Today", variant="text", on_click=self._pick_today, theme=self.theme).build(),
         ]
         if self.clearable:
             actions.append(Button("Clear", variant="text", on_click=self._clear, theme=self.theme).build())
