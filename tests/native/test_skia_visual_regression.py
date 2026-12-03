@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
+from yuktara_ui.native import Button, Card, Checkbox, Dropdown, LayoutEngine, NativeTheme, RadioGroup, Rect, SegmentedControl, Slider, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -227,3 +227,54 @@ def test_skia_rasterizes_real_slider_track_and_active_fill(palette, scheme, disa
     # These points are on either side of the thumb and away from rounded endpoints.
     assert rendered.getpixel((30, center_y)) == _rgba(getattr(theme, active_role))
     assert rendered.getpixel((110, center_y)) == _rgba(theme.border)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("disabled", "color_role"),
+    ((False, "surface_container_lowest"), (True, "disabled_surface")),
+)
+def test_skia_rasterizes_real_dropdown_header_surface(palette, scheme, disabled, color_role):
+    """Verify enabled and disabled Dropdown header surfaces in Skia CPU pixels."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    dropdown = Dropdown(
+        ("Option A", "Option B"),
+        value="Option A",
+        width=140,
+        disabled=disabled,
+        theme=theme,
+    )
+    root = dropdown.build()
+    rendered = _render(root, theme, size=(160, 80))
+
+    expected_color = getattr(theme, color_role)
+    assert dropdown._header.background == expected_color
+    sample_x = int(dropdown._header.bounds.x + 8)
+    sample_y = int(dropdown._header.bounds.y + dropdown._header.bounds.height / 2)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_skia_rasterizes_real_dropdown_active_and_selected_options(palette, scheme):
+    """Verify active, selected, and ordinary Dropdown option fills through Skia."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    dropdown = Dropdown(
+        ("Option A", "Option B", "Option C"),
+        value="Option B",
+        width=140,
+        theme=theme,
+    )
+    root = dropdown.build()
+    dropdown._set_open(True)
+    options = root.children[1:]
+    rendered = _render(root, theme, size=(160, 180))
+
+    expected_roles = ("surface", "primary_soft", "surface")
+    for option, color_role in zip(options, expected_roles):
+        expected = getattr(theme, color_role)
+        assert option.background == expected
+        sample_x = int(option.bounds.x + 8)
+        sample_y = int(option.bounds.y + option.bounds.height / 2)
+        assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected)
