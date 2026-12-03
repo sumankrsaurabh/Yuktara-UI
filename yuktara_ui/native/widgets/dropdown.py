@@ -68,6 +68,7 @@ class Dropdown:
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         self.is_open = False
+        self._focused = False
         self._active_index = self.options.index(self.value) if self.value in self.options else 0
         self._root: LayoutNode | None = None
         self._header: LayoutNode | None = None
@@ -411,19 +412,21 @@ class Dropdown:
         return self._root
 
     def _focus(self, _event=None) -> None:
+        self._focused = True
         if self._header is not None and not self.disabled:
             self._header.border_color = self.theme.danger if self.error_text else self.theme.focus
             self._header.border_width = 2
 
     def _blur(self, _event=None) -> None:
+        self._focused = False
         if self._header is not None:
             self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
             self._header.border_width = 1
 
     def _pointer_enter(self, _event=None) -> None:
-        if self._header is not None and not self.disabled:
+        if self._header is not None and not self.disabled and not self._focused:
             self._header.border_color = self.theme.danger if self.error_text else self.theme.outline
 
     def _pointer_leave(self, _event=None) -> None:
-        if self._header is not None and not self.disabled:
+        if self._header is not None and not self.disabled and not self._focused:
             self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
