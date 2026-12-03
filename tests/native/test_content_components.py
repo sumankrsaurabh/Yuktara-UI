@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from yuktara_ui.native import (
-    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar, ScrollView, Surface, Card, AppBar,
+    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar, ScrollView,
 )
 
 
