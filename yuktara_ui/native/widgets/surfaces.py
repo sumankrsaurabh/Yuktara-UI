@@ -77,8 +77,25 @@ class Surface:
         }
         outlined = self.variant == "outlined"
         glass = self.variant == "glass"
+        card_children = [_node(child) for child in self.children]
+        if self.selected:
+            marker = _text_node(
+                "✓", color=t.on_primary, size=t.type_body_medium,
+                weight="semibold", font=t.font, align="center",
+            )
+            marker.position = "absolute"
+            marker.top = r.space(2)
+            marker.right = r.space(2)
+            marker.width = 22
+            marker.height = 22
+            marker.background = t.primary
+            marker.radius = t.radius_pill
+            marker.text_align = "center"
+            marker.text_vertical_align = "center"
+            marker.accessibility_hidden = True
+            card_children.append(marker)
         node = LayoutNode.column(
-            *[_node(child) for child in self.children],
+            *card_children,
             spacing=self.spacing,
             padding=self.padding,
             background=backgrounds[self.variant],
@@ -483,6 +500,28 @@ class Card:
                 node.on_pointer_leave = pointer_leave
                 node.on_pointer_down = pointer_down
                 node.on_pointer_up = pointer_up
+
+                def attach_card_action(target):
+                    for child in target.children:
+                        attach_card_action(child)
+                    role = (target.accessibility_role or "").lower()
+                    interactive_roles = {
+                        "button", "checkbox", "switch", "radio", "slider",
+                        "textbox", "combobox", "tab", "segment", "link",
+                    }
+                    has_own_action = any(callable(getattr(target, name, None)) for name in (
+                        "on_click", "on_pointer_down", "on_pointer_up", "on_key_down",
+                    ))
+                    if target is not node and not has_own_action and role not in interactive_roles:
+                        target._card_action_parent = node
+                        target.on_click = lambda event: self.on_click(event)
+                        target.on_pointer_enter = pointer_enter
+                        target.on_pointer_leave = pointer_leave
+                        target.on_pointer_down = pointer_down
+                        target.on_pointer_up = pointer_up
+
+                for child in node.children:
+                    attach_card_action(child)
         if variant == "glass":
             node.backdrop_blur = 18.0
         return node
