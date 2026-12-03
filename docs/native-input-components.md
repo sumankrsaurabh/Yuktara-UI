@@ -70,6 +70,7 @@ dropdown.attach_overlay_manager(runtime.overlays)
 ## DatePicker
 
 ```python
+from datetime import date
 from yuktara_ui.native import DatePicker
 
 due_date = DatePicker(
