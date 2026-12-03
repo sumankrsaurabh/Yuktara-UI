@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import LayoutEngine, NativeTheme, Rect
+from yuktara_ui.native import Button, LayoutEngine, NativeTheme, Rect
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -31,34 +31,52 @@ def _rgba(argb: int) -> tuple[int, int, int, int]:
     )
 
 
+def _render(root: LayoutNode, theme: NativeTheme, size=(160, 64)):
+    renderer = SkiaRenderer(RenderSize(*size))
+    LayoutEngine().layout(root, Rect(0, 0, *size))
+    LayoutTreePainter(renderer, default_text_color=theme.foreground).paint(
+        root, clear_color=theme.background
+    )
+    png = renderer.to_png_bytes()
+    rendered = Image.open(BytesIO(png)).convert("RGBA")
+    renderer.release_gpu()
+    return rendered
+
+
 @pytest.mark.parametrize("palette", PALETTES)
 @pytest.mark.parametrize("scheme", SCHEMES)
 def test_skia_rasterizes_theme_surface_and_primary_component_pixels(palette, scheme):
     theme = NativeTheme.for_palette(palette, scheme)
-    renderer = SkiaRenderer(RenderSize(64, 64))
-    try:
-        root = LayoutNode(
-            kind="box",
-            background=theme.surface,
-            children=[
-                LayoutNode(
-                    kind="box",
-                    width=24,
-                    height=24,
-                    background=theme.primary,
-                )
-            ],
-        )
-        LayoutEngine().layout(root, Rect(0, 0, 64, 64))
-        LayoutTreePainter(renderer, default_text_color=theme.foreground).paint(
-            root, clear_color=theme.background
-        )
+    root = LayoutNode(
+        kind="box",
+        background=theme.surface,
+        children=[
+            LayoutNode(
+                kind="box",
+                width=24,
+                height=24,
+                background=theme.primary,
+            )
+        ],
+    )
+    rendered = _render(root, theme, size=(64, 64))
 
-        png = renderer.to_png_bytes()
-        rendered = Image.open(BytesIO(png)).convert("RGBA")
+    assert rendered.size == (64, 64)
+    assert rendered.getpixel((12, 12)) == _rgba(theme.primary)
+    assert rendered.getpixel((48, 48)) == _rgba(theme.surface)
 
-        assert rendered.size == (64, 64)
-        assert rendered.getpixel((12, 12)) == _rgba(theme.primary)
-        assert rendered.getpixel((48, 48)) == _rgba(theme.surface)
-    finally:
-        renderer.release_gpu()
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_skia_rasterizes_real_primary_button_fill(palette, scheme):
+    """Verify the actual Button widget's fill reaches the CPU raster output."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    button = Button("Continue", variant="primary", theme=theme).build()
+    rendered = _render(button, theme)
+
+    assert button.background == theme.primary
+    # Sample the left interior at vertical center: clear of rounded corners
+    # and centered label glyphs, so the pixel must be the button fill.
+    sample_x = max(1, min(6, int(button.background_bounds.width * 0.1)))
+    sample_y = int(button.background_bounds.y + button.background_bounds.height / 2)
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.primary)
