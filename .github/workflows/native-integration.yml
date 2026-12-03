@@ -76,15 +76,15 @@ jobs:
 
       - name: Build pinned SDL3 from the GitHub source checkout
         run: |
-          cmake -S _deps/SDL -B _deps/SDL-build \
+          cmake -S _deps/SDL -B _deps/SDL/build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3" \
             -DSDL_SHARED=ON -DSDL_STATIC=OFF \
             -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF \
             -DSDL_EXAMPLES=OFF -DSDL_INSTALL_TESTS=OFF \
             -DSDL_WAYLAND=OFF
-          cmake --build _deps/SDL-build --parallel
-          cmake --install _deps/SDL-build
+          cmake --build _deps/SDL/build --parallel
+          cmake --install _deps/SDL/build
           SDL3_LIBRARY="$(find "$RUNNER_TEMP/sdl3" -name 'libSDL3.so' -type f -print -quit)"
           test -n "$SDL3_LIBRARY"
           echo "YUKTARA_UI_SDL3_LIBRARY=$SDL3_LIBRARY" >> "$GITHUB_ENV"
