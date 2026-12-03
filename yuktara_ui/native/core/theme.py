@@ -42,7 +42,7 @@ class NativeTheme:
     Inter remains the only implicit typeface; FontConfig controls explicit
     opt-in font customization.
     """
-    name: str = "yuktara-clarity-light"
+    name: str = "yuktara-teal-light"
 
     # Semantic color roles — light appearance
     background: int = tokens.TOKEN_COLOR_LIGHT_BACKGROUND
@@ -241,7 +241,7 @@ class NativeTheme:
     def dark(cls) -> "NativeTheme":
         """Return a purpose-designed dark palette, not an inverted light theme."""
         return cls(
-            name="yuktara-clarity-dark",
+            name="yuktara-teal-dark",
             background=tokens.TOKEN_COLOR_DARK_BACKGROUND,
             surface=tokens.TOKEN_COLOR_DARK_SURFACE,
             surface_variant=tokens.TOKEN_COLOR_DARK_SURFACE_VARIANT,
