@@ -734,15 +734,24 @@ class RadioGroup:
             if value is not None and (not isinstance(value, str) or not value.strip()):
                 raise ValueError(f"{name} must be a non-empty string when provided")
         self._built_nodes: dict[str, LayoutNode] = {}
+        self._option_interactions = {}
+        self._built_root: LayoutNode | None = None
         self._group_focused = False
         self._active_option = self.value or self.options[0]
 
     def _sync_option_states(self):
+        if self._built_root is not None:
+            self._built_root.accessibility_value = self.value or ""
         for option, node in self._built_nodes.items():
             selected = option == self.value
             interaction = self._option_interactions.get(option, "idle")
             node.accessibility_selected = selected
-            node.focus_visible = self._group_focused and option == self._active_option
+            root_keyboard_focus = (
+                self._group_focused and self._built_root is not None
+                and self._built_root.focus_visible
+            )
+            node.focus_visible = root_keyboard_focus and option == self._active_option
+            node.accessibility_focused = self._group_focused and option == self._active_option
             if self.card_style:
                 if selected:
                     node.background, node.border_color, node.border_width = self.theme.primary_soft, self.theme.primary, 2.0
@@ -792,6 +801,8 @@ class RadioGroup:
 
     def _on_focus(self, _event=None):
         self._group_focused = True
+        if self._built_root is not None:
+            self._built_root.accessibility_focused = False
         self._sync_option_states()
 
     def _on_blur(self, _event=None):
@@ -864,6 +875,7 @@ class RadioGroup:
                 accessibility_disabled=self.disabled,
                 on_click=None if self.disabled else lambda _event=None, value=option: self._select(value),
             )
+            node._radio_group_roving = True
             self._built_nodes[option] = node
             self._option_interactions[option] = "idle"
             if not self.disabled:
@@ -903,6 +915,7 @@ class RadioGroup:
             on_focus=self._on_focus, on_blur=self._on_blur,
         )
         root.focus_ring_width = 0.0
+        self._built_root = root
         self._sync_option_states()
         return root
 
