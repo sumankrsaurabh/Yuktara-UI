@@ -141,8 +141,8 @@ class Table:
                         vertical=rules.space(2),
                     ),
                     background=(
-                        t.surface_variant if header else
-                        (t.surface if not self.striped or index % 2 == 0 else t.background)
+                        t.surface_container if header else
+                        (t.surface if not self.striped or index % 2 == 0 else t.surface_container_low)
                     ),
                     border_color=border,
                     border_width=0.5,
@@ -169,7 +169,7 @@ class Table:
         return LayoutNode.column(
             *row_nodes,
             spacing=0,
-            background=t.surface,
+            background=t.surface_container_low,
             radius=t.radius_small,
             key=self.key,
             accessibility_role="table",
