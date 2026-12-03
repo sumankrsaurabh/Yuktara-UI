@@ -225,7 +225,7 @@ def test_calendar_month_navigation_and_selection():
     assert "October 2026" in calendar.children[0].children[1].text
     day_grid = calendar.children[2]
     selected_cell = next(node for node in day_grid.children
-                         if node.accessibility_label == "2026-10-14")
+                         if node.accessibility_value == "2026-10-14")
     selected_cell.children[0].on_click(None)
     assert changes == [date(2026, 10, 14)]
 
@@ -235,7 +235,7 @@ def test_calendar_enforces_minimum_and_maximum_dates():
                         max_date=date(2026, 11, 20)).build()
     day_grid = calendar.children[2]
     too_early = next(node for node in day_grid.children
-                     if node.accessibility_label == "2026-11-04")
+                     if node.accessibility_value == "2026-11-04")
     assert too_early.children[0].on_click is None
     with pytest.raises(ValueError):
         Calendar(min_date=date(2026, 12, 1), max_date=date(2026, 11, 1))
@@ -250,7 +250,7 @@ def test_date_picker_expands_and_commits_selection():
     assert len(root.children) == 2
     day_grid = root.children[1].children[2]
     target = next(node for node in day_grid.children
-                  if node.accessibility_label == "2026-11-12")
+                  if node.accessibility_value == "2026-11-12")
     target.children[0].on_click(None)
     assert picker.value == date(2026, 11, 12)
     assert picker.expanded is False
