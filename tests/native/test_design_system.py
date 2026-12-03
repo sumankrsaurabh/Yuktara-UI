@@ -30,22 +30,22 @@ def _contrast_ratio(foreground, background):
     return (max(first, second) + 0.05) / (min(first, second) + 0.05)
 
 
-def test_clarity_theme_uses_quiet_neutral_light_palette_and_blue_accent():
+def test_teal_theme_uses_quiet_neutral_light_palette_and_teal_accent():
     theme = NativeTheme()
-    assert theme.name == "yuktara-clarity-light"
+    assert theme.name == "yuktara-teal-light"
     assert theme.background == 0xFFF5F7FA
     assert theme.foreground == 0xFF172033
     assert theme.muted == 0xFF526074
-    assert theme.primary == 0xFF2457C5
+    assert theme.primary == 0xFF22577A
     assert theme.surface == 0xFFFFFFFF
 
 
 def test_dark_theme_is_purpose_designed_not_a_light_palette_inversion():
     light, dark = NativeTheme(), NativeTheme.dark()
-    assert dark.name == "yuktara-clarity-dark"
+    assert dark.name == "yuktara-teal-dark"
     assert dark.background == 0xFF11161F
     assert dark.surface == 0xFF1B2330
-    assert dark.primary == 0xFF8BB3FF
+    assert dark.primary == 0xFF80ED99
     assert dark.outline_variant == 0xFF3B485B
     assert dark.on_surface != light.on_surface
     assert dark.surface_container_lowest != light.surface_container_lowest
