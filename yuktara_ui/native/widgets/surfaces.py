@@ -447,8 +447,43 @@ class Card:
             t.radius_extra_large if variant == "glass" else t.radius_small,
             min(self.padding.top, self.padding.right, self.padding.bottom, self.padding.left),
         )
+        card_children = [_node(child) for child in self.children]
+        if self.on_click is not None and not self.disabled:
+            interactive_roles = {
+                "button", "checkbox", "switch", "radio", "slider",
+                "textbox", "combobox", "tab", "segment", "link",
+            }
+            def contains_interactive(target):
+                role = (target.accessibility_role or "").lower()
+                own_action = any(callable(getattr(target, name, None)) for name in (
+                    "on_click", "on_pointer_down", "on_pointer_up", "on_key_down",
+                ))
+                return own_action or role in interactive_roles or any(
+                    contains_interactive(child) for child in target.children
+                )
+            if any(contains_interactive(child) for child in card_children):
+                raise ValueError(
+                    "Clickable cards cannot contain nested interactive controls; "
+                    "use a non-clickable Card around independently interactive children"
+                )
+        if self.selected:
+            marker = _text_node(
+                "✓", color=t.on_primary, size=t.type_body_medium,
+                weight="semibold", font=t.font, align="center",
+            )
+            marker.position = "absolute"
+            marker.top = r.space(2)
+            marker.right = r.space(2)
+            marker.width = 22
+            marker.height = 22
+            marker.background = t.primary
+            marker.radius = t.radius_pill
+            marker.text_align = "center"
+            marker.text_vertical_align = "center"
+            marker.accessibility_hidden = True
+            card_children.append(marker)
         node = LayoutNode.column(
-            *[_node(child) for child in self.children],
+            *card_children,
             spacing=self.spacing,
             padding=self.padding,
             background=t.primary_soft if self.selected else base_background,
