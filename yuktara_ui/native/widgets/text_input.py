@@ -51,6 +51,8 @@ class TextField:
     """Single-line native text input with keyboard focus and editing."""
     value: str = ""
     placeholder: str = ""
+    label: str | None = None
+    error_text: str | None = None
     width: float = 240
     height: float | None = None
     on_change: Callable[[str], None] | None = None
@@ -70,6 +72,10 @@ class TextField:
     def __post_init__(self):
         if not isinstance(self.value, str) or not isinstance(self.placeholder, str):
             raise TypeError("TextField value and placeholder must be strings")
+        if self.label is not None and (not isinstance(self.label, str) or not self.label.strip()):
+            raise ValueError("label must be a non-empty string or None")
+        if self.error_text is not None and (not isinstance(self.error_text, str) or not self.error_text.strip()):
+            raise ValueError("error_text must be a non-empty string or None")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         r = _rules(self.theme)
@@ -100,6 +106,7 @@ class TextField:
         self.cursor = len(self.value)
         self.anchor = self.cursor
         self._focused = False
+        self._hovered = False
         self._selecting = False
         self._composition_text = ""
         self._composition_range = (self.cursor, self.cursor)
@@ -264,8 +271,13 @@ class TextField:
             min_height=self.theme.minimum_touch_target,
             background=self.theme.disabled_surface if self.disabled else self.theme.surface_container_lowest,
             radius=self.theme.radius_small,
-            border_color=self.theme.focus if self._focused else self.theme.outline_variant,
-            border_width=2 if self._focused else 1,
+            border_color=(
+                self.theme.danger if self.error_text else
+                self.theme.focus if self._focused else
+                self.theme.outline if self._hovered else self.theme.outline_variant
+            ),
+            border_width=2 if self._focused or self.error_text else 1,
+            focus_ring_color=self.theme.focus,
             text_color=(
                 self.theme.disabled_text if self.disabled else
                 self.theme.muted if not self.value else self.theme.foreground
@@ -276,7 +288,9 @@ class TextField:
             text_clip=True,
             key=self.key,
             accessibility_role="textbox",
-            accessibility_label=self.placeholder or ("Text area" if self.multiline else "Text field"),
+            accessibility_label=self.label or self.placeholder or ("Text area" if self.multiline else "Text field"),
+            accessibility_hint=self.error_text,
+            accessibility_invalid=self.error_text is not None,
             accessibility_value=self.value,
             accessibility_disabled=self.disabled,
             accessibility_read_only=self.read_only,
@@ -305,16 +319,18 @@ class TextField:
             start_text_input()
         self._sync_node()
         if self._built_node is not None:
-            self._built_node.border_color = self.theme.focus
+            self._built_node.border_color = self.theme.danger if self.error_text else self.theme.focus
             self._built_node.border_width = 2
 
     def _pointer_enter(self, _event=None) -> None:
+        self._hovered = True
         if self._built_node is not None and not self._focused:
-            self._built_node.border_color = self.theme.outline
+            self._built_node.border_color = self.theme.danger if self.error_text else self.theme.outline
 
     def _pointer_leave(self, _event=None) -> None:
+        self._hovered = False
         if self._built_node is not None and not self._focused:
-            self._built_node.border_color = self.theme.outline_variant
+            self._built_node.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
 
     def _blur(self, _event=None) -> None:
         self._clear_composition(restore_selection=True)
@@ -331,8 +347,8 @@ class TextField:
         self.anchor = self.cursor
         self._sync_node()
         if self._built_node is not None:
-            self._built_node.border_color = self.theme.outline_variant
-            self._built_node.border_width = 1
+            self._built_node.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
+            self._built_node.border_width = 2 if self.error_text else 1
 
     def _offset_from_pointer(self, event) -> int:
         pointer = getattr(event, "pointer", None)
