@@ -319,6 +319,47 @@ def test_dropdown_focus_and_hover_states_are_distinct():
     assert header.border_width == 1
 
 
+def test_dropdown_exposes_shared_focus_ring_and_accessible_validation():
+    theme = NativeTheme()
+    dropdown = Dropdown(
+        ("Personal", "Business"),
+        label="Account type",
+        helper_text="Choose the type of account",
+        error_text="Select an account type",
+        theme=theme,
+    )
+    header = dropdown.build().children[1]
+
+    assert header.focus_ring_color == theme.focus
+    assert header.focus_ring_width == 2
+    assert header.accessibility_hint == "Select an account type"
+    assert header.accessibility_invalid is True
+
+    dropdown._pointer_enter()
+    assert header.border_color == theme.danger
+    dropdown._focus()
+    assert header.border_color == theme.danger
+    dropdown._blur()
+    assert header.border_color == theme.danger
+    assert header.border_width == 2
+
+
+def test_disabled_dropdown_visual_state_overrides_validation_decoration():
+    dropdown = Dropdown(
+        ("A", "B"),
+        label="Category",
+        error_text="Required",
+        disabled=True,
+    )
+    header = dropdown.build().children[1]
+
+    assert header.background == dropdown.theme.disabled_surface
+    assert header.border_color == dropdown.theme.disabled_text
+    assert header.accessibility_invalid is True
+    dropdown._pointer_enter()
+    assert header.border_color == dropdown.theme.disabled_text
+
+
 def test_dropdown_rejects_invalid_options_and_value():
     with pytest.raises(ValueError):
         Dropdown(())
