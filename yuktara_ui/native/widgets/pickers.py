@@ -153,6 +153,8 @@ class Calendar:
         if (self.min_date and value < self.min_date) or (self.max_date and value > self.max_date):
             return
         self.value = value
+        self.month = self._month_start(value)
+        self.focused_date = value
         self._sync()
         if self.on_change is not None:
             self.on_change(value)
@@ -163,16 +165,22 @@ class Calendar:
         card_pad = r.space(2)
         inner_width = max(1.0, self.width - 2.0 * card_pad)
         month_label = date(self.month.year, self.month.month, 1).strftime("%B %Y")
+        previous_month = date(self.month.year - (self.month.month == 1), 12 if self.month.month == 1 else self.month.month - 1, 1)
+        next_month = date(self.month.year + (self.month.month == 12), 1 if self.month.month == 12 else self.month.month + 1, 1)
+        previous_disabled = bool(self.min_date and previous_month.replace(day=_calendar.monthrange(previous_month.year, previous_month.month)[1]) < self.min_date)
+        next_disabled = bool(self.max_date and next_month > self.max_date)
         previous = IconButton(
             "chevron-left",
             "Previous month",
             on_click=lambda _event=None: self._shift_month(-1),
+            disabled=previous_disabled,
             theme=t,
         ).build()
         next_button = IconButton(
             "chevron-right",
             "Next month",
             on_click=lambda _event=None: self._shift_month(1),
+            disabled=next_disabled,
             theme=t,
         ).build()
         heading = _text_node(
@@ -406,6 +414,15 @@ class DatePicker:
             self._message_node.text = message
             self._message_node.text_color = self.theme.danger if error else self.theme.muted
             self._message_node.accessibility_label = message
+        elif message and self._root is not None:
+            self._message_node = _text_node(
+                message,
+                color=self.theme.danger if error else self.theme.muted,
+                size=self.theme.type_body_small,
+                font=self.theme.font,
+                wrap=True,
+            )
+            self._root.children.insert(1 if self.label else 2, self._message_node)
 
     def _typed_changed(self, value: str) -> None:
         self._draft = value
