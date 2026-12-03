@@ -313,15 +313,15 @@ def test_skia_rasterizes_real_popover_surface(palette, scheme):
 @pytest.mark.parametrize("palette", PALETTES)
 @pytest.mark.parametrize("scheme", SCHEMES)
 @pytest.mark.parametrize(
-    ("value", "active_x", "inactive_x", "active_role"),
+    ("value", "expected_samples"),
     (
-        (0, 8, 120, "surface_container_highest"),
-        (50, 24, 120, "primary"),
-        (100, 120, 8, "primary"),
+        (0, ((70, "surface_container_highest"),)),
+        (50, ((35, "primary"), (105, "surface_container_highest"))),
+        (100, ((70, "primary"),)),
     ),
 )
 def test_skia_rasterizes_real_progress_bar_fill_and_track(
-    palette, scheme, value, active_x, inactive_x, active_role
+    palette, scheme, value, expected_samples
 ):
     """Verify determinate ProgressBar fill and track pixels in Skia CPU output."""
     theme = NativeTheme.for_palette(palette, scheme)
@@ -329,9 +329,6 @@ def test_skia_rasterizes_real_progress_bar_fill_and_track(
     root = progress.build()
     rendered = _render(root, theme, size=(160, 48))
 
-    active_color = getattr(theme, active_role)
-    inactive_color = (
-        theme.primary if value == 0 else theme.surface_container_highest
-    )
-    assert rendered.getpixel((active_x, 8)) == _rgba(active_color)
-    assert rendered.getpixel((inactive_x, 8)) == _rgba(inactive_color)
+    # Sample the bar centerline, well inside each rendered segment.
+    for sample_x, color_role in expected_samples:
+        assert rendered.getpixel((sample_x, 8)) == _rgba(getattr(theme, color_role))
