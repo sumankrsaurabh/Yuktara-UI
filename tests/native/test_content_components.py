@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from yuktara_ui.native import (
-    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar,
+    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar, ScrollView,
 )
 
 
@@ -341,6 +341,53 @@ def test_data_table_row_states_preserve_selection_and_accessibility():
     assert second.background == theme.primary_soft
     first.on_pointer_leave(None)
     assert first.background == theme.surface
+
+
+def test_scroll_view_uses_layout_scroll_offsets_and_clamps_vertical_motion():
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect, Size
+    from yuktara_ui.native.widgets._keycodes import _KEY_DOWN
+
+    view = ScrollView(LayoutNode.box(height=300, intrinsic_size=Size(100, 300)), height=100)
+    node = view.build()
+    LayoutEngine().layout(node, Rect(0, 0, 100, 100))
+
+    assert node.max_scroll_y == 200
+    assert view._on_key(SimpleNamespace(key=SimpleNamespace(keycode=_KEY_DOWN, mod=0))) is True
+    assert node.scroll_y == 40
+    view.scroll_by(1000)
+    assert node.scroll_y == 200
+    assert node.accessibility_orientation == "vertical"
+
+
+def test_scroll_view_supports_horizontal_keyboard_scrolling():
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect, Size
+    from yuktara_ui.native.widgets._keycodes import _KEY_LEFT, _KEY_RIGHT
+
+    view = ScrollView(
+        LayoutNode.box(width=400, height=40, intrinsic_size=Size(400, 40)),
+        width=120,
+        height=60,
+        axis="horizontal",
+    )
+    node = view.build()
+    LayoutEngine().layout(node, Rect(0, 0, 120, 60))
+
+    assert node.max_scroll_x == 280
+    right = SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RIGHT, mod=0))
+    left = SimpleNamespace(key=SimpleNamespace(keycode=_KEY_LEFT, mod=0))
+    assert view._on_key(right) is True
+    assert node.scroll_x == 40
+    assert view._on_key(left) is True
+    assert node.scroll_x == 0
+    assert node.accessibility_orientation == "horizontal"
+
+
+@pytest.mark.parametrize("step", [0, -1, float("inf"), float("nan"), True])
+def test_scroll_view_rejects_invalid_step(step):
+    from yuktara_ui.native.layout import LayoutNode
+
+    with pytest.raises((TypeError, ValueError)):
+        ScrollView(LayoutNode.box(), step=step)
 
 
 def test_content_components_validate_inputs():
