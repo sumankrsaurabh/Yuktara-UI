@@ -172,7 +172,7 @@ class InputDispatcher:
                 if node.accessibility_disabled or getattr(node, "_card_action_parent", None) is not None:
                     continue
                 role = (node.accessibility_role or "").lower()
-                if role == "radio":
+                if role == "radio" and getattr(node, "_radio_group_roving", False):
                     continue
                 if (node.on_key_down is not None or node.on_text_input is not None
                         or (node.on_click is not None and role != "dialog-overlay")
@@ -248,7 +248,7 @@ class InputDispatcher:
             if node.accessibility_disabled or getattr(node, "_card_action_parent", None) is not None:
                 continue
             role = (node.accessibility_role or "").lower()
-            if role == "radio":
+            if role == "radio" and getattr(node, "_radio_group_roving", False):
                 continue
             if (node.on_key_down is not None or node.on_text_input is not None
                     or (node.on_click is not None and role != "dialog-overlay")
