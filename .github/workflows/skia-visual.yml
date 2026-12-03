@@ -1,0 +1,39 @@
+name: Skia visual regression
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skia-visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  raster-pixels:
+    name: Skia CPU pixel regression · Ubuntu · Python 3.13
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Skia and pixel inspection dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,native]" Pillow
+
+      - name: Run deterministic CPU raster pixel tests
+        run: python -m pytest -q tests/native/test_skia_visual_regression.py
