@@ -63,7 +63,7 @@ def test_skia_rasterizes_theme_surface_and_primary_component_pixels(palette, sch
 
     assert rendered.size == (64, 64)
     assert rendered.getpixel((12, 12)) == _rgba(theme.primary)
-    assert rendered.getpixel((48, 48)) == _rgba(theme.surface)
+    assert rendered.getpixel((48, 48)) == _rgba(theme.surface_container_high)
 
 
 @pytest.mark.parametrize("palette", PALETTES)
@@ -290,7 +290,7 @@ def test_skia_rasterizes_real_dialog_surface(palette, scheme):
     root = dialog.build()
     rendered = _render(root, theme, size=(160, 180))
 
-    assert root.background == theme.surface
+    assert root.background == theme.surface_container_high
     # Sample the right interior edge, clear of title/body text and rounded corners.
     assert rendered.getpixel((130, 100)) == _rgba(theme.surface)
 
