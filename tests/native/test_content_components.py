@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from yuktara_ui.native import (
-    Avatar, Chip, FloatingActionButton, ListTile, NativeTheme, ProgressBar,
+    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar,
 )
 
 
@@ -293,6 +293,54 @@ def test_progress_bar_set_value_rejects_non_finite_and_updates_semantics():
         bar.set_value(float("nan"))
     with pytest.raises(ValueError, match="finite number"):
         bar.set_value(True)
+
+
+def test_accordion_header_uses_shared_focus_and_pointer_hierarchy():
+    theme = NativeTheme()
+    accordion = Accordion(
+        items=(AccordionItem("Advanced settings", "Details"),),
+        theme=theme,
+    )
+    header = accordion.build().children[0].children[0]
+
+    assert header.focus_ring_color == theme.focus
+    assert header.focus_ring_width == 2.0
+    assert header.accessibility_actions == ("activate",)
+    header.on_pointer_enter(None)
+    assert header.background == theme.surface_container
+    header.on_pointer_down(None)
+    assert header.background == theme.surface_container_high
+    header.on_pointer_leave(None)
+    assert header.background == theme.surface_container_low
+
+
+def test_data_table_row_states_preserve_selection_and_accessibility():
+    theme = NativeTheme()
+    changes = []
+    table = DataTable(
+        columns=("Name", "Status"),
+        rows=(("Alpha", "Ready"), ("Beta", "Pending")),
+        on_row_select=changes.append,
+        theme=theme,
+    )
+    root = table.build()
+    first, second = root.children[1:]
+
+    assert first.focus_ring_color == theme.focus
+    assert first.accessibility_actions == ("activate",)
+    second.on_pointer_enter(None)
+    assert second.background == theme.surface_container_low
+    second.on_pointer_down(None)
+    assert second.background == theme.surface_container
+    second.on_click(None)
+    assert table.selected_row == 1
+    assert second.accessibility_selected is True
+    assert second.background == theme.primary_soft
+    assert changes == [1]
+    second.on_pointer_leave(None)
+    assert second.background == theme.primary_soft
+    first.on_pointer_leave(None)
+    assert first.background == theme.surface
 
 
 def test_content_components_validate_inputs():
