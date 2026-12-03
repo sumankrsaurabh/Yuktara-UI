@@ -298,6 +298,13 @@ class NativeTheme:
         return ColorTheme.for_scheme(scheme).to_native_theme()
 
     @classmethod
+    def for_palette(cls, palette: str = "teal", scheme: str = "light") -> "NativeTheme":
+        """Build a native theme from the teal or blue brand palette."""
+        from ..colors import ColorTheme
+
+        return ColorTheme.for_palette(palette, scheme).to_native_theme()
+
+    @classmethod
     def resolve(
         cls,
         appearance: str = "system",
