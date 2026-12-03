@@ -502,8 +502,6 @@ class Card:
                 node.on_pointer_up = pointer_up
 
                 def attach_card_action(target):
-                    for child in target.children:
-                        attach_card_action(child)
                     role = (target.accessibility_role or "").lower()
                     interactive_roles = {
                         "button", "checkbox", "switch", "radio", "slider",
@@ -512,7 +510,11 @@ class Card:
                     has_own_action = any(callable(getattr(target, name, None)) for name in (
                         "on_click", "on_pointer_down", "on_pointer_up", "on_key_down",
                     ))
-                    if target is not node and not has_own_action and role not in interactive_roles:
+                    if target is not node and (has_own_action or role in interactive_roles):
+                        return
+                    for child in target.children:
+                        attach_card_action(child)
+                    if target is not node:
                         target._card_action_parent = node
                         target.on_click = lambda event: self.on_click(event)
                         target.on_pointer_enter = pointer_enter
