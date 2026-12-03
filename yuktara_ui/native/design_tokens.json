@@ -24,7 +24,7 @@
       },
       "selection": {
         "$type": "color",
-        "$value": "#22577A33"
+        "$value": "#38A3A533"
       },
       "border": {
         "$type": "color",
@@ -120,11 +120,11 @@
       },
       "tertiary": {
         "$type": "color",
-        "$value": "#38A3A5"
+        "$value": "#22577A"
       },
       "on-tertiary": {
         "$type": "color",
-        "$value": "#082B3A"
+        "$value": "#FFFFFF"
       },
       "tertiary-soft": {
         "$type": "color",
@@ -657,11 +657,11 @@
         },
         "tertiary": {
           "$type": "color",
-          "$value": "#38A3A5"
+          "$value": "#22577A"
         },
         "on_tertiary": {
           "$type": "color",
-          "$value": "#082B3A"
+          "$value": "#FFFFFF"
         },
         "tertiary_soft": {
           "$type": "color",
@@ -673,7 +673,7 @@
         },
         "selection": {
           "$type": "color",
-          "$value": "#22577A33"
+          "$value": "#38A3A533"
         }
       },
       "dark": {
@@ -767,7 +767,7 @@
         },
         "selection": {
           "$type": "color",
-          "$value": "#0077B633"
+          "$value": "#00B4D833"
         }
       },
       "dark": {
