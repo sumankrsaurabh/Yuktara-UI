@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from yuktara_ui.native import LayoutEngine, LayoutNode, NavigationItem, NavigationScaffold, Rect
+from yuktara_ui.native import LayoutEngine, LayoutNode, NavigationDrawer, NavigationItem, NavigationScaffold, Rect
 
 
 def _scaffold():
@@ -17,6 +17,39 @@ def _scaffold():
         on_select=changes.append,
     )
     return scaffold, changes, content
+
+
+def test_navigation_drawer_uses_distinct_hover_pressed_and_selected_surfaces():
+    from yuktara_ui.native import NativeTheme
+
+    theme = NativeTheme()
+    drawer = NavigationDrawer(
+        items=(NavigationItem("Home", icon="home"), NavigationItem("Projects", icon="folder")),
+        theme=theme,
+    ).build()
+    home, projects = drawer.children
+
+    projects.on_pointer_enter(None)
+    assert projects.background == theme.surface_container_low
+    projects.on_pointer_down(None)
+    assert projects.background == theme.surface_container_high
+    projects.on_pointer_up(None)
+    assert projects.background == theme.surface_container_low
+    projects.on_pointer_leave(None)
+    assert projects.background is None
+
+    selected_drawer = NavigationDrawer(
+        items=(NavigationItem("Home", icon="home"),),
+        selected="Home",
+        theme=theme,
+    ).build()
+    selected = selected_drawer.children[0]
+    selected.on_pointer_enter(None)
+    assert selected.background == theme.primary_soft
+    selected.on_pointer_down(None)
+    assert selected.background == theme.primary_soft
+    selected.on_pointer_leave(None)
+    assert selected.background == theme.primary_soft
 
 
 def test_navigation_scaffold_switches_bottom_rail_and_drawer_by_window_size():
