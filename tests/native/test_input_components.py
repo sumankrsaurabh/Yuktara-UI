@@ -73,6 +73,45 @@ def test_text_inputs_use_shared_insets_and_align_single_line_text_center():
     assert area.text_vertical_align == "start"
 
 
+def test_text_field_uses_label_and_semantic_validation_state():
+    theme = NativeTheme()
+    field = TextField(
+        placeholder="name@example.com",
+        label="Email address",
+        error_text="Enter a valid email address",
+        theme=theme,
+    )
+    node = field.build()
+
+    assert node.accessibility_label == "Email address"
+    assert node.accessibility_invalid is True
+    assert node.accessibility_hint == "Enter a valid email address"
+    assert node.border_color == theme.danger
+    assert node.border_width == 2
+    assert node.focus_ring_color == theme.focus
+
+    field._focus()
+    assert node.border_color == theme.danger
+    assert node.focus_ring_color == theme.focus
+    field._pointer_enter()
+    field._blur()
+    assert node.border_color == theme.danger
+    assert node.accessibility_invalid is True
+
+
+def test_text_area_and_secure_field_inherit_field_semantics():
+    from yuktara_ui.native import SecureField
+
+    area = TextArea(label="Description", error_text="Required").build()
+    password = SecureField(label="Password", error_text="Too short").build()
+
+    assert area.accessibility_label == "Description"
+    assert area.accessibility_invalid is True
+    assert password.accessibility_label == "Password"
+    assert password.accessibility_invalid is True
+    assert password.accessibility_value == ""
+
+
 def test_text_field_hover_uses_outline_and_focus_keeps_focus_color():
     field = TextField()
     node = field.build()
