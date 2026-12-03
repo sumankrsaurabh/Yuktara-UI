@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Dropdown, NativeTheme, SegmentedControl, Slider, TabItem, Tabs, TextArea, TextField,
+    Checkbox, Dropdown, NativeTheme, RadioGroup, SegmentedControl, Slider, Switch, TabItem, Tabs, TextArea, TextField,
     build_accessibility_tree, column, OverlayManager,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -967,3 +967,59 @@ def test_dropdown_keyboard_navigation_scrolls_active_option_into_view():
     assert scroll.scroll_y > 0
     assert active.bounds.y >= scroll.content_bounds.y
     assert active.bounds.bottom <= scroll.content_bounds.bottom
+
+
+
+def test_selection_controls_use_shared_focus_and_accessibility_state():
+    theme = NativeTheme()
+    checkbox = Checkbox("Accept terms", theme=theme).build()
+    switch = Switch("Enable sync", theme=theme).build()
+    segmented = SegmentedControl(("Day", "Week"), theme=theme)
+    segmented_root = segmented.build()
+
+    assert checkbox.focus_ring_color == theme.focus
+    assert checkbox.focus_ring_width == 2
+    switch_track = switch.children[0]
+    assert switch_track.focus_ring_color == theme.focus
+    assert switch_track.accessibility_hint == "Toggle setting"
+    assert segmented_root.focus_ring_color == theme.focus
+    assert segmented_root.accessibility_value == "Day"
+    assert segmented_root.accessibility_disabled is False
+
+    segmented._select("Week")
+    assert segmented_root.accessibility_value == "Week"
+
+
+def test_selection_controls_respect_disabled_state_and_keep_focus_tokens():
+    theme = NativeTheme()
+    checkbox = Checkbox("Locked", checked=False, disabled=True, theme=theme)
+    checkbox_node = checkbox.build()
+    checkbox._toggle()
+    assert checkbox.checked is False
+    assert checkbox_node.accessibility_disabled is True
+    assert checkbox_node.focus_ring_color == theme.focus
+
+    switch = Switch("Locked", disabled=True, theme=theme)
+    switch_root = switch.build()
+    switch._toggle()
+    assert switch.checked is False
+    assert switch_root.children[0].accessibility_disabled is True
+
+    segmented = SegmentedControl(("A", "B"), disabled=True, theme=theme)
+    root = segmented.build()
+    segmented._select("B")
+    assert segmented.value == "A"
+    assert root.accessibility_disabled is True
+
+
+def test_radio_group_validation_state_is_accessible():
+    group = RadioGroup(
+        ("Basic", "Pro"),
+        label="Plan",
+        helper_text="Choose a plan",
+        error_text="A plan is required",
+    )
+    root = group.build()
+    assert root.accessibility_label == "Plan"
+    assert root.accessibility_invalid is True
+    assert root.accessibility_hint == "A plan is required"
