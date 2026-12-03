@@ -91,7 +91,8 @@ class LazyColumn:
         first, last = self._visible_range()
 
         children: list[LayoutNode] = []
-        top_spacer = first * stride
+        # Account for the column's inter-child gap at both virtual boundaries.
+        top_spacer = max(0.0, first * stride - gap)
         if top_spacer > 0:
             children.append(LayoutNode.box(height=top_spacer))
 
@@ -100,7 +101,7 @@ class LazyColumn:
             node.height = self.item_height
             children.append(node)
 
-        bottom_spacer = max(0.0, (self.count - last) * stride)
+        bottom_spacer = max(0.0, (self.count - last) * stride - gap)
         if bottom_spacer > 0:
             children.append(LayoutNode.box(height=bottom_spacer))
         return children
@@ -112,7 +113,9 @@ class LazyColumn:
 
     def scroll_to(self, offset_y: float) -> None:
         offset = _finite_nonnegative(offset_y, "offset_y")
-        max_scroll = max(0.0, self.count * (self.item_height + self._spacing()) - self.height)
+        gap = self._spacing()
+        content_height = self.count * self.item_height + max(0, self.count - 1) * gap
+        max_scroll = max(0.0, content_height - self.height)
         self.scroll_offset = min(max_scroll, offset)
         if self._viewport is not None:
             self._viewport.children = self._compose_in_captured_context()
