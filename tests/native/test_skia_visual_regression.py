@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, Rect, TextField
+from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, Rect, Switch, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -145,4 +145,24 @@ def test_skia_rasterizes_real_checkbox_indicator(palette, scheme, checked, color
     # Sample away from the rounded edge and the check glyph.
     sample_x = int(indicator.bounds.x + (4 if checked else 10))
     sample_y = int(indicator.bounds.y + (4 if checked else 10))
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("checked", "color_role", "sample_offset"),
+    ((False, "border", 36), (True, "primary", 6)),
+)
+def test_skia_rasterizes_real_switch_track(palette, scheme, checked, color_role, sample_offset):
+    """Verify the actual Switch track's on/off color reaches Skia CPU pixels."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    switch = Switch("Enable feature", checked=checked, theme=theme)
+    root = switch.build()
+    track = root.children[0].children[0]
+    rendered = _render(root, theme)
+
+    expected_color = getattr(theme, color_role)
+    sample_x = int(track.bounds.x + sample_offset)
+    sample_y = int(track.bounds.y + track.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
