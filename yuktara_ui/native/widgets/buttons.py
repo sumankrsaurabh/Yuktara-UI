@@ -43,7 +43,15 @@ def _attach_button_interactions(
 
     if resting_background is not None:
         base = argb_color(resting_background)
-        content = argb_color(theme.on_primary if resting_background == theme.primary else theme.primary)
+        if resting_background == theme.primary:
+            content_color = theme.on_primary
+        elif resting_background == theme.danger:
+            content_color = theme.on_danger
+        elif resting_background == theme.secondary_soft:
+            content_color = theme.secondary
+        else:
+            content_color = theme.primary
+        content = argb_color(content_color)
         hover_background = apply_state_layer(base, content, "hover").to_argb()
         pressed_background = apply_state_layer(base, content, "pressed").to_argb()
     else:
