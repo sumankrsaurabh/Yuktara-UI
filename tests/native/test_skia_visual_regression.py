@@ -12,7 +12,7 @@ import pytest
 skia = pytest.importorskip("skia")
 Image = pytest.importorskip("PIL.Image")
 
-from yuktara_ui.native import Button, Card, LayoutEngine, NativeTheme, Rect, TextField
+from yuktara_ui.native import Button, Card, Checkbox, LayoutEngine, NativeTheme, Rect, TextField
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
@@ -125,3 +125,24 @@ def test_skia_rasterizes_real_text_field_surface(palette, scheme, disabled, colo
     assert node.background == expected_color
     # The inset sample avoids the border, rounded corners, and text glyphs.
     assert rendered.getpixel((8, 24)) == _rgba(expected_color)
+
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+@pytest.mark.parametrize(
+    ("checked", "color_role"),
+    ((False, "surface"), (True, "primary")),
+)
+def test_skia_rasterizes_real_checkbox_indicator(palette, scheme, checked, color_role):
+    """Verify unchecked and checked Checkbox fills from widget through Skia."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    checkbox = Checkbox("Enable feature", checked=checked, theme=theme)
+    node = checkbox.build()
+    rendered = _render(node, theme)
+
+    indicator = node.children[0]
+    expected_color = getattr(theme, color_role)
+    # Sample away from the rounded edge and the check glyph.
+    sample_x = int(indicator.bounds.x + (4 if checked else 10))
+    sample_y = int(indicator.bounds.y + (4 if checked else 10))
+    assert rendered.getpixel((sample_x, sample_y)) == _rgba(expected_color)
