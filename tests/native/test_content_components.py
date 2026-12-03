@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from yuktara_ui.native import (
-    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar, ScrollView,
+    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar, ScrollView, Surface, Card, AppBar,
 )
 
 
@@ -259,6 +259,54 @@ def test_list_tile_click_reaches_deep_text_and_selected_semantics():
     assert title.on_pointer_up is not None
     title.on_pointer_up(None)
     assert calls == ["open"]
+
+
+def test_list_tile_uses_neutral_hover_and_pressed_states_without_losing_selection():
+    theme = NativeTheme()
+    tile = ListTile(
+        "Selected item",
+        selected=True,
+        on_click=lambda _event: None,
+        theme=theme,
+    ).build()
+
+    assert tile.focus_ring_color == theme.focus
+    assert tile.focus_ring_width == 2.0
+    tile.on_pointer_enter(None)
+    assert tile.background == theme.primary_soft
+    tile.on_pointer_down(None)
+    assert tile.background == theme.primary_soft
+    tile.on_pointer_leave(None)
+    assert tile.background == theme.primary_soft
+
+
+def test_unselected_list_tile_uses_neutral_hover_and_pressed_surfaces():
+    theme = NativeTheme()
+    tile = ListTile(
+        "Item",
+        on_click=lambda _event: None,
+        theme=theme,
+    ).build()
+
+    tile.on_pointer_enter(None)
+    assert tile.background == theme.surface_container_low
+    tile.on_pointer_down(None)
+    assert tile.background == theme.surface_container_high
+    tile.on_pointer_up(None)
+    assert tile.background == theme.surface_container_low
+    tile.on_pointer_leave(None)
+    assert tile.background == theme.surface
+
+
+def test_static_and_disabled_list_tiles_do_not_advertise_keyboard_focus():
+    theme = NativeTheme()
+    static = ListTile("Static", theme=theme).build()
+    disabled = ListTile(
+        "Disabled", disabled=True, on_click=lambda _event: None, theme=theme
+    ).build()
+
+    assert static.focus_ring_color is None
+    assert disabled.focus_ring_color is None
 
 
 def test_disabled_list_tile_does_not_install_row_activation():
