@@ -373,7 +373,8 @@ def test_skia_rasterizes_real_tooltip_inverse_surface(palette, scheme):
 
     assert root.background == theme.inverse_surface
     assert root.text_color == theme.inverse_on_surface
-    # Sample the bottom-right padding, clear of text, border, and rounded corners.
-    sample_x = int(root.bounds.right - 3)
-    sample_y = int(root.bounds.bottom - 3)
+    # Sample the left interior padding: outside the text glyphs and clear of
+    # the stroked border and rounded corners.
+    sample_x = int(root.bounds.x + 3)
+    sample_y = int(root.bounds.y + root.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.inverse_surface)
