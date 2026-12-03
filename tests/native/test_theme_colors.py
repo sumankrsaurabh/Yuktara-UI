@@ -109,7 +109,7 @@ def test_elevation_uses_tint_in_dark_and_shadow_in_light():
 def test_native_theme_is_built_from_the_same_tokens_for_every_scheme():
     for scheme in SCHEMES:
         theme, colors = NativeTheme.for_scheme(scheme), colors_for_scheme(scheme)
-        assert theme.scheme == scheme and theme.name == f"yuktara-clarity-{scheme}"
+        assert theme.scheme == scheme and theme.name == f"yuktara-teal-{scheme}"
         assert theme.primary == colors.primary.to_argb()
         assert theme.on_surface == theme.foreground == colors.foreground.to_argb()
         assert theme.focus == colors.focus.to_argb()
@@ -133,3 +133,24 @@ def test_native_theme_metrics_follow_the_guidelines():
 def test_fallback_colors_come_from_the_light_token_palette():
     assert fallback_argb("foreground") == NativeTheme().foreground
     assert fallback_argb("muted", 0.5) >> 24 in (0x7F, 0x80)
+
+@pytest.mark.parametrize("palette", ["teal", "blue"])
+@pytest.mark.parametrize("scheme", ["light", "dark", "light-high-contrast", "dark-high-contrast"])
+def test_brand_palettes_pass_wcag_contrast_audit(palette, scheme):
+    theme = ColorTheme.for_palette(palette, scheme)
+    assert theme.palette == palette
+    assert theme.scheme == scheme
+    assert contrast_failures(theme.colors) == []
+    native = theme.to_native_theme()
+    assert native.primary == theme.colors.primary.to_argb()
+    assert native.name == f"yuktara-{palette}-{scheme}"
+
+
+def test_native_theme_exposes_brand_palette_factory():
+    teal = NativeTheme.for_palette("teal", "light")
+    blue = NativeTheme.for_palette("blue", "dark")
+    assert teal.name == "yuktara-teal-light"
+    assert blue.name == "yuktara-blue-dark"
+    assert teal.primary != blue.primary
+    with pytest.raises(ValueError):
+        ColorTheme.for_palette("purple")
