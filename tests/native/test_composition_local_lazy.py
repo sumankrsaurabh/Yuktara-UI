@@ -103,7 +103,7 @@ def test_lazy_column_spacing_is_included_once_in_virtual_content_extent():
 
     lazy.scroll_to(10_000)
     assert lazy.scroll_offset == expected_extent - 20
-    assert [node.text for node in viewport.children if node.kind == "text"] == ["98", "99"]
+    assert [node.text for node in viewport.children if node.text is not None] == ["98", "99"]
     assert viewport.children[0].height == 98 * 15 - 5
 
 
