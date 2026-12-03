@@ -242,6 +242,44 @@ def test_dropdown_keyboard_open_navigate_select_and_escape():
     assert dropdown.is_open is False
 
 
+def test_dropdown_supports_persistent_label_helper_and_error_hierarchy():
+    dropdown = Dropdown(
+        ("India", "Japan"),
+        placeholder="Choose a country",
+        label="Country",
+        helper_text="Select your billing country",
+    )
+    root = dropdown.build()
+
+    assert root.children[0].text == "Country"
+    assert root.children[1].accessibility_role == "combobox"
+    assert root.children[1].accessibility_label == "Country"
+    assert root.children[2].text == "Select your billing country"
+
+    invalid = Dropdown(("A", "B"), label="Category", error_text="Choose a category")
+    invalid_root = invalid.build()
+    assert invalid_root.children[0].text == "Category"
+    assert invalid_root.children[-1].text == "Choose a category"
+    assert invalid_root.children[-1].color == invalid.theme.danger
+    assert invalid_root.children[1].border_color == invalid.theme.danger
+
+
+def test_dropdown_focus_and_hover_states_are_distinct():
+    dropdown = Dropdown(("A", "B"))
+    header = dropdown.build().children[0]
+
+    header.on_pointer_enter()
+    assert header.border_color == dropdown.theme.outline
+    header.on_pointer_leave()
+    assert header.border_color == dropdown.theme.outline_variant
+    header.on_focus()
+    assert header.border_color == dropdown.theme.focus
+    assert header.border_width == 2
+    header.on_blur()
+    assert header.border_color == dropdown.theme.outline_variant
+    assert header.border_width == 1
+
+
 def test_dropdown_rejects_invalid_options_and_value():
     with pytest.raises(ValueError):
         Dropdown(())
