@@ -71,7 +71,7 @@ where white text would not meet contrast requirements.
 | Toast | 5000 ms by default; `None` is persistent |
 | Type | nothing below 12px; roles via `NativeTheme.type_role("body")` |
 
-## Corner geometry\n\nThe native Skia renderer uses a single superellipse path for every rounded surface. This replaces conventional circular-arc rounded rectangles with a squarer shoulder and softer, continuously changing curvature. The same path is used for solid fills, gradients, outlines, image masks, backdrop blur and clipped child content, preventing mismatched edges. Radius values still control the corner scale; a zero radius intentionally remains a square edge. Circular primitives (avatars, indicators and icon artwork) remain true circles when drawn as circles.\n\n## Known gaps
+## Corner geometry\n\nThe native Skia renderer uses a single superellipse path for every rounded surface. This replaces conventional circular-arc rounded rectangles with a squarer shoulder and softer, continuously changing curvature. The same path is used for solid fills, gradients, outlines, image masks, backdrop blur and clipped child content, preventing mismatched edges. Radius values still control the corner scale; the default layout-node surface radius is the shared `md` token (8px), and an explicit zero radius intentionally remains a square edge. Circular primitives (avatars, indicators and icon artwork) remain true circles when drawn as circles.\n\n## Known gaps
 
 - Chips, switches and checkboxes are still smaller than the 48px target in their hit area;
   the framework has no hit-slop support yet.
