@@ -59,7 +59,7 @@ class LayoutNode:
     bottom: Optional[float | str] = None
     intrinsic_size: Size = field(default_factory=Size)
     background: Optional[object] = None
-    radius: float = 0.0
+    radius: float = TOKEN_SHAPE_MD
     opacity: float = 1.0
     focus_ring_color: object = TOKEN_COLOR_LIGHT_FOCUS
     focus_ring_width: float = 2.0
