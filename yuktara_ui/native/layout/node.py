@@ -10,6 +10,7 @@ from ..._generated_design_tokens import (
     TOKEN_COLOR_LIGHT_FOREGROUND,
     TOKEN_COLOR_LIGHT_PRIMARY,
     TOKEN_COLOR_LIGHT_SELECTION,
+    TOKEN_SHAPE_MD,
 )
 from .geometry import Alignment, Insets, MainAxisAlignment, Rect, Size
 
