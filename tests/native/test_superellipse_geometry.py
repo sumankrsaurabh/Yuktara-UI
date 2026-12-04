@@ -1,3 +1,5 @@
+import pytest
+
 def test_superellipse_path_is_closed_and_uses_smooth_quadrant_samples():
     from yuktara_ui.native.rendering.renderer import _superellipse_path
 
