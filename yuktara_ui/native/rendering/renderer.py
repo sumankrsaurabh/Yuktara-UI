@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from math import isfinite
+from math import cos, isfinite, pi, sin
 from typing import Any
 
 from ..core.typography import FontConfig, FontResolver
@@ -19,6 +19,46 @@ def _finite_number(value: float, name: str) -> float:
     if not isfinite(result):
         raise ValueError(f"{name} must be a finite number.")
     return result
+
+
+def _superellipse_path(skia, rect, radius: float, *, segments: int = 12):
+    """Build a smooth squircle path (Lamé exponent 4) for all rounded surfaces.
+
+    The same geometry is shared by fills, strokes and clipping so nested
+    surfaces remain visually concentric. A zero radius stays a true rectangle.
+    """
+    radius = min(float(radius), rect.width() / 2.0, rect.height() / 2.0)
+    if radius <= 0.0:
+        return None
+    path = skia.Path()
+    left, top = rect.left(), rect.top()
+    right, bottom = rect.right(), rect.bottom()
+    rx = ry = radius
+    exponent = 0.5  # 2 / Lamé exponent 4
+
+    def point(cx, cy, angle):
+        ca, sa = cos(angle), sin(angle)
+        px = rx * (1 if ca >= 0 else -1) * abs(ca) ** exponent
+        py = ry * (1 if sa >= 0 else -1) * abs(sa) ** exponent
+        return cx + px, cy + py
+
+    corners = (
+        (right - rx, top + ry, -pi / 2, 0),
+        (right - rx, bottom - ry, 0, pi / 2),
+        (left + rx, bottom - ry, pi / 2, pi),
+        (left + rx, top + ry, pi, 3 * pi / 2),
+    )
+    first = point(*corners[0][:2], corners[0][2])
+    path.moveTo(*first)
+    for cx, cy, start, end in corners:
+        for step in range(1, segments + 1):
+            angle = start + (end - start) * step / segments
+            path.lineTo(*point(cx, cy, angle))
+        next_corner = corners[(corners.index((cx, cy, start, end)) + 1) % 4]
+        # Straight tangent segment between adjacent corner arcs.
+        path.lineTo(*point(*next_corner[:2], next_corner[2]))
+    path.close()
+    return path
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,7 +294,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawRoundRect(rect, clamped_radius, clamped_radius, paint)
+            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -349,7 +389,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawRoundRect(rect, clamped_radius, clamped_radius, paint)
+            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
