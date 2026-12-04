@@ -48,3 +48,11 @@ def test_superellipse_path_preserves_zero_radius_as_native_rectangle():
         Path = object
 
     assert _superellipse_path(FakeSkia, FakeRect(), 0) is None
+
+
+
+def test_layout_nodes_default_to_the_shared_superellipse_radius():
+    from yuktara_ui import _generated_design_tokens as tokens
+    from yuktara_ui.native.layout.node import LayoutNode
+
+    assert LayoutNode().radius == tokens.TOKEN_SHAPE_MD
