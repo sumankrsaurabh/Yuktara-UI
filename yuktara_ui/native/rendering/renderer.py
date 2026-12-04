@@ -471,7 +471,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawRoundRect(rect, clamped_radius, clamped_radius, paint)
+            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
