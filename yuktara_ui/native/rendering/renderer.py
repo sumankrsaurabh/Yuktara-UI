@@ -50,12 +50,11 @@ def _superellipse_path(skia, rect, radius: float, *, segments: int = 12):
     )
     first = point(*corners[0][:2], corners[0][2])
     path.moveTo(*first)
-    for cx, cy, start, end in corners:
+    for index, (cx, cy, start, end) in enumerate(corners):
         for step in range(1, segments + 1):
             angle = start + (end - start) * step / segments
             path.lineTo(*point(cx, cy, angle))
-        next_corner = corners[(corners.index((cx, cy, start, end)) + 1) % 4]
-        # Straight tangent segment between adjacent corner arcs.
+        next_corner = corners[(index + 1) % 4]
         path.lineTo(*point(*next_corner[:2], next_corner[2]))
     path.close()
     return path
@@ -439,7 +438,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawRoundRect(rect, clamped_radius, clamped_radius, paint)
+            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -733,11 +732,10 @@ class SkiaRenderer:
             paint.setAlphaf(opacity)
         self._canvas.save()
         try:
-            if radius > 0 and callable(getattr(self._canvas, "clipRRect", None)):
+            if radius > 0 and callable(getattr(self._canvas, "clipPath", None)):
                 clamped_radius = min(radius, width / 2.0, height / 2.0)
                 clip_rect = skia.Rect.MakeXYWH(x, y, width, height)
-                clip_rrect = skia.RRect.MakeRectXY(clip_rect, clamped_radius, clamped_radius)
-                self._canvas.clipRRect(clip_rrect, True)
+                self._canvas.clipPath(_superellipse_path(skia, clip_rect, clamped_radius), True)
             else:
                 self._canvas.clipRect(skia.Rect.MakeXYWH(x, y, width, height))
             self._canvas.drawImageRect(image, src, dst, self._sampling_options(skia), paint)
@@ -818,10 +816,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         clamped_radius = min(radius, width / 2.0, height / 2.0)
         if clamped_radius:
-            self._canvas.clipRRect(
-                skia.RRect.MakeRectXY(rect, clamped_radius, clamped_radius),
-                True,
-            )
+            self._canvas.clipPath(_superellipse_path(skia, rect, clamped_radius), True)
         else:
             self._canvas.clipRect(rect, True)
 
