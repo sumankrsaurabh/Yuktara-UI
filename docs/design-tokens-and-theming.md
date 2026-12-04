@@ -64,14 +64,14 @@ where white text would not meet contrast requirements.
 | Concern | Token / rule |
 |---|---|
 | Spacing | 0, 4, 8, 12, 16, 24, 32, 48, 64, 96 (`space_*` on `NativeTheme`; `space_5` and `space_10` are legacy off-scale steps) |
-| Radii | none 0, sm 4, md 8, lg 12, xl 16, full pill (`radius_small` = 8 ... `radius_large` = `radius_extra_large` = 16) |
+| Shape geometry | All rounded surfaces use a Lamé superellipse (exponent 4) for continuous curvature; size tokens remain none 0, sm 4, md 8, lg 12, xl 16, full capsule. Fill, stroke, image clipping and child clipping share the same path. |
 | Controls | visual heights 32/40/48; touch target 48; compact pointer target 32 |
 | Icon-only controls | always 48 x 48 |
 | Table rows | 48 default, 32 with `compact=True` |
 | Toast | 5000 ms by default; `None` is persistent |
 | Type | nothing below 12px; roles via `NativeTheme.type_role("body")` |
 
-## Known gaps
+## Corner geometry\n\nThe native Skia renderer uses a single superellipse path for every rounded surface. This replaces conventional circular-arc rounded rectangles with a squarer shoulder and softer, continuously changing curvature. The same path is used for solid fills, gradients, outlines, image masks, backdrop blur and clipped child content, preventing mismatched edges. Radius values still control the corner scale; a zero radius intentionally remains a square edge. Circular primitives (avatars, indicators and icon artwork) remain true circles when drawn as circles.\n\n## Known gaps
 
 - Chips, switches and checkboxes are still smaller than the 48px target in their hit area;
   the framework has no hit-slop support yet.
