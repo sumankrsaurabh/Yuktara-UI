@@ -37,3 +37,12 @@ def test_card_uses_canonical_container_radii():
     theme = NativeTheme()
     assert Card(theme=theme).build().radius == 24
     assert Card(theme=theme, variant="glass").build().radius == 28
+
+
+def test_button_surface_keeps_canonical_height_inside_touch_target():
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
+
+    node = Button("Continue", size="small").build()
+    LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 180, 44))
+    assert node.bounds.height == 44
+    assert node.background_bounds.height == 32
