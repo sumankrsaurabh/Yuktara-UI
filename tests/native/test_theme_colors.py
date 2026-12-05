@@ -154,3 +154,21 @@ def test_native_theme_exposes_brand_palette_factory():
     assert teal.primary != blue.primary
     with pytest.raises(ValueError):
         ColorTheme.for_palette("purple")
+
+
+def test_elevation_shadow_tokens_follow_formula_and_validate_levels():
+    from yuktara_ui.native import elevation_shadow
+
+    expected_blurs = (0, 1, 3, 6, 10)
+    for level, blur in enumerate(expected_blurs):
+        shadow = elevation_shadow(level)
+        assert shadow.blur == blur
+        assert shadow.offset_y == blur / 4
+        assert shadow.spread == 0
+        assert shadow.opacity == (0 if level == 0 else 0.08 + 0.02 * level)
+    assert elevation_shadow(4, dark=True).opacity == pytest.approx(0.20)
+    with pytest.raises(ValueError, match="0 to 4"):
+        elevation_shadow(5)
+    with pytest.raises(TypeError, match="dark"):
+        elevation_shadow(1, dark=1)
+
