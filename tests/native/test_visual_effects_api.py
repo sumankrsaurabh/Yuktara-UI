@@ -2,7 +2,8 @@
 import pytest
 
 from yuktara_ui import GlassStyle, Modifier, ShadowStyle
-from yuktara_ui.native.layout import LayoutNode
+from yuktara_ui.native.layout import LayoutNode, Rect
+from yuktara_ui.native.rendering import LayoutTreePainter
 from yuktara_ui.native.widgets.display import Text
 
 
@@ -61,3 +62,38 @@ def test_hex_colors_are_normalized_to_argb_in_style_models():
     style = GlassStyle(tint="#112233", border_color="#80112233")
     assert style.tint == 0xFF112233
     assert style.border_color == 0x80112233
+
+
+def test_glass_paints_backdrop_before_shadow_and_surface():
+    class RecordingRenderer:
+        def __init__(self):
+            self.calls = []
+
+        def draw_backdrop_blur(self, *args, **kwargs):
+            self.calls.append("backdrop")
+
+        def draw_shadow_rect(self, *args, **kwargs):
+            self.calls.append("shadow")
+
+        def draw_rect(self, *args, **kwargs):
+            self.calls.append("surface")
+
+    renderer = RecordingRenderer()
+    node = Modifier().glass(blur=16, radius=18).shadow(2).apply(LayoutNode())
+    node.bounds = Rect(0, 0, 100, 60)
+
+    LayoutTreePainter(renderer).paint(node)
+
+    assert renderer.calls == ["backdrop", "shadow", "surface"]
+
+
+def test_glass_style_radius_is_applied_exactly():
+    node = Modifier().glass(radius=8).apply(LayoutNode())
+    assert node.radius == 8
+
+
+def test_visual_effect_styles_reject_malformed_colors():
+    with pytest.raises(ValueError):
+        GlassStyle(tint="#12")
+    with pytest.raises(TypeError):
+        ShadowStyle(color=True)
