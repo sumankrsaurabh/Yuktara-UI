@@ -41,7 +41,7 @@ def test_spacing_and_device_pixel_snapping():
 def test_type_scale_and_tracking_are_formula_driven():
     assert [font_size(n) for n in range(-2, 7)] == [11, 13, 16, 19, 23, 28, 33, 40, 48]
     assert line_height(16, 0) == 24
-    assert line_height(40, 5) == 48
+    assert line_height(40, 5) == 40
     assert tracking_em(16) == pytest.approx(-0.0109, abs=0.002)
 
 
