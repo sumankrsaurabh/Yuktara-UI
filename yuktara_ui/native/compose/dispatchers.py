@@ -114,6 +114,7 @@ class RuntimeDispatchers:
         )
         self._is_active = is_active
         self._closed = False
+        self._generation = 0
 
     def launch(
         self,
@@ -133,10 +134,15 @@ class RuntimeDispatchers:
         if dispatcher not in {"io", "default"}:
             raise ValueError("dispatcher must be 'io' or 'default'")
         pool = self.io if dispatcher == "io" else self.default
+        generation = self._generation
         future = pool.submit(work)
 
         def completed(done: Future[T]) -> None:
-            if self._closed or not self._is_active():
+            if (
+                self._closed
+                or generation != self._generation
+                or not self._is_active()
+            ):
                 return
             try:
                 result = done.result()
@@ -165,6 +171,7 @@ class RuntimeDispatchers:
 
     def close(self) -> None:
         self._closed = True
+        self._generation += 1
         self.main.close()
         self.io.close()
         self.default.close()
