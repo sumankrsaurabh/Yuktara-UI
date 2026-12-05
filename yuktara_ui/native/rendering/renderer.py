@@ -23,6 +23,46 @@ def _finite_number(value: float, name: str) -> float:
     return result
 
 
+
+def _superellipse_path(skia, rect, radius: float, *, segments: int = 24):
+    """Legacy sampled superellipse helper retained for private import compatibility.
+
+    Production rendering uses _continuous_corner_path. This helper remains only
+    for backwards compatibility with existing private tests and downstream imports.
+    """
+    from ..design_math import N, SIGMA
+
+    radius = min(float(radius), rect.width() / 2.0, rect.height() / 2.0)
+    if radius <= 0.0:
+        return None
+    left, top = rect.left(), rect.top()
+    right, bottom = rect.right(), rect.bottom()
+    extent = min(radius * (1.0 + SIGMA), min(rect.width(), rect.height()) / 2.0)
+    power = 2.0 / N
+
+    def corner():
+        points = []
+        for index in range(segments + 1):
+            angle = (pi / 2.0) * index / segments
+            dx = extent * (1.0 - cos(angle) ** power)
+            dy = extent * (1.0 - sin(angle) ** power)
+            points.append((left + dx, top + dy))
+        return points
+
+    tl = corner()
+    tr = [(right - (px - left), py) for px, py in tl][::-1]
+    br = [(right - (px - left), bottom - (py - top)) for px, py in tl]
+    bl = [(px, bottom - (py - top)) for px, py in tl][::-1]
+
+    path = skia.Path()
+    path.moveTo(*tl[0])
+    for points in (tl[1:], tr, br, bl):
+        for point in points:
+            path.lineTo(*point)
+    path.close()
+    return path
+
+
 def _continuous_corner_path(skia, rect, radius: float):
     """Canonical path for fills, borders, masks, shadows and clipping."""
     return continuous_corner_path(skia, rect, radius)
