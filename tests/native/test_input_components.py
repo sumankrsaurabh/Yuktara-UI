@@ -1011,20 +1011,21 @@ def test_selection_controls_use_shared_focus_and_accessibility_state():
     assert segmented_root.accessibility_value == "Week"
 
 
-def test_selection_controls_respect_disabled_state_and_keep_focus_tokens():
+def test_selection_controls_suppress_focus_rings_when_disabled():
     theme = NativeTheme()
     checkbox = Checkbox("Locked", checked=False, disabled=True, theme=theme)
     checkbox_node = checkbox.build()
     checkbox._toggle()
     assert checkbox.checked is False
     assert checkbox_node.accessibility_disabled is True
-    assert checkbox_node.focus_ring_color == theme.focus
+    assert checkbox_node.focus_ring_color is None
 
     switch = Switch("Locked", disabled=True, theme=theme)
     switch_root = switch.build()
     switch._toggle()
     assert switch.checked is False
     assert switch_root.children[0].accessibility_disabled is True
+    assert switch_root.children[0].focus_ring_color is None
 
     segmented = SegmentedControl(("A", "B"), disabled=True, theme=theme)
     root = segmented.build()
