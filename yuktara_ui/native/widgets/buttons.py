@@ -248,7 +248,7 @@ class Button:
                 size=font_size,
                 weight="medium",
                 font=t.font,
-                letter_spacing=0.5,
+                letter_spacing=letter_spacing,
                 align="center",
                 vertical_align="center",
                 wrap=False,
@@ -275,7 +275,7 @@ class Button:
             accessibility_hint=self.accessibility_hint,
             on_click=None if inactive else activate,
         )
-        btn.min_height = r.hit_target(height, touch=True)
+        btn.min_height = metrics["hit"]
         btn.fit_background_to_content = True
         btn.background_min_height = height
         if self.full_width:
