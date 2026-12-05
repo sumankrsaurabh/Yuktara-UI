@@ -1,3 +1,5 @@
+import pytest
+
 from yuktara import Button, Card, Column, Text, screen, title
 from yuktara_ui.native.layout import LayoutNode
 
@@ -50,3 +52,12 @@ def test_screen_supports_explicit_stable_key():
     node = Profile()
     assert isinstance(node, LayoutNode)
     assert node._recompose_scope.key == "profile-screen"
+
+
+def test_screen_requires_explicit_python_return():
+    @screen
+    def InvalidProfile():
+        Column(Text("This expression is not returned"))
+
+    with pytest.raises(TypeError, match="must return a LayoutNode"):
+        InvalidProfile()
