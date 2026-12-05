@@ -69,7 +69,7 @@ def test_theme_exposes_consistent_shape_spacing_type_and_touch_tokens():
     theme = NativeTheme()
     assert theme.surface_container_lowest == theme.surface
     assert theme.surface_container_highest != theme.surface_container_lowest
-    assert theme.radius_extra_large == theme.radius_large
+    assert theme.radius_extra_large > theme.radius_large
     assert theme.radius_large > theme.radius_medium > theme.radius_small
     assert [theme.space_1, theme.space_2, theme.space_3, theme.space_4] == [4, 8, 12, 16]
     assert theme.control_height_medium == 40
@@ -101,11 +101,11 @@ def test_layout_rules_expose_token_roles_and_component_contract_metrics():
     assert rules.icon_button_target() == 48
     assert rules.row_height() == 48
     assert rules.row_height(compact=True) == 32
-    assert rules.radius_none == 0
-    assert (rules.radius_sm, rules.radius_md, rules.radius_lg, rules.radius_xl) == (
-        4, 8, 12, 16
+    assert rules.radius_none == 4
+    assert (rules.radius_xs, rules.radius_sm, rules.radius_md, rules.radius_lg, rules.radius_xl) == (
+        4, 8, 12, 16, 28
     )
-    assert rules.radius_xs == rules.radius_sm
+    assert rules.radius_xs < rules.radius_sm
 
     with pytest.raises(ValueError, match="unknown type role"):
         rules.type_role("headline")
@@ -235,8 +235,8 @@ def test_shared_shape_tokens_follow_the_soft_rounded_radius_scale():
         theme.radius_large,
         theme.radius_extra_large,
     )
-    assert radii == (4, 8, 12, 16, 16)
-    assert theme.radius_2xl == 16
+    assert radii == (4, 8, 12, 16, 28)
+    assert theme.radius_2xl == 48
     assert theme.radius_pill > theme.radius_extra_large
 
 
