@@ -9,5 +9,8 @@ description = "Isolated Rust/Python FFI experiment for Yuktara UI"
 name = "_native"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+extension-module = ["pyo3/extension-module"]
+
 [dependencies]
-pyo3 = { version = "0.30.1", features = ["extension-module", "abi3-py310"] }
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
