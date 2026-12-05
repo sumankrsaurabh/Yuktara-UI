@@ -431,3 +431,19 @@ def test_skia_rasterizes_yuktara_n5_superellipse_corner(palette, scheme):
     assert rendered.getpixel((0, 0)) == _rgba(theme.background)
     assert rendered.getpixel((8, 8)) == _rgba(theme.primary)
     assert rendered.getpixel((24, 24)) == _rgba(theme.primary)
+
+
+def test_skia_renders_layered_superellipse_shadow():
+    renderer = SkiaRenderer(RenderSize(80, 60))
+    renderer.clear(0xFFFFFFFF)
+    renderer.draw_shadow_rect(20, 16, 40, 32, level=3, radius=12)
+    rendered = Image.open(BytesIO(renderer.to_png_bytes())).convert("RGBA")
+    shadow_pixels = [
+        rendered.getpixel((x, y))
+        for x in range(16, 64)
+        for y in range(12, 54)
+        if rendered.getpixel((x, y)) != (255, 255, 255, 255)
+    ]
+    assert shadow_pixels
+    assert all(red == green == blue for red, green, blue, alpha in shadow_pixels)
+    assert all(alpha == 255 for red, green, blue, alpha in shadow_pixels)
