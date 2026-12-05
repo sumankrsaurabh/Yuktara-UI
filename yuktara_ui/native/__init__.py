@@ -64,6 +64,7 @@ from .colors import (
     ColorTheme,
     OKLCH,
     oklch_scale,
+    tonal_palette,
     CONTRAST_LARGE_UI,
     CONTRAST_TEXT,
     ContrastResult,
@@ -86,7 +87,7 @@ from .layout import (Alignment, Constraints, Insets, MainAxisAlignment, Point,
 from .modifier import Modifier
 __all__ += [
     "NativeTheme", "Appearance", "BrandPalette", "Color", "ColorScheme", "ColorTheme",
-    "OKLCH", "oklch_scale",
+    "OKLCH", "oklch_scale", "tonal_palette",
     "CONTRAST_LARGE_UI", "CONTRAST_TEXT", "ContrastResult", "Intent",
     "IntentColors", "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors",
     "apply_state_layer", "audit_contrast", "colors_for_scheme", "contrast_failures",
