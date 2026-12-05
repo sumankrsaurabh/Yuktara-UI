@@ -4,7 +4,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from yuktara_ui.native import Insets, LayoutNode, Modifier, NativeTheme
+from yuktara_ui.native import Insets, LayoutEngine, LayoutNode, Modifier, NativeTheme, Rect, Size
 from yuktara_ui.design_rules import LayoutRules
 
 
@@ -80,10 +80,9 @@ def test_fill_max_width_defaults_to_parent_percentage_and_keeps_legacy_weight():
 
 def test_percentage_sizing_resolves_against_parent_content_box():
     child = Modifier().width("50%").min_width(72).max_width(120).apply(
-        LayoutNode("box", intrinsic_size=__import__("yuktara_ui.native", fromlist=["Size"]).Size(20, 10))
+        LayoutNode("box", intrinsic_size=Size(20, 10))
     )
     root = LayoutNode.row(child)
-    from yuktara_ui.native import LayoutEngine, Rect
     LayoutEngine().layout(root, Rect(0, 0, 200, 40))
     assert child.bounds.width == 100
 
