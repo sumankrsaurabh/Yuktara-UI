@@ -157,12 +157,19 @@ class Modifier:
         return self._then(apply)
 
     def apply(self, node: LayoutNode, theme: NativeTheme | None = None) -> LayoutNode:
+        if not isinstance(node, LayoutNode):
+            raise TypeError("Modifier.apply expects a LayoutNode; use Modifier.wrap for widgets")
         resolved_theme = theme or NativeTheme()
         current = node
         # Apply modifiers in chain order; later draw modifiers wrap earlier padding.
         for step in self._steps:
             current = step(current, resolved_theme)
         return current
+
+    def wrap(self, content: object, theme: NativeTheme | None = None) -> LayoutNode:
+        """Build a widget and apply this modifier chain in one operation."""
+        from ..widgets._base import _node
+        return self.apply(_node(content), theme)
 
 
 def _effect_number(value: float, name: str) -> float:
