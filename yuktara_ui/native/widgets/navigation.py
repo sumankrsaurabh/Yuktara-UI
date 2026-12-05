@@ -398,6 +398,7 @@ class NavigationScaffold:
                 ),
             )
         _attach_activate_key(node, action)
+        node.focus_ring_color = None
         node.min_height = max(
             t.minimum_touch_target,
             r.control_height("medium") if mode != "bottom" else t.minimum_touch_target,
