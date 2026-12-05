@@ -38,6 +38,7 @@ class Surface:
     radius: float | None = None
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    elevation_level: int = 0
 
     VARIANTS = frozenset({
         "lowest", "low", "base", "high", "highest", "outlined", "glass",
@@ -58,6 +59,8 @@ class Surface:
         object.__setattr__(self, "spacing", _nonnegative_number(resolved_spacing, "Surface spacing"))
         if self.radius is not None:
             object.__setattr__(self, "radius", _nonnegative_number(self.radius, "Surface radius"))
+        if isinstance(self.elevation_level, bool) or not isinstance(self.elevation_level, int) or not 0 <= self.elevation_level <= 5:
+            raise ValueError("Surface elevation_level must be an integer in 0..5")
 
     def build(self) -> LayoutNode:
         t = self.theme
@@ -93,6 +96,7 @@ class Surface:
             key=self.key,
             accessibility_role="group",
         )
+        node.elevation_level = self.elevation_level
         if glass:
             node.backdrop_blur = 18.0
         return node
