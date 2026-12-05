@@ -403,3 +403,7 @@ container owns the outer silhouette; use the forward helper when a child
 surface defines the desired inner curve. Never subtract a negative inset or
 allow a negative radius. The helpers operate in logical pixels and do not
 prematurely snap fractional geometry to the 4px spacing grid.
+
+### Grid track sizing
+
+Grid items stretch to their allocated track cell on unconstrained axes. Explicit pixel and percentage dimensions remain authoritative; per-item alignment can opt out of stretching. Spanning items contribute their measured intrinsic requirements across the covered tracks.
