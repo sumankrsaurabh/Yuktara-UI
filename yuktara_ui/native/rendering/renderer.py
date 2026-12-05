@@ -8,6 +8,7 @@ from math import cos, isfinite, pi, sin
 from typing import Any
 
 from ..core.typography import FontConfig, FontResolver
+from ..design_math import pixel_snap_stroke
 from ..._generated_design_tokens import TOKEN_COLOR_LIGHT_FOREGROUND
 from .backend import RendererCapabilities
 
@@ -442,6 +443,22 @@ class SkiaRenderer:
         else:
             self._canvas.drawRect(rect, paint)
 
+    def _snap_stroke_coordinate(self, value: float, stroke_width: float, axis: str) -> float:
+        """Align a logical stroke center to the physical pixel grid.
+
+        Include the renderer's letterbox translation so alignment remains
+        correct when non-uniform output scales are fitted uniformly.
+        """
+        scale = self.size.content_scale
+        offset = (
+            self.size.content_offset_x if axis == "x"
+            else self.size.content_offset_y
+        )
+        logical_offset = offset / scale
+        return pixel_snap_stroke(
+            value + logical_offset, stroke_width, scale
+        ) - logical_offset
+
     def draw_stroke_rect(
         self,
         x: float,
@@ -462,6 +479,13 @@ class SkiaRenderer:
         radius = _finite_number(radius, "radius")
         if width < 0 or height < 0 or radius < 0 or stroke_width <= 0:
             raise ValueError("Rectangle dimensions and stroke width are invalid.")
+        if width == 0 or height == 0:
+            return
+        right = self._snap_stroke_coordinate(x + width, stroke_width, "x")
+        bottom = self._snap_stroke_coordinate(y + height, stroke_width, "y")
+        x = self._snap_stroke_coordinate(x, stroke_width, "x")
+        y = self._snap_stroke_coordinate(y, stroke_width, "y")
+        width, height = max(0.0, right - x), max(0.0, bottom - y)
         if width == 0 or height == 0:
             return
         skia = self._module()
@@ -493,6 +517,10 @@ class SkiaRenderer:
         stroke_width = _finite_number(stroke_width, "stroke_width")
         if stroke_width <= 0:
             raise ValueError("Line stroke width must be positive.")
+        x1 = self._snap_stroke_coordinate(x1, stroke_width, "x")
+        y1 = self._snap_stroke_coordinate(y1, stroke_width, "y")
+        x2 = self._snap_stroke_coordinate(x2, stroke_width, "x")
+        y2 = self._snap_stroke_coordinate(y2, stroke_width, "y")
         skia = self._module()
         paint = skia.Paint(AntiAlias=True, Color=color)
         paint.setStyle(skia.Paint.kStroke_Style)
@@ -521,6 +549,9 @@ class SkiaRenderer:
             stroke_width = _finite_number(stroke_width, "stroke_width")
             if stroke_width <= 0:
                 raise ValueError("Circle stroke width must be positive.")
+        if stroke_width is not None:
+            center_x = self._snap_stroke_coordinate(center_x, stroke_width, "x")
+            center_y = self._snap_stroke_coordinate(center_y, stroke_width, "y")
         skia = self._module()
         paint = skia.Paint(AntiAlias=True, Color=color)
         if stroke_width is not None:
