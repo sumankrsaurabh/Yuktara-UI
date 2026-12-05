@@ -17,6 +17,7 @@ This index groups the project references and feature guides by topic.
 
 - [Component library](native-component-library.md) — built-in components and
   examples.
+- [Compose-style component architecture](compose-component-architecture.md) — foundation primitives, Yuktara design components, component groups and product patterns.
 - [Dependency management](native-dependency-management.md) — native runtime
   dependencies and setup behavior.
 - [Native technology stack](native-technology-stack.md) — library extras,

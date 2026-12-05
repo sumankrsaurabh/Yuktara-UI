@@ -45,6 +45,22 @@ dev = [
 native-dev = ["nanobind>=2.4", "cibuildwheel>=2.20"]
 profiling = ["pyinstrument>=4.6", "pytest-benchmark>=4.0", "scalene>=2.4"]
 gallery = ["watchdog>=4.0"]
+
+# Optional Python ecosystem adapters. These extras do not activate features
+# automatically; Yuktara adapters must explicitly import and capability-check them.
+gpu-moderngl = ["moderngl>=5.10", "glcontext>=3.0"]
+imaging-advanced = ["imageio>=2.35", "aggdraw>=1.3"]
+vector = ["shapely>=2.0", "svgpathtools>=1.6", "svgwrite>=1.4"]
+typography-advanced = ["python-bidi>=0.6", "regex>=2024.5", "arabic-reshaper>=3.0", "Pygments>=2.18"]
+content-markdown = ["markdown-it-py>=3.0", "bleach>=6.1"]
+color-science = ["coloraide>=3.0", "colorspacious>=1.1"]
+motion = ["easing-functions>=1.0"]
+system = ["platformdirs>=4.2", "psutil>=5.9", "pyperclip>=1.9", "rich>=13.7"]
+validation = ["pydantic>=2.7", "jsonschema>=4.22"]
+test-extras = ["pytest-cov>=5.0", "pytest-xdist>=3.6", "pytest-timeout>=2.3", "pytest-randomly>=3.15"]
+docs = ["sphinx>=7.4", "mkdocs>=1.6", "mkdocs-material>=9.5"]
+quality = ["pre-commit>=3.7"]
+
 full = [
     "skia-python==144.1",
     "Pillow>=10",
