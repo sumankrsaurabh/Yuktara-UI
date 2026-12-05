@@ -381,6 +381,7 @@ class TreeView:
                 ),
             )
             row_node.accessibility_expanded = is_expanded if has_children else None
+            row_node.focus_ring_color = None
             if not item.disabled:
                 row_node.focus_ring_color = self.theme.focus
                 row_node.focus_ring_width = 2.0
