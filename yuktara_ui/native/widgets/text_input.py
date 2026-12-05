@@ -303,6 +303,7 @@ class TextField:
             on_focus=self._focus,
             on_blur=self._blur,
         )
+        node.text_line_height = CONTROL_MD["line"]
         self._built_node = node
         self._sync_node()
         return node
