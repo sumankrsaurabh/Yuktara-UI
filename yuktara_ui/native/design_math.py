@@ -126,7 +126,7 @@ def control(height: int) -> dict[str, float | int]:
         "icon": line,
         "gap": pad_x / 2,
         "radius": 0.3 * height,
-        "hit": max(height, 48),
+        "hit": max(height, 44),
     }
 
 
