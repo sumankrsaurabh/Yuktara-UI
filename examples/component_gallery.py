@@ -1089,7 +1089,12 @@ class ComponentGallery(Composable):
                 padding=16 if compact else 28,
                 spacing=12 if compact else 14,
             )
-            content.flex = 1.0
+            # LayoutNode's linear-layout contract uses `weight`; `flex` is not
+            # a layout field and silently leaves this pane at intrinsic width.
+            # A zero basis lets the parent allocate only the remaining space.
+            content.weight = 1.0
+            content.flex_basis = 0.0
+            content.min_width = 0.0
             return content
 
         compact_layout = column(
