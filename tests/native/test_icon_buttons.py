@@ -229,7 +229,8 @@ def test_button_sizes_stay_canonical_while_density_scales_spacing(density, size)
         }[size]
         expected_vertical_padding = {"small": 8, "medium": 10, "large": 12}[size]
         assert node.padding.top == node.padding.bottom == expected_vertical_padding
-        assert node.padding.left == node.padding.right == theme.rules.space(4)
+        expected_horizontal_padding = {"small": 12, "medium": 16, "large": 20}[size]
+        assert node.padding.left == node.padding.right == expected_horizontal_padding
         LayoutEngine().layout(
             LayoutNode.row(node),
             Rect(0, 0, 240, theme.minimum_touch_target + 16),
