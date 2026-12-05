@@ -565,7 +565,7 @@ class ComponentGallery(Composable):
             spacing=20,
         )
 
-    def _navigation(self):
+    def _structure(self):
         items = (
             NavigationItem("Overview", icon="house", badge="1"),
             NavigationItem("Components", icon="layout-grid"),
@@ -573,38 +573,86 @@ class ComponentGallery(Composable):
         )
         return column(
             _section(
-                "Navigation",
+                "APP BAR AND LISTS",
                 _sample(
-                    "Navigation drawer",
-                    NavigationDrawer(items, selected="Overview", header=Text("Yuktara")).build(),
-                ),
-                _sample(
-                    "Tabs and breadcrumbs",
-                    Tabs(("General", "Appearance", "Advanced")),
-                    Breadcrumbs(("Workspace", "Design system", "Components")),
+                    "Workspace",
+                    AppBar("Workspace", subtitle="Component gallery"),
+                    ListTile(
+                        "Design system",
+                        subtitle="Updated just now",
+                        leading=Avatar("Design system", initials="Y"),
+                        trailing=Badge("Synced", variant="success"),
+                    ),
+                    ListTile(
+                        "Compatibility alias",
+                        subtitle="Legacy hooks stay available",
+                        leading=Avatar("Compatibility", initials="C"),
+                    ),
                 ),
             ),
             _section(
-                "Overlay surfaces",
+                "DRAWERS AND EMPTY STATES",
+                _sample("Navigation drawer", NavigationDrawer(items, selected="Overview")),
                 _sample(
-                    "Dialog",
-                    Dialog("Save changes?", content="Your work is ready to save.", actions=(Button("Cancel", variant="outline"), Button("Save"))).build(),
+                    "Empty state and skeleton",
+                    EmptyState(
+                        "Nothing here yet",
+                        description="Create an item to get started.",
+                        icon="folder",
+                        action=Button("Create item"),
+                    ),
+                    Skeleton(220, 16),
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _navigation(self):
+        return column(
+            _section(
+                "BREADCRUMBS AND PAGING",
+                _sample(
+                    "Breadcrumbs",
+                    Breadcrumbs(("Workspace", "Design system", "Components")),
+                    Pagination(page=1, page_count=4),
+                ),
+            ),
+            _section(
+                "PROGRESS STEPS",
+                _sample("Compose · Build · Ship", ProgressSteps(("Compose", "Build", "Ship"), current=1)),
+            ),
+            spacing=20,
+        )
+
+    def _overlays(self):
+        return column(
+            _section(
+                "DIALOGS AND MENUS",
+                _sample(
+                    "Save changes?",
+                    Dialog(
+                        "Save changes?",
+                        content="Your work is ready to save.",
+                        actions=(Button("Cancel", variant="outline"), Button("Save")),
+                    ),
                 ),
                 _sample(
-                    "Popover, tooltip, and context menu",
-                    Popover(Text("Quick actions")).build(),
-                    Tooltip("A short helpful hint").build(),
-                    ContextMenu((MenuItem("Open"), MenuItem("Rename"))).build(),
+                    "Context menu",
+                    ContextMenu((MenuItem("Copy"), MenuItem("Rename"), MenuItem("Settings"))),
+                ),
+            ),
+            _section(
+                "TOASTS AND SHEETS",
+                _sample(
+                    "Notifications",
+                    Toast("Settings saved", variant="success"),
+                    Snackbar("A new version is available", action_label="Update"),
                 ),
                 _sample(
-                    "Toast and snackbar",
-                    Toast("Settings saved", variant="success").build(),
-                    Snackbar("A new version is available", action_label="Refresh").build(),
-                ),
-                _sample(
-                    "Bottom sheet",
-                    BottomSheet(Text("A sheet is presented by the overlay host."), title="Quick view").build(),
-                    description="The component builds native content; the runtime controls presentation.",
+                    "Quick view",
+                    BottomSheet(Text("A sheet presented over the content."), title="Quick view"),
+                    Popover(Text("Quick actions")),
+                    Tooltip("A short helpful hint"),
                 ),
             ),
             spacing=20,
@@ -797,11 +845,11 @@ class ComponentGallery(Composable):
             "Inputs": self._inputs,
             "Selection": self._selection,
             "Layout": self._layout,
-            "Structure": self._navigation,
+            "Structure": self._structure,
             "Data": self._data,
             "Feedback": self._patterns,
             "Navigation": self._navigation,
-            "Overlays": self._navigation,
+            "Overlays": self._overlays,
             "More": self._more,
         }
         return pages[name]()
