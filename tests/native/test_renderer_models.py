@@ -80,3 +80,23 @@ def test_render_backend_protocol_describes_backend_neutral_painter_contract():
     backend = FakeBackend()
     assert isinstance(backend, RenderBackend)
     assert backend.capabilities.hardware_accelerated is False
+
+
+def test_renderer_snaps_rect_edges_to_physical_pixel_grid():
+    from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
+
+    renderer = object.__new__(SkiaRenderer)
+    renderer.size = RenderSize(200, 100, scale=2.0, scale_y=1.5)
+    x, y, width, height = renderer._snap_rect(0.3, 0.4, 10.3, 5.3)
+    assert (x, y) == (0.5, 2 / 3)
+    assert width == 10.0
+    assert height == pytest.approx(16 / 3)
+
+
+def test_renderer_snaps_text_baselines_per_axis():
+    from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
+
+    renderer = object.__new__(SkiaRenderer)
+    renderer.size = RenderSize(200, 100, scale=2.0, scale_y=1.5)
+    assert renderer._snap_point(0.3, 0.4) == (0.5, 2 / 3)
+
