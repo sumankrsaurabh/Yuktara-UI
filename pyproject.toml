@@ -10,9 +10,21 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Proprietary - project source distribution" }
 authors = [{ name = "Yuktara Technologies" }]
+keywords = ["ui", "gui", "desktop", "skia", "sdl3", "native", "framework", "compose"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: User Interfaces",
+]
 dependencies = []
 
 [project.optional-dependencies]
+# One-line install for running apps: pip install "yuktara-ui[app]"
+app = ["skia-python==144.1", "PySDL3>=0.9.12b1"]
 native = ["skia-python==144.1"]
 platform = ["PySDL3>=0.9.12b1"]
 gpu = ["skia-python==144.1"]
