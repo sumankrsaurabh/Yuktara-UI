@@ -49,6 +49,21 @@ tracking_em(f) = -0.0223 + 0.185 × exp(-0.1745 f)
 baseline(top, H, capHeight) = top + (H + capHeight) / 2
 ```
 
+## Elevation and shadow tokens
+
+Elevation levels are integers e ∈ {0, 1, 2, 3, 4, 5}. Each non-zero
+level uses two black shadow contributions:
+
+```
+ambient: sigma = 2√e,     offsetY = 0,       alpha = min(0.12, 0.024e)
+key:     sigma = 1.25√e,  offsetY = 0.5e,    alpha = min(0.18, 0.036e)
+```
+
+Level 0 emits no shadow. Sigma and offset are logical pixels and scale with
+the renderer's uniform content transform. Alpha is composited independently
+for each layer. The renderer draws both layers using the same N=5 superellipse
+path used for surface fills and clipping.
+
 ## Shape geometry
 
 - Superellipse exponent: `N = 5`.
