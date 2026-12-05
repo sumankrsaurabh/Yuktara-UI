@@ -579,8 +579,16 @@ class LayoutEngine:
         align = child.align_self or align
         min_width, max_width, min_height, max_height = self._child_limits(child, area)
         if align == Alignment.STRETCH:
-            width = _clamp(area.width, min_width, max_width)
-            height = _clamp(area.height, min_height, max_height)
+            # Fill only unconstrained axes. Explicit pixel/percentage sizes are
+            # intentional constraints and must survive parent stretch.
+            width = _clamp(
+                area.width if child.width is None else size.width,
+                min_width, max_width,
+            )
+            height = _clamp(
+                area.height if child.height is None else size.height,
+                min_height, max_height,
+            )
         else:
             width = _clamp(min(size.width, area.width), min_width, max_width)
             height = _clamp(min(size.height, area.height), min_height, max_height)
@@ -693,9 +701,22 @@ class LayoutEngine:
                     else Rect(cross_cursor, area.y, line_cross, area.height)
                 )
                 if align == Alignment.STRETCH:
-                    child_cross = _clamp(line_cross,
-                                         min_height if horizontal else min_width,
-                                         max_height if horizontal else max_width)
+                    # An explicit cross-axis dimension (including a percentage)
+                    # wins over stretch. Stretch is the default only when the
+                    # child leaves that axis unconstrained.
+                    explicit_cross = child.height if horizontal else child.width
+                    if explicit_cross is None:
+                        child_cross = _clamp(
+                            line_cross,
+                            min_height if horizontal else min_width,
+                            max_height if horizontal else max_width,
+                        )
+                    else:
+                        child_cross = _clamp(
+                            child_cross,
+                            min_height if horizontal else min_width,
+                            max_height if horizontal else max_width,
+                        )
                 else:
                     child_cross = min(child_cross, line_cross)
                     child_cross = _clamp(child_cross,
