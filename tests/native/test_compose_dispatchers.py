@@ -142,3 +142,59 @@ def test_background_errors_are_delivered_on_main_ui_thread():
         assert delivered == [("worker failure", owner_thread)]
     finally:
         runtime.stop()
+
+
+def test_worker_state_mutation_recomposes_only_on_the_main_ui_thread():
+    from yuktara_ui.native.compose.state import composable, mutable_state_of
+
+    state = mutable_state_of("before")
+    compose_threads = []
+
+    @composable
+    def screen():
+        compose_threads.append(threading.get_ident())
+        return LayoutNode("text", text=state.value)
+
+    owner_thread = threading.get_ident()
+    runtime = NativeRuntime(screen, RecordingRenderer(), 100, 80)
+    runtime.start()
+    try:
+        future = runtime.dispatchers.io.submit(
+            lambda: setattr(state, "value", "after")
+        )
+        future.result(timeout=3)
+        assert runtime.root.text == "before"
+        runtime.process_pending()
+        assert runtime.root.text == "after"
+        assert compose_threads == [owner_thread, owner_thread]
+    finally:
+        runtime.stop()
+
+
+def test_state_update_is_atomic_across_worker_threads():
+    from concurrent.futures import ThreadPoolExecutor
+    from yuktara_ui.native.reactivity import State
+
+    state = State(0)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [
+            pool.submit(lambda: [state.update(lambda value: value + 1) for _ in range(100)])
+            for _ in range(8)
+        ]
+        for future in futures:
+            future.result(timeout=3)
+    assert state.value == 800
+
+
+def test_recompose_scope_rejects_composition_from_a_non_owner_thread():
+    from yuktara_ui.native.compose.state import composable
+
+    @composable
+    def screen():
+        return LayoutNode("box")
+
+    scope = screen()._recompose_scope
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(scope.compose)
+        with pytest.raises(RuntimeError, match="original UI thread"):
+            future.result(timeout=3)
