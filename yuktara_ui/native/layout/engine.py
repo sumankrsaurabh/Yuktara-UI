@@ -525,14 +525,20 @@ class LayoutEngine:
         node.background_bounds = bounds
         if node.fit_background_to_content:
             if node.kind == "text":
-                content_height = (
+                measured_text_height = (
                     node.text_layout.height
                     if node.text_layout is not None
-                    else node.text_line_height
-                    if node.text_line_height is not None
                     else node.intrinsic_size.height
                     if node.intrinsic_size.height > 0
                     else node.measured_size.height - node.padding.vertical
+                )
+                # An explicit line-height is the authoritative typographic
+                # line box. Font ascender/descender metrics may be larger, but
+                # must not silently inflate a component's design geometry.
+                content_height = (
+                    min(measured_text_height, node.text_line_height)
+                    if node.text_line_height is not None
+                    else measured_text_height
                 )
             else:
                 content_height = max(
