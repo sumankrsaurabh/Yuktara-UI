@@ -731,6 +731,7 @@ class ComponentGallery(Composable):
                     ("Selected", "Mint fill, check mark", {"selected": True}),
                     ("Disabled", "Not available", {
                         "on_click": lambda _event: None,
+                        "accessibility_label": "Unavailable component preview",
                         "disabled": True,
                     }),
                 )
