@@ -60,7 +60,7 @@ def test_button_surface_keeps_canonical_height_inside_touch_target():
 )
 def test_inner_radius_is_inverse_of_nested_outer_radius(outer, inset, minimum, expected):
     assert inner_radius(outer, inset, minimum=minimum) == expected
-    assert nested_radius(expected, inset) == max(outer, inset + minimum) if inset <= outer - minimum else inset + minimum
+    assert nested_radius(expected, inset) == max(outer, inset + minimum)
 
 
 def test_nested_radius_uses_tightest_edge_for_asymmetric_padding():
