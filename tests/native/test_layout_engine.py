@@ -111,3 +111,30 @@ def test_explicit_text_line_height_controls_fallback_surface_geometry():
     LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 120, 60))
     assert node.bounds.height >= 44
     assert node.background_bounds.height == 32
+
+
+
+def test_expanded_interactive_target_wins_over_structural_parent_hit():
+    button = LayoutNode.box(intrinsic_size=Size(12, 12))
+    button.accessibility_role = "button"
+    button.on_click = lambda: None
+    root = LayoutNode.box(button)
+    LayoutEngine().layout(root, Rect(0, 0, 100, 60))
+
+    # The point is inside the parent but just outside the button's visual bounds.
+    assert not button.bounds.contains(__import__(
+        "yuktara_ui.native.layout", fromlist=["Point"]
+    ).Point(button.bounds.x - 8, button.bounds.y + button.bounds.height / 2))
+    assert hit_test(
+        root,
+        button.bounds.x - 8,
+        button.bounds.y + button.bounds.height / 2,
+        minimum_target=44,
+    ) is button
+
+
+@pytest.mark.parametrize("value", [-1, float("nan"), float("inf"), True, "44"])
+def test_hit_test_rejects_invalid_minimum_target(value):
+    root = LayoutNode.box()
+    with pytest.raises((TypeError, ValueError), match="minimum_target"):
+        hit_test(root, 0, 0, minimum_target=value)
