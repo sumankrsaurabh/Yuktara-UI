@@ -38,3 +38,12 @@ def test_blur_and_opacity_modifiers_are_composable():
 def test_glass_rejects_mixed_style_and_keywords():
     with pytest.raises(ValueError):
         Modifier().glass(GlassStyle(), blur=10)
+
+
+def test_blur_and_opacity_reject_invalid_ranges():
+    with pytest.raises(ValueError):
+        Modifier().blur(-1)
+    with pytest.raises(ValueError):
+        Modifier().opacity(1.1)
+    with pytest.raises(TypeError):
+        Modifier().opacity(True)
