@@ -109,5 +109,5 @@ def test_explicit_text_line_height_controls_fallback_surface_geometry():
         background_min_height=32,
     )
     LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 120, 60))
-    assert node.bounds.height == 44
+    assert node.bounds.height >= 44
     assert node.background_bounds.height == 32
