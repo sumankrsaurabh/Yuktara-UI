@@ -103,7 +103,7 @@ from yuktara_ui import (
     stack,
 )
 
-PAGES = ("Surfaces", "Actions", "Inputs", "Selection", "Layout", "Structure", "Data", "Feedback", "Navigation", "Overlays", "More")
+PAGES = ("Surfaces", "Actions", "Inputs", "Selection", "Layout", "Structure", "Data", "Feedback", "Navigation", "Overlays", "More", "Controls")
 
 PAGE_DESCRIPTIONS = {
     "Surfaces": "Card variants, interaction states and typography.",
@@ -117,6 +117,7 @@ PAGE_DESCRIPTIONS = {
     "Navigation": "Orientation, breadcrumbs, paging and navigation patterns.",
     "Overlays": "Dialogs, menus, tooltips, toasts and sheets.",
     "More": "Additional component specimens and platform integration.",
+    "Controls": "Legacy combined controls page retained for compatibility.",
 }
 THEME = NativeTheme()
 
@@ -844,6 +845,7 @@ class ComponentGallery(Composable):
             "Surfaces": self._surfaces,
             "Actions": self._actions,
             "Inputs": self._inputs,
+            "Controls": self._controls,
             "Selection": self._selection,
             "Layout": self._layout,
             "Structure": self._structure,
@@ -915,8 +917,8 @@ class ComponentGallery(Composable):
             Text(page, role="title"),
             Text(PAGE_DESCRIPTIONS[page], role="caption"),
             scroll_view,
-            width="100%",
             height="100%",
+            flex=1,
             padding=28,
             spacing=14,
         )
