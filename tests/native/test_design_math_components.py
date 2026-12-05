@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from yuktara_ui.native import Button, Card, NativeTheme, TextField
+from yuktara_ui.native import Button, Card, NativeTheme, TextField, inner_radius, nested_radius
 
 
 @pytest.mark.parametrize(
@@ -46,3 +46,24 @@ def test_button_surface_keeps_canonical_height_inside_touch_target():
     LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 180, 44))
     assert node.bounds.height == 44
     assert node.background_bounds.height == 32
+
+
+@pytest.mark.parametrize(
+    ("outer", "inset", "minimum", "expected"),
+    [
+        (24, 8, 0, 16),
+        (24, 12, 0, 12),
+        (24, 20, 0, 4),
+        (24, 32, 4, 4),
+        (28, 8, 4, 20),
+    ],
+)
+def test_inner_radius_is_inverse_of_nested_outer_radius(outer, inset, minimum, expected):
+    assert inner_radius(outer, inset, minimum=minimum) == expected
+    assert nested_radius(expected, inset) == max(outer, inset + minimum) if inset <= outer - minimum else inset + minimum
+
+
+def test_nested_radius_uses_tightest_edge_for_asymmetric_padding():
+    from yuktara_ui.native import nested_radius_for_insets
+
+    assert nested_radius_for_insets(12, 8, 16, 12, 24) == 20
