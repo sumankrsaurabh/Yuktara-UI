@@ -660,14 +660,142 @@ class ComponentGallery(Composable):
             spacing=20,
         )
 
+    def _surfaces(self):
+        variants = row(
+            *(
+                self._variant_card(title, description, variant)
+                for title, description, variant in (
+                    ("Outlined", "Quiet border for dense layouts.", "outlined"),
+                    ("Glass", "Soft blur over a tinted backdrop.", "glass"),
+                    ("Elevated", "Depth for focal content.", "elevated"),
+                )
+            ),
+            spacing=12,
+        )
+        states = row(
+            *(
+                self._state_card(title, subtitle, **kwargs)
+                for title, subtitle, kwargs in (
+                    ("Clickable", "Hover lifts the card", {
+                        "on_click": lambda _event: None,
+                        "accessibility_label": "Clickable card preview",
+                    }),
+                    ("Selected", "Mint fill, check mark", {"selected": True}),
+                    ("Disabled", "Not available", {
+                        "on_click": lambda _event: None,
+                        "disabled": True,
+                    }),
+                )
+            ),
+            spacing=12,
+        )
+        return column(
+            _section("SURFACES", _sample("Card variants", variants), _sample("Interaction states", states)),
+            _section(
+                "TEXT STYLES",
+                _sample(
+                    "Typography scale",
+                    Label("A clear headline", role="headline"),
+                    Label("Title for sections and dialogs", role="title"),
+                    RichText("Body text keeps a comfortable measure and generous leading so long passages stay easy to read."),
+                    Text("Caption and helper text", role="caption"),
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _actions(self):
+        return column(
+            _section(
+                "BUTTONS",
+                _sample(
+                    "Button variants",
+                    row(
+                        Button("Primary", variant="primary"),
+                        Button("Tonal", variant="secondary"),
+                        Button("Outline", variant="outline"),
+                        Button("Ghost", variant="ghost"),
+                        Button("Disabled", disabled=True),
+                        spacing=8,
+                        wrap=True,
+                    ),
+                    row(
+                        IconButton("search", "Search"),
+                        FloatingActionButton("Create", icon="plus"),
+                        FloatingActionButton("New project", icon="plus", extended=True),
+                        spacing=12,
+                    ),
+                ),
+            ),
+            _section(
+                "CHIPS",
+                _sample(
+                    "Chip variants",
+                    row(
+                        Chip("Active", selected=True, variant="filter"),
+                        Chip("Design", variant="assist"),
+                        Chip("Welcome Hub", variant="assist"),
+                        spacing=8,
+                        wrap=True,
+                    ),
+                ),
+            ),
+            spacing=20,
+        )
+
+    def _inputs(self):
+        return column(
+            _section(
+                "TEXT ENTRY",
+                _sample("Text field", TextField(value="Yuktara UI", placeholder="Name")),
+                _sample("Search bar", SearchBar(value="native renderer", placeholder="Search")),
+                _sample("Multiline text", TextArea(value="A roomy multiline field.")),
+                _sample("Secure field", SecureField(value="example-password")),
+            ),
+            spacing=20,
+        )
+
+    def _selection(self):
+        return column(
+            _section(
+                "CHECKBOX AND SWITCH",
+                _sample(
+                    "Selection controls",
+                    Checkbox("Enable notifications", checked=True),
+                    Checkbox("Email digest", checked=True),
+                    Switch("Sync automatically", checked=True),
+                    Switch("Dark appearance", checked=False),
+                ),
+            ),
+            _section(
+                "CHOICES AND VALUE CONTROLS",
+                _sample(
+                    "Radio group",
+                    RadioGroup(("Daily", "Weekly", "Monthly"), value="Monthly"),
+                ),
+                _sample(
+                    "Segmented control and tabs",
+                    SegmentedControl(("Day", "Week", "Month"), value="Week"),
+                    Tabs((TabItem("Overview"), TabItem("Activity"), TabItem("Settings"))),
+                ),
+                _sample(
+                    "Slider, range and stepper",
+                    Slider(value=60, label="Volume"),
+                    RangeSlider(start=20, end=72, label="Range"),
+                    Stepper(value=4, minimum=0, maximum=10, label="Quantity"),
+                ),
+            ),
+            spacing=20,
+        )
+
     def _page(self, name: str):
         # Match the approved catalogue's information architecture while
         # retaining the existing native specimen builders.
         pages = {
-            "Surfaces": self._overview,
-            "Actions": self._overview,
-            "Inputs": self._controls,
-            "Selection": self._controls,
+            "Surfaces": self._surfaces,
+            "Actions": self._actions,
+            "Inputs": self._inputs,
+            "Selection": self._selection,
             "Layout": self._layout,
             "Structure": self._navigation,
             "Data": self._data,
