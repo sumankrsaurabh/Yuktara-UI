@@ -354,3 +354,33 @@ resizable desktop window, one high-DPI scale, long localized strings, and
 larger text metrics. Check for clipping, overlap, inaccessible targets,
 unnecessary horizontal scrolling, and content columns that become too wide.
 Prefer reflow, wrapping, and pane changes over shrinking controls or text.
+
+
+### Recommended screen composition
+
+Prefer a fluid outer shell, a readable content cap, and nested surface insets:
+
+```python
+from yuktara_ui.native import Modifier
+
+screen = (
+    Modifier()
+    .fill_max_width()
+    .max_width(1200)
+    .padding(horizontal=24, vertical=20)
+)
+
+content = (
+    Modifier()
+    .fill_max_width()
+    .max_width(720)
+    .padding(16)
+    .padding(horizontal=12, vertical=8)
+)
+```
+
+Apply each modifier to a layout node in the screen tree. The first layer
+constrains the overall content region; inner layers create component and
+surface breathing room. For a row with sibling controls, use explicit
+proportional allocation such as `.weight(1)` rather than making every
+sibling fill the entire parent width.
