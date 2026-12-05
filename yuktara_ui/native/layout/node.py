@@ -6,7 +6,6 @@ from math import isfinite
 from typing import Callable, Optional
 
 from ..._generated_design_tokens import (
-    TOKEN_COLOR_LIGHT_FOCUS,
     TOKEN_COLOR_LIGHT_FOREGROUND,
     TOKEN_COLOR_LIGHT_PRIMARY,
     TOKEN_COLOR_LIGHT_SELECTION,
@@ -61,7 +60,7 @@ class LayoutNode:
     background: Optional[object] = None
     radius: float = 0.0
     opacity: float = 1.0
-    focus_ring_color: object = TOKEN_COLOR_LIGHT_FOCUS
+    focus_ring_color: object = None
     focus_ring_width: float = 2.0
     border_color: Optional[object] = None
     border_width: float = 0.0
