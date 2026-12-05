@@ -8,7 +8,7 @@ from typing import Callable
 from math import isfinite
 
 from ..design_rules import LayoutRules
-from ..design_math import control as design_control, tracking_em
+from ..design_math import control as design_control, tracking_em, font_size as design_font_size
 from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
 from ..colors import Color, apply_state_layer
@@ -414,7 +414,7 @@ class FloatingActionButton:
                 size=theme.type_label_large,
                 weight="medium",
                 font=theme.font,
-                letter_spacing=0.5,
+                letter_spacing=tracking_em(theme.type_label_large) * theme.type_label_large,
                 align="start",
                 vertical_align="center",
                 wrap=False,
