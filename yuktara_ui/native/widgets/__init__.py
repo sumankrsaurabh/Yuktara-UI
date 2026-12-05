@@ -84,7 +84,6 @@ __all__ = [
     "snap_to_grid",
     "golden_split",
     "golden_rect",
-    "inner_radius",
     "modular_scale",
     "nested_radius",
     "nested_radius_for_insets",
