@@ -338,3 +338,25 @@ def test_dismissing_context_menu_restores_previous_focus():
     runtime.dispatch(key(SDLK_ESCAPE))
     assert runtime.dispatcher.focused is base
     runtime.stop()
+
+
+def test_dropdown_popover_selection_restores_focus_to_trigger():
+    dropdown = Dropdown(("First", "Second", "Third"))
+    runtime = NativeRuntime(lambda: dropdown.build(), FakeRenderer(), 420, 280)
+    runtime.start()
+    dropdown.attach_overlay_manager(runtime.overlays)
+    header = dropdown._header
+
+    click(runtime, header.bounds.x + 8, header.bounds.y + 8)
+    assert dropdown.is_open is True
+    assert runtime.overlays.top.kind == "popover"
+
+    second = dropdown._overlay_option_nodes[1]
+    click(runtime, second.bounds.x + 8, second.bounds.y + 8)
+
+    assert dropdown.value == "Second"
+    assert dropdown.is_open is False
+    assert runtime.overlays.entries == ()
+    assert runtime.dispatcher.focused is header
+    assert header.accessibility_focused is True
+    runtime.stop()
