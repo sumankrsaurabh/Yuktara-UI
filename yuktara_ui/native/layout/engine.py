@@ -528,6 +528,8 @@ class LayoutEngine:
                 content_height = (
                     node.text_layout.height
                     if node.text_layout is not None
+                    else node.text_line_height
+                    if node.text_line_height is not None
                     else node.intrinsic_size.height
                     if node.intrinsic_size.height > 0
                     else node.measured_size.height - node.padding.vertical
