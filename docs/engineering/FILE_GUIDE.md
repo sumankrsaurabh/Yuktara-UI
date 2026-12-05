@@ -12,11 +12,11 @@ This index covers every tracked repository file at the time it was generated. De
 ## Package and public API
 
 - `yuktara_ui/__init__.py` — Defines what this package exposes to other parts of the library.
-- `yuktara_ui/__main__.py` — Project file for  main . Check its imports and callers before changing it.
-- `yuktara_ui/_generated_design_tokens.py` — Project file for  generated design tokens. Check its imports and callers before changing it. **Generated file.**
+- `yuktara_ui/__main__.py` — Starts the command-line application by calling the CLI entry point.
+- `yuktara_ui/_generated_design_tokens.py` — Contains Python constants generated from the canonical design-token file. Edit the token source and run the generator instead of editing this file by hand. **Generated file.**
 - `yuktara_ui/cli.py` — Implements command-line entry points.
-- `yuktara_ui/design_rules.py` — Project file for design rules. Check its imports and callers before changing it.
-- `yuktara_ui/layout.py` — Project file for layout. Check its imports and callers before changing it.
+- `yuktara_ui/design_rules.py` — Defines the shared 4-point spacing grid, typography scale, golden-ratio layout helpers, touch targets and responsive design rules.
+- `yuktara_ui/layout.py` — Re-exports layout classes from the native package so existing imports keep working.
 - `yuktara_ui/native/__init__.py` — Defines what this package exposes to other parts of the library.
 - `yuktara_ui/native/accessibility.py` — Defines accessibility roles, labels and interaction semantics.
 - `yuktara_ui/native/adaptive.py` — Chooses layouts that adapt to available window size.
@@ -31,17 +31,17 @@ This index covers every tracked repository file at the time it was generated. De
 - `yuktara_ui/native/compose/modifier.py` — Builds reusable widget styling and behavior chains.
 - `yuktara_ui/native/compose/runtime.py` — Coordinates composition, state updates and UI recomposition.
 - `yuktara_ui/native/compose/state.py` — Stores observable state used to update the UI.
-- `yuktara_ui/native/composition_local.py` — Project file for composition local. Check its imports and callers before changing it.
+- `yuktara_ui/native/composition_local.py` — Re-exports Compose-style local values such as the current theme and layout rules.
 - `yuktara_ui/native/core/accessibility.py` — Defines accessibility roles, labels and interaction semantics.
 - `yuktara_ui/native/core/design_rules.py` — Implements shared design rules rules used across the library.
 - `yuktara_ui/native/core/document.py` — Defines document layout and document-related data.
 - `yuktara_ui/native/core/theme.py` — Defines semantic colors, typography and component theme values.
 - `yuktara_ui/native/core/typography.py` — Defines font choices and text style rules.
 - `yuktara_ui/native/dependencies/__init__.py` — Defines what this package exposes to other parts of the library.
-- `yuktara_ui/native/dependencies/manager.py` — Project file for manager. Check its imports and callers before changing it.
+- `yuktara_ui/native/dependencies/manager.py` — Checks, downloads and installs the pinned Python and native dependencies needed by the runtime. It verifies downloads and stores native files in a per-user cache.
 - `yuktara_ui/native/design_math.py` — Contains shared mathematical rules for visual geometry and spacing.
-- `yuktara_ui/native/design_rules.py` — Project file for design rules. Check its imports and callers before changing it.
-- `yuktara_ui/native/design_tokens.json` — Project file for design tokens.json. Check its imports and callers before changing it.
+- `yuktara_ui/native/design_rules.py` — Re-exports the package-wide design math and layout rules for native-package imports.
+- `yuktara_ui/native/design_tokens.json` — Canonical design-token source for colors, typography, spacing, radii and component dimensions. Generate the Python token constants from this file.
 - `yuktara_ui/native/document.py` — Defines document layout and document-related data.
 - `yuktara_ui/native/elevation.py` — Defines the shared shadow and elevation levels.
 - `yuktara_ui/native/layout/__init__.py` — Defines what this package exposes to other parts of the library.
@@ -102,80 +102,80 @@ This index covers every tracked repository file at the time it was generated. De
 - `yuktara_ui/native/widgets/surfaces.py` — Implements the surfaces UI widgets. Keep public component behavior and styling consistent with the design system.
 - `yuktara_ui/native/widgets/tabs.py` — Implements the tabs UI widgets. Keep public component behavior and styling consistent with the design system.
 - `yuktara_ui/native/widgets/text_input.py` — Implements the text input UI widgets. Keep public component behavior and styling consistent with the design system.
-- `yuktara_ui/widgets.py` — Project file for widgets. Check its imports and callers before changing it.
+- `yuktara_ui/widgets.py` — Re-exports native widgets through the older top-level import path for compatibility.
 
 ## Tests
 
-- `tests/native/test_accessibility_semantics.py` — Project file for test accessibility semantics. Check its imports and callers before changing it.
-- `tests/native/test_adaptive_layout.py` — Project file for test adaptive layout. Check its imports and callers before changing it.
-- `tests/native/test_adaptive_preview.py` — Project file for test adaptive preview. Check its imports and callers before changing it.
-- `tests/native/test_adaptive_window.py` — Project file for test adaptive window. Check its imports and callers before changing it.
-- `tests/native/test_adaptive_workspace.py` — Project file for test adaptive workspace. Check its imports and callers before changing it.
-- `tests/native/test_advanced_components.py` — Project file for test advanced components. Check its imports and callers before changing it.
-- `tests/native/test_advanced_layout.py` — Project file for test advanced layout. Check its imports and callers before changing it.
-- `tests/native/test_animations.py` — Project file for test animations. Check its imports and callers before changing it.
-- `tests/native/test_app_bar_alert.py` — Project file for test app bar alert. Check its imports and callers before changing it.
-- `tests/native/test_benchmark_script.py` — Project file for test benchmark script. Check its imports and callers before changing it.
-- `tests/native/test_blank_window.py` — Project file for test blank window. Check its imports and callers before changing it.
-- `tests/native/test_cli.py` — Project file for test cli. Check its imports and callers before changing it.
-- `tests/native/test_colors.py` — Project file for test colors. Check its imports and callers before changing it.
-- `tests/native/test_component_gallery_example.py` — Project file for test component gallery example. Check its imports and callers before changing it.
-- `tests/native/test_compose_dispatchers.py` — Project file for test compose dispatchers. Check its imports and callers before changing it.
-- `tests/native/test_compose_runtime.py` — Project file for test compose runtime. Check its imports and callers before changing it.
-- `tests/native/test_composition_local_lazy.py` — Project file for test composition local lazy. Check its imports and callers before changing it.
-- `tests/native/test_content_components.py` — Project file for test content components. Check its imports and callers before changing it.
-- `tests/native/test_continuous_corner.py` — Project file for test continuous corner. Check its imports and callers before changing it.
-- `tests/native/test_dependency_manager.py` — Project file for test dependency manager. Check its imports and callers before changing it.
-- `tests/native/test_design_math_components.py` — Project file for test design math components. Check its imports and callers before changing it.
-- `tests/native/test_design_math.py` — Project file for test design math. Check its imports and callers before changing it.
-- `tests/native/test_design_system.py` — Project file for test design system. Check its imports and callers before changing it.
-- `tests/native/test_design_tokens.py` — Project file for test design tokens. Check its imports and callers before changing it.
-- `tests/native/test_desktop_application.py` — Project file for test desktop application. Check its imports and callers before changing it.
-- `tests/native/test_document_layout.py` — Project file for test document layout. Check its imports and callers before changing it.
-- `tests/native/test_elevation.py` — Project file for test elevation. Check its imports and callers before changing it.
-- `tests/native/test_extended_widgets.py` — Project file for test extended widgets. Check its imports and callers before changing it.
-- `tests/native/test_focus_board_example.py` — Project file for test focus board example. Check its imports and callers before changing it.
-- `tests/native/test_geometry_validation.py` — Project file for test geometry validation. Check its imports and callers before changing it.
-- `tests/native/test_icon_buttons.py` — Project file for test icon buttons. Check its imports and callers before changing it.
-- `tests/native/test_image_component.py` — Project file for test image component. Check its imports and callers before changing it.
-- `tests/native/test_ime_composition.py` — Project file for test ime composition. Check its imports and callers before changing it.
-- `tests/native/test_input_components.py` — Project file for test input components. Check its imports and callers before changing it.
-- `tests/native/test_layout_diagnostics.py` — Project file for test layout diagnostics. Check its imports and callers before changing it.
-- `tests/native/test_layout_engine.py` — Project file for test layout engine. Check its imports and callers before changing it.
-- `tests/native/test_layout_rules.py` — Project file for test layout rules. Check its imports and callers before changing it.
-- `tests/native/test_list_detail_pane.py` — Project file for test list detail pane. Check its imports and callers before changing it.
-- `tests/native/test_modifier.py` — Project file for test modifier. Check its imports and callers before changing it.
-- `tests/native/test_navigation_scaffold.py` — Project file for test navigation scaffold. Check its imports and callers before changing it.
-- `tests/native/test_nested_superellipse_geometry.py` — Project file for test nested superellipse geometry. Check its imports and callers before changing it.
-- `tests/native/test_oklch_colorspace.py` — Project file for test oklch colorspace. Check its imports and callers before changing it.
-- `tests/native/test_overlays.py` — Project file for test overlays. Check its imports and callers before changing it.
-- `tests/native/test_palette_showcase.py` — Project file for test palette showcase. Check its imports and callers before changing it.
-- `tests/native/test_paragraph_layout.py` — Project file for test paragraph layout. Check its imports and callers before changing it.
-- `tests/native/test_patterns.py` — Project file for test patterns. Check its imports and callers before changing it.
-- `tests/native/test_public_api.py` — Project file for test public api. Check its imports and callers before changing it.
-- `tests/native/test_reactivity_runtime.py` — Project file for test reactivity runtime. Check its imports and callers before changing it.
-- `tests/native/test_render_size_validation.py` — Project file for test render size validation. Check its imports and callers before changing it.
-- `tests/native/test_renderer_models.py` — Project file for test renderer models. Check its imports and callers before changing it.
-- `tests/native/test_rendering_dispatch.py` — Project file for test rendering dispatch. Check its imports and callers before changing it.
-- `tests/native/test_resize_stress.py` — Project file for test resize stress. Check its imports and callers before changing it.
-- `tests/native/test_responsive_layout.py` — Project file for test responsive layout. Check its imports and callers before changing it.
-- `tests/native/test_retained_tree.py` — Project file for test retained tree. Check its imports and callers before changing it.
-- `tests/native/test_runtime_benchmark_script.py` — Project file for test runtime benchmark script. Check its imports and callers before changing it.
-- `tests/native/test_scroll_clipping.py` — Project file for test scroll clipping. Check its imports and callers before changing it.
-- `tests/native/test_sdl3_events.py` — Project file for test sdl3 events. Check its imports and callers before changing it.
-- `tests/native/test_sdl3_models.py` — Project file for test sdl3 models. Check its imports and callers before changing it.
-- `tests/native/test_showcase_runtime.py` — Project file for test showcase runtime. Check its imports and callers before changing it.
-- `tests/native/test_skia_visual_regression.py` — Project file for test skia visual regression. Check its imports and callers before changing it.
-- `tests/native/test_superellipse_geometry.py` — Project file for test superellipse geometry. Check its imports and callers before changing it.
-- `tests/native/test_tabs_accessibility.py` — Project file for test tabs accessibility. Check its imports and callers before changing it.
-- `tests/native/test_text_measurement.py` — Project file for test text measurement. Check its imports and callers before changing it.
-- `tests/native/test_text_shaping.py` — Project file for test text shaping. Check its imports and callers before changing it.
-- `tests/native/test_theme_colors.py` — Project file for test theme colors. Check its imports and callers before changing it.
-- `tests/native/test_token_adoption.py` — Project file for test token adoption. Check its imports and callers before changing it.
-- `tests/native/test_typography.py` — Project file for test typography. Check its imports and callers before changing it.
-- `tests/native/test_ui_components.py` — Project file for test ui components. Check its imports and callers before changing it.
-- `tests/native/test_window_metrics.py` — Project file for test window metrics. Check its imports and callers before changing it.
-- `tests/test_modular_api.py` — Project file for test modular api. Check its imports and callers before changing it.
+- `tests/native/test_accessibility_semantics.py` — Tests accessibility semantics behavior and protects it against regressions.
+- `tests/native/test_adaptive_layout.py` — Tests adaptive layout behavior and protects it against regressions.
+- `tests/native/test_adaptive_preview.py` — Tests adaptive preview behavior and protects it against regressions.
+- `tests/native/test_adaptive_window.py` — Tests adaptive window behavior and protects it against regressions.
+- `tests/native/test_adaptive_workspace.py` — Tests adaptive workspace behavior and protects it against regressions.
+- `tests/native/test_advanced_components.py` — Tests advanced components behavior and protects it against regressions.
+- `tests/native/test_advanced_layout.py` — Tests advanced layout behavior and protects it against regressions.
+- `tests/native/test_animations.py` — Tests animations behavior and protects it against regressions.
+- `tests/native/test_app_bar_alert.py` — Tests app bar alert behavior and protects it against regressions.
+- `tests/native/test_benchmark_script.py` — Tests benchmark script behavior and protects it against regressions.
+- `tests/native/test_blank_window.py` — Tests blank window behavior and protects it against regressions.
+- `tests/native/test_cli.py` — Tests CLI behavior and protects it against regressions.
+- `tests/native/test_colors.py` — Tests colors behavior and protects it against regressions.
+- `tests/native/test_component_gallery_example.py` — Tests component gallery example behavior and protects it against regressions.
+- `tests/native/test_compose_dispatchers.py` — Tests compose dispatchers behavior and protects it against regressions.
+- `tests/native/test_compose_runtime.py` — Tests compose runtime behavior and protects it against regressions.
+- `tests/native/test_composition_local_lazy.py` — Tests composition local lazy behavior and protects it against regressions.
+- `tests/native/test_content_components.py` — Tests content components behavior and protects it against regressions.
+- `tests/native/test_continuous_corner.py` — Tests continuous corner behavior and protects it against regressions.
+- `tests/native/test_dependency_manager.py` — Tests dependency manager behavior and protects it against regressions.
+- `tests/native/test_design_math_components.py` — Tests design math components behavior and protects it against regressions.
+- `tests/native/test_design_math.py` — Tests design math behavior and protects it against regressions.
+- `tests/native/test_design_system.py` — Tests design system behavior and protects it against regressions.
+- `tests/native/test_design_tokens.py` — Tests design tokens behavior and protects it against regressions.
+- `tests/native/test_desktop_application.py` — Tests desktop application behavior and protects it against regressions.
+- `tests/native/test_document_layout.py` — Tests document layout behavior and protects it against regressions.
+- `tests/native/test_elevation.py` — Tests elevation behavior and protects it against regressions.
+- `tests/native/test_extended_widgets.py` — Tests extended widgets behavior and protects it against regressions.
+- `tests/native/test_focus_board_example.py` — Tests focus board example behavior and protects it against regressions.
+- `tests/native/test_geometry_validation.py` — Tests geometry validation behavior and protects it against regressions.
+- `tests/native/test_icon_buttons.py` — Tests icon buttons behavior and protects it against regressions.
+- `tests/native/test_image_component.py` — Tests image component behavior and protects it against regressions.
+- `tests/native/test_ime_composition.py` — Tests IME composition behavior and protects it against regressions.
+- `tests/native/test_input_components.py` — Tests input components behavior and protects it against regressions.
+- `tests/native/test_layout_diagnostics.py` — Tests layout diagnostics behavior and protects it against regressions.
+- `tests/native/test_layout_engine.py` — Tests layout engine behavior and protects it against regressions.
+- `tests/native/test_layout_rules.py` — Tests layout rules behavior and protects it against regressions.
+- `tests/native/test_list_detail_pane.py` — Tests list detail pane behavior and protects it against regressions.
+- `tests/native/test_modifier.py` — Tests modifier behavior and protects it against regressions.
+- `tests/native/test_navigation_scaffold.py` — Tests navigation scaffold behavior and protects it against regressions.
+- `tests/native/test_nested_superellipse_geometry.py` — Tests nested superellipse geometry behavior and protects it against regressions.
+- `tests/native/test_oklch_colorspace.py` — Tests OKLCH colorspace behavior and protects it against regressions.
+- `tests/native/test_overlays.py` — Tests overlays behavior and protects it against regressions.
+- `tests/native/test_palette_showcase.py` — Tests palette showcase behavior and protects it against regressions.
+- `tests/native/test_paragraph_layout.py` — Tests paragraph layout behavior and protects it against regressions.
+- `tests/native/test_patterns.py` — Tests patterns behavior and protects it against regressions.
+- `tests/native/test_public_api.py` — Tests public API behavior and protects it against regressions.
+- `tests/native/test_reactivity_runtime.py` — Tests reactivity runtime behavior and protects it against regressions.
+- `tests/native/test_render_size_validation.py` — Tests render size validation behavior and protects it against regressions.
+- `tests/native/test_renderer_models.py` — Tests renderer models behavior and protects it against regressions.
+- `tests/native/test_rendering_dispatch.py` — Tests rendering dispatch behavior and protects it against regressions.
+- `tests/native/test_resize_stress.py` — Tests resize stress behavior and protects it against regressions.
+- `tests/native/test_responsive_layout.py` — Tests responsive layout behavior and protects it against regressions.
+- `tests/native/test_retained_tree.py` — Tests retained tree behavior and protects it against regressions.
+- `tests/native/test_runtime_benchmark_script.py` — Tests runtime benchmark script behavior and protects it against regressions.
+- `tests/native/test_scroll_clipping.py` — Tests scroll clipping behavior and protects it against regressions.
+- `tests/native/test_sdl3_events.py` — Tests SDL3 events behavior and protects it against regressions.
+- `tests/native/test_sdl3_models.py` — Tests SDL3 models behavior and protects it against regressions.
+- `tests/native/test_showcase_runtime.py` — Tests showcase runtime behavior and protects it against regressions.
+- `tests/native/test_skia_visual_regression.py` — Tests Skia visual regression behavior and protects it against regressions.
+- `tests/native/test_superellipse_geometry.py` — Tests superellipse geometry behavior and protects it against regressions.
+- `tests/native/test_tabs_accessibility.py` — Tests tabs accessibility behavior and protects it against regressions.
+- `tests/native/test_text_measurement.py` — Tests text measurement behavior and protects it against regressions.
+- `tests/native/test_text_shaping.py` — Tests text shaping behavior and protects it against regressions.
+- `tests/native/test_theme_colors.py` — Tests theme colors behavior and protects it against regressions.
+- `tests/native/test_token_adoption.py` — Tests token adoption behavior and protects it against regressions.
+- `tests/native/test_typography.py` — Tests typography behavior and protects it against regressions.
+- `tests/native/test_ui_components.py` — Tests UI components behavior and protects it against regressions.
+- `tests/native/test_window_metrics.py` — Tests window metrics behavior and protects it against regressions.
+- `tests/test_modular_api.py` — Tests modular API behavior and protects it against regressions.
 
 ## Examples and tools
 
@@ -191,9 +191,9 @@ This index covers every tracked repository file at the time it was generated. De
 
 ## Documentation
 
-- `ARCHITECTURE.md` — Project file for ARCHITECTURE. Check its imports and callers before changing it.
-- `CHANGELOG-NATIVE.md` — Project file for CHANGELOG NATIVE. Check its imports and callers before changing it.
-- `DEVELOPMENT_LOG.md` — Project file for DEVELOPMENT LOG. Check its imports and callers before changing it.
+- `ARCHITECTURE.md` — Describes the library architecture, runtime layers and the responsibilities of major modules.
+- `CHANGELOG-NATIVE.md` — Records user-visible and developer-facing changes to the native UI runtime by release.
+- `DEVELOPMENT_LOG.md` — Records implementation milestones, engineering decisions and ongoing development notes.
 - `docs/component-catalogue-reference.md` — Explains component catalogue reference for developers. Read this before changing the related feature.
 - `docs/design-tokens-and-theming.md` — Explains design tokens and theming for developers. Read this before changing the related feature.
 - `docs/LAUNCH.md` — Explains LAUNCH for developers. Read this before changing the related feature.
@@ -244,25 +244,25 @@ This index covers every tracked repository file at the time it was generated. De
 - `docs/yuktara-clarity-design-language.md` — Explains yuktara clarity design language for developers. Read this before changing the related feature.
 - `docs/yuktara-clarity-visual-system.md` — Explains yuktara clarity visual system for developers. Read this before changing the related feature.
 - `docs/yuktara-design-math.md` — Explains yuktara design math for developers. Read this before changing the related feature.
-- `README.md` — Project file for README. Check its imports and callers before changing it.
-- `yuktara_ui/native/assets/fonts/README.md` — Project file for README. Check its imports and callers before changing it.
+- `README.md` — Introduces Yuktara UI, explains installation and usage, and links to project documentation.
+- `yuktara_ui/native/assets/fonts/README.md` — Lists the bundled font families and explains how the text renderer uses them.
 
 ## Project configuration and automation
 
-- `.github/workflows/ci.yml` — Project file for ci.yml. Check its imports and callers before changing it.
-- `.github/workflows/native-integration.yml` — Project file for native integration.yml. Check its imports and callers before changing it.
-- `.github/workflows/release.yml` — Project file for release.yml. Check its imports and callers before changing it.
-- `.github/workflows/skia-visual.yml` — Project file for skia visual.yml. Check its imports and callers before changing it.
-- `.gitignore` — Project file for .gitignore. Check its imports and callers before changing it.
-- `.idea/.gitignore` — Project file for .gitignore. Check its imports and callers before changing it.
-- `.idea/inspectionProfiles/profiles_settings.xml` — Project file for profiles settings.xml. Check its imports and callers before changing it.
-- `.idea/misc.xml` — Project file for misc.xml. Check its imports and callers before changing it.
-- `.idea/modules.xml` — Project file for modules.xml. Check its imports and callers before changing it.
-- `.idea/vcs.xml` — Project file for vcs.xml. Check its imports and callers before changing it.
-- `.idea/yuktara-ui.iml` — Project file for yuktara ui.iml. Check its imports and callers before changing it.
-- `pyproject.toml` — Project file for pyproject.toml. Check its imports and callers before changing it.
-- `requirements-dev.txt` — Project file for requirements dev.txt. Check its imports and callers before changing it.
-- `Yuktara-UI-3.3.0-dev0-SHA256SUMS.txt` — Project file for Yuktara UI 3.3.0 dev0 SHA256SUMS.txt. Check its imports and callers before changing it.
+- `.github/workflows/ci.yml` — Runs the automated continuous-integration checks for pushes and pull requests.
+- `.github/workflows/native-integration.yml` — Runs integration checks for the native runtime and its platform dependencies.
+- `.github/workflows/release.yml` — Builds and publishes packaged release artifacts when a release is created.
+- `.github/workflows/skia-visual.yml` — Runs visual-rendering checks for the Skia backend.
+- `.gitignore` — Lists generated files, local environments and temporary files that Git should not track.
+- `.idea/.gitignore` — Excludes local IDE files that should not be committed.
+- `.idea/inspectionProfiles/profiles_settings.xml` — Stores IDE code-inspection profile settings for the project.
+- `.idea/misc.xml` — Stores project-level IDE settings such as Python SDK and language configuration.
+- `.idea/modules.xml` — Lists the modules configured in the IDE project.
+- `.idea/vcs.xml` — Stores the IDE's version-control integration settings.
+- `.idea/yuktara-ui.iml` — IDE module metadata for opening Yuktara UI as a project.
+- `pyproject.toml` — Defines Python package metadata, build settings, dependencies and developer-tool configuration.
+- `requirements-dev.txt` — Lists additional packages used for development, testing and code quality checks.
+- `Yuktara-UI-3.3.0-dev0-SHA256SUMS.txt` — Contains SHA-256 checksums used to verify the integrity of the 3.3.0 development release files.
 
 ## Asset files
 
