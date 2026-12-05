@@ -187,6 +187,7 @@ def test_state_update_is_atomic_across_worker_threads():
 
 
 def test_recompose_scope_rejects_composition_from_a_non_owner_thread():
+    from concurrent.futures import ThreadPoolExecutor
     from yuktara_ui.native.compose.state import composable
 
     @composable
