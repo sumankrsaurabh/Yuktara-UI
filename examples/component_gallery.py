@@ -747,7 +747,7 @@ class ComponentGallery(Composable):
                 NavigationDrawer((NavigationItem("Home", icon="house"),
                                   NavigationItem("Search", icon="search"),
                                   NavigationItem("Library", icon="folder"),
-                                  NavigationItem("Profile", icon="user")), selected="Home")),
+                                  NavigationItem("Profile", icon="settings")), selected="Home")),
             self._numbered_specimen(32, "Wizard steps",
                 ProgressSteps(("Account", "Review", "Finish"), current=1)),
             self._numbered_specimen(33, "Page dots",
@@ -1082,14 +1082,15 @@ class ComponentGallery(Composable):
                 Text(page, role="title"),
                 Text(PAGE_DESCRIPTIONS[page], role="caption"),
             ]
-            return column(
+            content = column(
                 *header,
                 page_scroll(),
                 height="100%",
-                flex=1,
                 padding=16 if compact else 28,
                 spacing=12 if compact else 14,
             )
+            content.flex = 1.0
+            return content
 
         compact_layout = column(
             row(
