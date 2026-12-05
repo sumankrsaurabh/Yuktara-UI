@@ -41,6 +41,40 @@ def pixel_snap(value: float, scale: float = 1.0) -> float:
     return round(value * scale) / scale
 
 
+def pixel_snap_stroke(value: float, stroke_width: float, scale: float = 1.0) -> float:
+    """Align a stroke center to the physical pixel grid without blurring.
+
+    Integral odd-pixel strokes are centered on half-pixel coordinates;
+    integral even-pixel strokes are centered on whole-pixel coordinates.
+    Fractional physical stroke widths retain normal coordinate snapping.
+    """
+    value = _finite(value, "value")
+    stroke_width = _finite(stroke_width, "stroke_width")
+    scale = _finite(scale, "scale")
+    if stroke_width <= 0 or scale <= 0:
+        raise ValueError("stroke_width and scale must be positive")
+    physical_width = stroke_width * scale
+    integral_width = round(physical_width)
+    if abs(physical_width - integral_width) > 1e-6:
+        return pixel_snap(value, scale)
+    offset = 0.5 if integral_width % 2 else 0.0
+    return (round(value * scale - offset) + offset) / scale
+
+
+def pixel_snap_rect(
+    x: float, y: float, width: float, height: float, scale: float = 1.0
+) -> tuple[float, float, float, float]:
+    """Snap rectangle edges, not dimensions, preserving the nearest pixel bounds."""
+    x, y = _finite(x, "x"), _finite(y, "y")
+    width, height = _finite(width, "width"), _finite(height, "height")
+    if width < 0 or height < 0:
+        raise ValueError("width and height must be non-negative")
+    left, top = pixel_snap(x, scale), pixel_snap(y, scale)
+    right = pixel_snap(x + width, scale)
+    bottom = pixel_snap(y + height, scale)
+    return left, top, right - left, bottom - top
+
+
 def space(n: int) -> float:
     if isinstance(n, bool) or not isinstance(n, int) or n not in SPACING_STEPS:
         raise ValueError(f"spacing step must be one of {SPACING_STEPS}")
@@ -131,6 +165,6 @@ LG: Final[dict[str, float | int]] = control(48)
 
 __all__ = [
     "U", "N", "SIGMA", "CONTROL_HEIGHTS", "CARD_RADII", "SPACING_STEPS",
-    "snap", "pixel_snap", "space", "font_size", "line_height", "tracking_em",
+    "snap", "pixel_snap", "pixel_snap_stroke", "pixel_snap_rect", "space", "font_size", "line_height", "tracking_em",
     "control", "corner_extent", "inner_radius", "baseline", "SM", "MD", "LG",
 ]
