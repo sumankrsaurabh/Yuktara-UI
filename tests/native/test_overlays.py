@@ -23,6 +23,9 @@ class FakeRenderer:
     def draw_text(self, *args, **kwargs):
         self.ops.append(("text", args, kwargs))
 
+    def draw_svg(self, *args, **kwargs):
+        self.ops.append(("svg", args, kwargs))
+
 
 def pointer(kind, x, y):
     return InputEvent(kind, pointer=PointerEvent(x=x, y=y, button=1, source="mouse"))
