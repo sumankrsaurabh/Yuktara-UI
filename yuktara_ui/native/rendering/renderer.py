@@ -836,7 +836,7 @@ class SkiaRenderer:
             self._canvas.clipRect(self._module().Rect.MakeEmpty())
             return
         x, y, width, height = self._snap_rect(x, y, width, height)
-        radius = pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
+        radius = self._pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
         skia = self._module()
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         clamped_radius = min(radius, width / 2.0, height / 2.0)
