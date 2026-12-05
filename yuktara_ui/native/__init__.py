@@ -168,3 +168,6 @@ __all__ += ["PageSize", "PageMargins", "PageBreak", "DocumentParagraph",
 
 from .layout.surface_geometry import normalize_corner_radii, resolve_nested_radius
 __all__ += ["normalize_corner_radii", "resolve_nested_radius"]
+
+from .compose.dispatchers import MainDispatcher, BackgroundDispatcher, RuntimeDispatchers
+__all__ += ["MainDispatcher", "BackgroundDispatcher", "RuntimeDispatchers"]

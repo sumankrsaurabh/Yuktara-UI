@@ -31,14 +31,48 @@ with scheduler.batch():
 ```
 
 A standalone scheduler is synchronous by default. `NativeRuntime.start()` binds
-its scheduler to the thread that owns the native window. State changes on that
+its scheduler to the thread that owns the native window. State values are protected by per-state locks. State changes on that
 thread rebuild synchronously, including state read directly by `@composable`
 functions, and trigger layout and paint before returning. Worker-thread state
-changes queue work until the host calls `runtime.process_pending()` on the UI
-thread. `bind_state(..., apply=...)` callbacks are marshalled through the same
+changes are safe to publish; their scopes are invalidated and recomposed only
+when the owning UI thread calls `runtime.process_pending()`. Each composition
+scope is pinned to the thread that first composed it, and dirty scopes belonging
+to another window/thread are never drained by this runtime. `bind_state(..., apply=...)` callbacks are marshalled through the same
 scheduler. Calling `flush()` from a non-owner thread raises `RuntimeError`. If
 a scheduled callback raises, later callbacks from the drained batch remain
 queued for the next flush.
+
+## Main/UI and background dispatchers
+
+Yuktara follows the Compose threading model: the thread that starts the native
+runtime owns the window and is the **main/UI thread**. Composition,
+recomposition, state-driven tree reconciliation, layout, input dispatch,
+animation advancement and Skia drawing run on that thread. The UI thread is
+not a second application thread; it is the application's main thread.
+
+Expensive work is opt-in and runs on bounded worker pools. Use the runtime
+dispatchers to keep disk/network work on `io` and CPU-heavy work on
+`default`, then deliver the result to the main/UI thread:
+
+```python
+runtime.start()
+
+runtime.dispatchers.launch(
+    lambda: load_records_from_disk(),
+    dispatcher="io",
+    on_result=lambda records: apply_records_to_state(records),
+    on_error=lambda error: show_error(str(error)),
+)
+```
+
+`runtime.dispatchers.main.dispatch(callback)` runs immediately when already
+on the main/UI thread and queues callbacks posted from workers. The SDL3 host
+drains queued callbacks through `process_pending()` before its next frame.
+Workers must return data; they must not mutate `LayoutNode`, renderer,
+dispatcher, overlay, or animation objects. State results are applied on the
+main/UI thread in the example above. The `io` pool is bounded at 8 workers;
+the `default` pool is bounded by `min(32, CPU count)`. Worker pools are
+closed with the runtime and recreated on a supported restart.
 
 ## Component lifecycle and retained-tree reconciliation
 
