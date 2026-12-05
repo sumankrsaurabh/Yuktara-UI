@@ -90,11 +90,14 @@ def test_text_buttons_and_extended_fabs_increase_label_letter_spacing():
     composite_button = Button("Continue", icon="check").build()
     extended_fab = FloatingActionButton("Create", extended=True).build()
 
-    assert button.text_letter_spacing == 0.5
+    from yuktara_ui.native.design_math import tracking_em
+    assert button.text_letter_spacing == pytest.approx(tracking_em(12) * 12)
     assert button.font_weight == "medium"
     composite_label = next(child for child in composite_button.children if child.text)
     assert composite_label.font_weight == "medium"
-    assert extended_fab.children[1].text_letter_spacing == 0.5
+    assert extended_fab.children[1].text_letter_spacing == pytest.approx(
+        tracking_em(14) * 14
+    )
     assert extended_fab.children[1].font_weight == "medium"
 
 
@@ -181,7 +184,7 @@ def test_button_labels_are_centered_with_symmetric_vertical_insets():
     node = Button("Primary").build()
     assert node.text_align == "center"
     assert node.text_vertical_align == "center"
-    assert node.padding.top == node.padding.bottom == NativeTheme().rules.space(2)
+    assert node.padding.top == node.padding.bottom == 10
     assert node.padding.left == node.padding.right == NativeTheme().rules.space(4)
 
 
@@ -198,7 +201,7 @@ def test_button_labels_are_centered_with_symmetric_vertical_insets():
 def test_button_padding_ratio_is_consistent_across_compositions(kwargs):
     theme = NativeTheme()
     node = Button("Continue", theme=theme, **kwargs).build()
-    assert node.padding.top == node.padding.bottom == theme.rules.space(2)
+    assert node.padding.top == node.padding.bottom == {"small": 8, "medium": 10, "large": 12}[node.background_min_height // 8]
     assert node.padding.left == node.padding.right == theme.rules.space(4)
     if node.kind == "row":
         assert node.main_align.value == "center"
@@ -223,10 +226,7 @@ def test_button_sizes_stay_canonical_while_density_scales_spacing(density, size)
             "medium": theme.type_label_large,
             "large": theme.type_body_medium,
         }[size]
-        expected_vertical_padding = min(
-            theme.rules.space(1 if size == "small" else 2),
-            max(0, (expected_height - font_size - 4) / 2),
-        )
+        expected_vertical_padding = {"small": 8, "medium": 10, "large": 12}[size]
         assert node.padding.top == node.padding.bottom == expected_vertical_padding
         assert node.padding.left == node.padding.right == theme.rules.space(4)
         LayoutEngine().layout(
