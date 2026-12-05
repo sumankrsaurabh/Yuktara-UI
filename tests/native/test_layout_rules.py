@@ -53,9 +53,9 @@ def test_control_heights_and_row_heights_match_the_guidelines():
 
 def test_radius_scale_is_the_standard_scale():
     rules = LayoutRules()
-    assert (rules.radius_none, rules.radius_sm, rules.radius_md, rules.radius_lg, rules.radius_xl) == (0, 4, 8, 12, 16)
+    assert (rules.radius_none, rules.radius_xs, rules.radius_sm, rules.radius_md, rules.radius_lg, rules.radius_xl) == (4, 4, 8, 12, 16, 28)
     assert rules.radius_full >= 999
-    assert rules.radius_xs == rules.radius_sm
+    assert rules.radius_xs < rules.radius_sm
 
 
 def test_modal_and_drawer_widths_respect_their_maximums():
