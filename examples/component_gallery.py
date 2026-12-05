@@ -103,7 +103,7 @@ from yuktara_ui import (
     stack,
 )
 
-PAGES = ("Surfaces", "Actions", "Inputs", "Selection", "Layout", "Structure", "Data", "Feedback", "Navigation", "Overlays", "More", "Controls")
+PAGES = ("Surfaces", "Actions", "Inputs", "Selection", "Layout", "Structure", "Data", "Feedback", "Navigation", "Overlays", "More")
 
 PAGE_DESCRIPTIONS = {
     "Surfaces": "Card variants, interaction states and typography.",
@@ -117,7 +117,6 @@ PAGE_DESCRIPTIONS = {
     "Navigation": "Orientation, breadcrumbs, paging and navigation patterns.",
     "Overlays": "Dialogs, menus, tooltips, toasts and sheets.",
     "More": "Additional component specimens and platform integration.",
-    "Controls": "Legacy combined controls page retained for compatibility.",
 }
 THEME = NativeTheme()
 
@@ -845,7 +844,6 @@ class ComponentGallery(Composable):
             "Surfaces": self._surfaces,
             "Actions": self._actions,
             "Inputs": self._inputs,
-            "Controls": self._controls,
             "Selection": self._selection,
             "Layout": self._layout,
             "Structure": self._structure,
@@ -870,6 +868,16 @@ class ComponentGallery(Composable):
             )
             for name in PAGES
         ]
+        compact_items = [
+            Button(
+                name,
+                variant="primary" if page == name else "ghost",
+                size="small",
+                on_click=lambda _event, value=name: setattr(selected, "value", value),
+            )
+            for name in PAGES
+        ]
+
         sidebar = column(
             row(
                 Avatar("Yuktara UI", initials="Y"),
@@ -898,39 +906,70 @@ class ComponentGallery(Composable):
         scroll_view.weight = 1.0
         scroll_view.flex_basis = 0
 
-        content = column(
-            Text("COMPONENT CATALOGUE", role="caption"),
-            Text("Yuktara UI", role="headline"),
-            Text(
-                "Native components for Python, drawn with SDL3 and Skia. "
-                "One calm visual language across every surface, control and pattern.",
-                role="body",
-            ),
+        def page_content(*, compact: bool):
+            header = [
+                Text("COMPONENT CATALOGUE", role="caption"),
+                Text("Yuktara UI", role="headline"),
+                Text(
+                    "Native components for Python, drawn with SDL3 and Skia. "
+                    "One calm visual language across every surface, control and pattern.",
+                    role="body",
+                ),
+                row(
+                    Badge("Native renderer", variant="success"),
+                    Badge("SDL3 + Skia", variant="neutral"),
+                    Badge("Python", variant="neutral"),
+                    spacing=8,
+                    wrap=True,
+                ),
+                Divider(),
+                Text(page, role="title"),
+                Text(PAGE_DESCRIPTIONS[page], role="caption"),
+            ]
+            return column(
+                *header,
+                scroll_view,
+                height="100%",
+                padding=16 if compact else 28,
+                spacing=12 if compact else 14,
+            )
+
+        compact_layout = column(
             row(
-                Badge("Native renderer", variant="success"),
+                Avatar("Yuktara UI", initials="Y"),
+                Text("Yuktara UI", role="title"),
+                Spacer(),
                 Badge("SDL3 + Skia", variant="neutral"),
-                Badge("Python", variant="neutral"),
                 spacing=8,
-                wrap=True,
+                cross_align=Alignment.CENTER,
+            ),
+            ScrollView(
+                row(*compact_items, spacing=4, wrap=True),
+                height=84,
             ),
             Divider(),
-            Text(page, role="title"),
-            Text(PAGE_DESCRIPTIONS[page], role="caption"),
-            scroll_view,
+            page_content(compact=True),
+            width="100%",
             height="100%",
-            padding=28,
-            spacing=14,
+            padding=8,
+            spacing=8,
         )
-        content.weight = 1.0
-        content.flex_basis = 0
-        return row(
+
+        expanded_layout = row(
             sidebar,
             Divider(vertical=True),
-            content,
+            page_content(compact=False),
             width="100%",
             height="100%",
             spacing=0,
         )
+        return AdaptiveLayout(
+            variants=(
+                AdaptiveVariant(0, 0, compact_layout),
+                AdaptiveVariant(720, 0, expanded_layout),
+            ),
+            theme=THEME,
+        ).build()
 
 
 def main() -> None:
