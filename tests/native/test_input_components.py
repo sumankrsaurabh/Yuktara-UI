@@ -612,21 +612,25 @@ def test_segmented_control_uses_one_roving_keyboard_tab_stop():
 
 def test_segmented_control_keyboard_focus_ring_tracks_active_option():
     control = SegmentedControl(("Day", "Week", "Month"), value="Day")
-    root = layout(control.build(), 360, 60)
+    root = layout(column(TextField("before"), control.build(), TextField("after")))
     dispatcher = InputDispatcher(root)
-    dispatcher.dispatch(key(9))
+    before, segmented_root, after = root.children
 
-    assert dispatcher.focused is root
-    assert root.children[0].accessibility_focused is True
-    assert root.children[0].focus_visible is True
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is before
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is segmented_root
+    assert segmented_root.children[0].accessibility_focused is True
+    assert segmented_root.children[0].focus_visible is True
 
     dispatcher.dispatch(key(KEY_RIGHT))
-    assert root.children[0].focus_visible is False
-    assert root.children[1].accessibility_focused is True
-    assert root.children[1].focus_visible is True
+    assert segmented_root.children[0].focus_visible is False
+    assert segmented_root.children[1].accessibility_focused is True
+    assert segmented_root.children[1].focus_visible is True
 
     dispatcher.dispatch(key(9))
-    assert all(not node.accessibility_focused for node in root.children)
+    assert dispatcher.focused is after
+    assert all(not node.accessibility_focused for node in segmented_root.children)
 
 
 def test_segmented_control_uses_shared_insets_and_centered_selection_surface():
