@@ -121,3 +121,12 @@ class RuntimeDispatchers:
         self._closed = True
         self.io.close()
         self.default.close()
+
+    def reopen(self) -> None:
+        if not self._closed:
+            return
+        self.io = BackgroundDispatcher("yuktara-io", 8)
+        self.default = BackgroundDispatcher(
+            "yuktara-default", max(1, min(32, cpu_count() or 1))
+        )
+        self._closed = False
