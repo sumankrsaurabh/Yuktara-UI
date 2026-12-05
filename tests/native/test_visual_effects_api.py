@@ -3,6 +3,7 @@ import pytest
 
 from yuktara_ui import GlassStyle, Modifier, ShadowStyle
 from yuktara_ui.native.layout import LayoutNode
+from yuktara_ui.native.widgets.display import Text
 
 
 def test_shadow_modifier_sets_shared_elevation_properties():
@@ -47,3 +48,9 @@ def test_blur_and_opacity_reject_invalid_ranges():
         Modifier().opacity(1.1)
     with pytest.raises(TypeError):
         Modifier().opacity(True)
+
+
+def test_modifier_wrap_builds_widgets_before_applying_effects():
+    node = Modifier().opacity(0.75).wrap(Text("Layered text"))
+    assert isinstance(node, LayoutNode)
+    assert node.opacity == 0.75
