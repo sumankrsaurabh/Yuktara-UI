@@ -3,6 +3,13 @@
 Start with the root [README](../README.md) for installation and a quick start.
 This index groups the project references and feature guides by topic.
 
+## Start here for new employees
+
+- [Engineering handbook](engineering/README.md) — onboarding, safe changes, testing and review.
+- [Architecture at a glance](engineering/ARCHITECTURE-AT-A-GLANCE.md) — simple explanation of system responsibilities.
+- [Complete file guide](engineering/FILE_GUIDE.md) — purpose of every tracked file and runtime asset.
+- [Code documentation standard](engineering/CODE-DOCUMENTATION-STANDARD.md) — how to write understandable code.
+
 ## Project overview
 
 - [Architecture](../ARCHITECTURE.md) — runtime pipeline and backend boundaries.
