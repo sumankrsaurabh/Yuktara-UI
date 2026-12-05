@@ -23,3 +23,14 @@ def test_oklch_scale_is_ordered_and_srgb_safe():
 def test_oklch_rejects_invalid_components(values):
     with pytest.raises(ValueError):
         OKLCH(*values)
+
+
+def test_color_mix_uses_perceptual_oklch_path():
+    from yuktara_ui.native.colors import Color
+
+    start = Color.from_hex("#22577A")
+    end = Color.from_hex("#57CC99")
+    midpoint = start.mix(end, 0.5)
+    perceptual = OKLCH.from_srgb(*midpoint.to_argb().to_bytes(4, "big")[1:])
+    assert 0.0 < perceptual.lightness < 1.0
+    assert midpoint != start and midpoint != end
