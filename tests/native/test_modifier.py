@@ -107,3 +107,33 @@ def test_fill_max_size_and_explicit_weight_are_separate_apis():
     weighted = Modifier().weight(2, basis="25%").apply(LayoutNode("box"))
     assert weighted.weight == 2
     assert weighted.flex_basis == "25%"
+
+
+@pytest.mark.parametrize(
+    ("available", "expected"),
+    [(320, 160), (600, 300), (1024, 512), (1440, 720)],
+)
+def test_percentage_width_tracks_parent_across_window_sizes(available, expected):
+    child = Modifier().width("50%").apply(LayoutNode("box", intrinsic_size=Size(24, 12)))
+    root = LayoutNode.column(child)
+    LayoutEngine().layout(root, Rect(0, 0, available, 240))
+    assert child.bounds.width == expected
+
+
+def test_percentage_fill_respects_parent_padding_and_max_width():
+    child = Modifier().fill_max_width().max_width(480).apply(LayoutNode("box"))
+    parent = LayoutNode.column(child, padding=Insets.symmetric(horizontal=24))
+    LayoutEngine().layout(parent, Rect(0, 0, 1200, 300))
+    assert child.bounds.width == 480
+    assert child.bounds.x == 24
+
+
+def test_layered_padding_composes_without_mutating_original_child():
+    original = LayoutNode("box", intrinsic_size=Size(40, 20))
+    result = Modifier().padding(16).padding(horizontal=8, vertical=4).apply(original)
+    engine = LayoutEngine()
+    engine.layout(result, Rect(0, 0, 240, 160))
+
+    assert result.bounds == Rect(0, 0, 72, 68)
+    assert result.children[0].bounds == Rect(8, 4, 56, 60)
+    assert result.children[0].children[0].bounds == Rect(24, 20, 40, 20)
