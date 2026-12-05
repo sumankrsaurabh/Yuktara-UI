@@ -188,7 +188,6 @@ def test_semantic_snapshot_excludes_content_behind_the_topmost_modal():
     assert snapshot.children[0].children[0].identifier == "active"
 
 
-
 def test_disabled_value_controls_publish_no_mutating_accessibility_actions():
     disabled_slider = build_accessibility_tree(
         Slider(value=10, minimum=0, maximum=20, disabled=True).build()
