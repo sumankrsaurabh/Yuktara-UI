@@ -91,10 +91,11 @@ def test_text_buttons_and_extended_fabs_increase_label_letter_spacing():
     extended_fab = FloatingActionButton("Create", extended=True).build()
 
     from yuktara_ui.native.design_math import tracking_em
-    assert button.text_letter_spacing == pytest.approx(tracking_em(12) * 12)
+    assert button.text_letter_spacing == pytest.approx(tracking_em(15) * 15)
     assert button.font_weight == "medium"
     composite_label = next(child for child in composite_button.children if child.text)
     assert composite_label.font_weight == "medium"
+    assert composite_label.text_letter_spacing == pytest.approx(tracking_em(15) * 15)
     assert extended_fab.children[1].text_letter_spacing == pytest.approx(
         tracking_em(14) * 14
     )
@@ -201,7 +202,7 @@ def test_button_labels_are_centered_with_symmetric_vertical_insets():
 def test_button_padding_ratio_is_consistent_across_compositions(kwargs):
     theme = NativeTheme()
     node = Button("Continue", theme=theme, **kwargs).build()
-    assert node.padding.top == node.padding.bottom == {"small": 8, "medium": 10, "large": 12}[node.background_min_height // 8]
+    assert node.padding.top == node.padding.bottom == 10
     assert node.padding.left == node.padding.right == theme.rules.space(4)
     if node.kind == "row":
         assert node.main_align.value == "center"
