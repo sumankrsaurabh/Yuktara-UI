@@ -156,3 +156,15 @@ __all__ += ["PageSize", "PageMargins", "PageBreak", "DocumentParagraph",
 
 from .layout.surface_geometry import normalize_corner_radii, resolve_nested_radius
 __all__ += ["normalize_corner_radii", "resolve_nested_radius"]
+
+from .design_math import (
+    U, N, SIGMA, CONTROL_HEIGHTS, CARD_RADII, SPACING_STEPS,
+    SM, MD, LG, snap, pixel_snap, space, font_size, line_height,
+    tracking_em, control, corner_extent, inner_radius, baseline,
+)
+__all__ += [
+    "U", "N", "SIGMA", "CONTROL_HEIGHTS", "CARD_RADII", "SPACING_STEPS",
+    "SM", "MD", "LG", "snap", "pixel_snap", "space", "font_size",
+    "line_height", "tracking_em", "control", "corner_extent",
+    "inner_radius", "baseline",
+]

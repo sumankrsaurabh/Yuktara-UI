@@ -8,6 +8,7 @@ from math import isfinite
 from typing import Callable
 
 from ..design_rules import LayoutRules
+from ..design_math import MD as CONTROL_MD
 from ..layout import Insets, LayoutNode
 from ..text.measure import (
     grapheme_spans,
@@ -58,7 +59,7 @@ class TextField:
     max_length: int | None = None
     disabled: bool = False
     read_only: bool = False
-    font_size: float = 16
+    font_size: float = 15
     font_family: str | None = None
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     multiline: bool = False
@@ -78,11 +79,7 @@ class TextField:
             raise ValueError("error_text must be a non-empty string or None")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
-        r = _rules(self.theme)
-        resolved_height = (
-            max(r.control_height("medium"), self.theme.control_height_medium)
-            if self.height is None else self.height
-        )
+        resolved_height = CONTROL_MD["height"] if self.height is None else self.height
         object.__setattr__(self, "width", _positive_number(self.width, "TextField width"))
         object.__setattr__(self, "height", _positive_number(resolved_height, "TextField height"))
         object.__setattr__(self, "font_size", _positive_number(self.font_size, "TextField font_size"))
@@ -264,13 +261,13 @@ class TextField:
             width=self.width,
             height=self.height,
             padding=Insets.symmetric(
-                horizontal=self.theme.space_4,
-                vertical=self.theme.space_3,
+                horizontal=CONTROL_MD["pad_x"],
+                vertical=CONTROL_MD["pad_y"],
             ),
             text_vertical_align="start" if self.multiline else "center",
-            min_height=self.theme.minimum_touch_target,
+            min_height=CONTROL_MD["hit"],
             background=self.theme.disabled_surface if self.disabled else self.theme.surface_container_lowest,
-            radius=self.theme.radius_small,
+            radius=CONTROL_MD["radius"],
             border_color=(
                 self.theme.danger if self.error_text else
                 self.theme.focus if self._focused else
@@ -306,6 +303,7 @@ class TextField:
             on_focus=self._focus,
             on_blur=self._blur,
         )
+        node.text_line_height = CONTROL_MD["line"]
         self._built_node = node
         self._sync_node()
         return node

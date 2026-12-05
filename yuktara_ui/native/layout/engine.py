@@ -137,7 +137,13 @@ class LayoutEngine:
 
     def _measure_text(self, node, constraints, resolved_width, resolved_height) -> Size:
         if self.text_measurer is None:
-            content = node.intrinsic_size
+            # Explicit line-height is a layout contract even when the optional
+            # Skia/HarfBuzz measurer is unavailable (e.g. lightweight tests).
+            # Preserve intrinsic width while honoring the declared line box.
+            content = Size(
+                node.intrinsic_size.width,
+                node.text_line_height or node.intrinsic_size.height,
+            )
         else:
             from ..typography import FontConfig
             config_for = getattr(self.text_measurer, "config_for", None)
@@ -519,12 +525,20 @@ class LayoutEngine:
         node.background_bounds = bounds
         if node.fit_background_to_content:
             if node.kind == "text":
-                content_height = (
+                measured_text_height = (
                     node.text_layout.height
                     if node.text_layout is not None
                     else node.intrinsic_size.height
                     if node.intrinsic_size.height > 0
                     else node.measured_size.height - node.padding.vertical
+                )
+                # An explicit line-height is the authoritative typographic
+                # line box. Font ascender/descender metrics may be larger, but
+                # must not silently inflate a component's design geometry.
+                content_height = (
+                    min(measured_text_height, node.text_line_height)
+                    if node.text_line_height is not None
+                    else measured_text_height
                 )
             else:
                 content_height = max(

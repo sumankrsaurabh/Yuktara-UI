@@ -21,41 +21,41 @@ def _finite_number(value: float, name: str) -> float:
     return result
 
 
-def _superellipse_path(skia, rect, radius: float, *, segments: int = 12):
-    """Build a smooth squircle path (Lamé exponent 4) for all rounded surfaces.
+def _superellipse_path(skia, rect, radius: float, *, segments: int = 24):
+    """Build the canonical Lamé-exponent-5 superellipse path.
 
-    The same geometry is shared by fills, strokes and clipping so nested
-    surfaces remain visually concentric. A zero radius stays a true rectangle.
+    The curve follows Yuktara's shared corner-extent equation and is reused
+    for fills, strokes, image masks and clipping. A zero radius is rectangular.
     """
+    from ..design_math import N, SIGMA
+
     radius = min(float(radius), rect.width() / 2.0, rect.height() / 2.0)
     if radius <= 0.0:
         return None
-    path = skia.Path()
     left, top = rect.left(), rect.top()
     right, bottom = rect.right(), rect.bottom()
-    rx = ry = radius
-    exponent = 0.5  # 2 / Lamé exponent 4
+    extent = min(radius * (1.0 + SIGMA), min(rect.width(), rect.height()) / 2.0)
+    power = 2.0 / N
 
-    def point(cx, cy, angle):
-        ca, sa = cos(angle), sin(angle)
-        px = rx * (1 if ca >= 0 else -1) * abs(ca) ** exponent
-        py = ry * (1 if sa >= 0 else -1) * abs(sa) ** exponent
-        return cx + px, cy + py
+    def corner():
+        points = []
+        for index in range(segments + 1):
+            angle = (pi / 2.0) * index / segments
+            dx = extent * (1.0 - cos(angle) ** power)
+            dy = extent * (1.0 - sin(angle) ** power)
+            points.append((left + dx, top + dy))
+        return points
 
-    corners = (
-        (right - rx, top + ry, -pi / 2, 0),
-        (right - rx, bottom - ry, 0, pi / 2),
-        (left + rx, bottom - ry, pi / 2, pi),
-        (left + rx, top + ry, pi, 3 * pi / 2),
-    )
-    first = point(*corners[0][:2], corners[0][2])
-    path.moveTo(*first)
-    for index, (cx, cy, start, end) in enumerate(corners):
-        for step in range(1, segments + 1):
-            angle = start + (end - start) * step / segments
-            path.lineTo(*point(cx, cy, angle))
-        next_corner = corners[(index + 1) % 4]
-        path.lineTo(*point(*next_corner[:2], next_corner[2]))
+    tl = corner()
+    tr = [(right - (px - left), py) for px, py in tl][::-1]
+    br = [(right - (px - left), bottom - (py - top)) for px, py in tl]
+    bl = [(px, bottom - (py - top)) for px, py in tl][::-1]
+
+    path = skia.Path()
+    path.moveTo(*tl[0])
+    for points in (tl[1:], tr, br, bl):
+        for point in points:
+            path.lineTo(*point)
     path.close()
     return path
 

@@ -8,6 +8,7 @@ from math import isfinite
 from typing import Callable, Sequence
 
 from ..design_rules import LayoutRules, nested_radius
+from ..design_math import CARD_RADII
 from ..layout import Alignment, Insets, LayoutNode
 from ..theme import NativeTheme
 from ._base import _insets, _node, _text_node
@@ -445,9 +446,8 @@ class Card:
         )
         border_width = 1.5 if variant == "glass" else 1 if has_border else 0
         base_background = self.background if self.background is not None else backgrounds[variant]
-        base_radius = self.radius if self.radius is not None else nested_radius(
-            t.radius_extra_large if variant == "glass" else t.radius_small,
-            min(self.padding.top, self.padding.right, self.padding.bottom, self.padding.left),
+        base_radius = self.radius if self.radius is not None else (
+            CARD_RADII["xl"] if variant == "glass" else CARD_RADII["lg"]
         )
         card_children = [_node(child) for child in self.children]
         if self.on_click is not None:
