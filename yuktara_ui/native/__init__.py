@@ -93,6 +93,7 @@ from .composition_local import CompositionLocal, CompositionLocalProvider, Local
 from .layout import (Alignment, Constraints, Insets, MainAxisAlignment, Point,
                      Rect, Size, LayoutEngine, LayoutNode)
 from .modifier import Modifier
+from .visual_effects import ShadowStyle, GlassStyle
 __all__ += [
     "NativeTheme", "ShadowLayer", "Elevation", "elevation", "U", "N", "SIGMA", "CONTROL_HEIGHTS", "CARD_RADII", "SPACING_STEPS",
     "snap", "pixel_snap", "pixel_snap_stroke", "pixel_snap_rect", "space",
@@ -106,7 +107,7 @@ __all__ += [
     "fallback_argb",
     "Alignment", "Constraints", "Insets", "MainAxisAlignment",
     "Point", "Rect", "Size", "LayoutEngine", "LayoutNode",
-    "Modifier", "CompositionLocal", "CompositionLocalProvider", "LocalRules", "LocalTheme",
+    "Modifier", "ShadowStyle", "GlassStyle", "CompositionLocal", "CompositionLocalProvider", "LocalRules", "LocalTheme",
 ]
 
 from .compose.animations import AnimationClock, DEFAULT_CLOCK, animate_float_as_state
