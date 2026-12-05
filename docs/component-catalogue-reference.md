@@ -36,3 +36,60 @@ Every interactive specimen must use the production widget implementation and rea
 The gallery is a two-pane desktop composition: a persistent category rail and a scrollable content region. The content region owns scrolling; the sidebar remains stable. At compact widths, the category rail should collapse to a compact navigation treatment rather than shrinking specimen controls below their minimum hit targets.
 
 Visual regression captures should cover the default light theme, dark theme, focus/hover/pressed/disabled states, and at least compact and expanded window sizes. A reference image is not considered implemented merely because the gallery can display a static picture: specimens must remain native, composable and testable.
+
+
+## Supplemental specimens: 01–50
+
+The More page contains these numbered reference patterns. Each tile is a composition of exported native widgets where the library does not yet expose a dedicated semantic widget; such compositions must not be documented as new public widget APIs.
+
+1. Split button
+2. Toggle button group
+3. Loading button
+4. Floating action button
+5. Danger button
+6. Text link
+7. Number field with unit
+8. Tag input
+9. PIN / OTP input
+10. Date field
+11. Combobox suggestions
+12. File drop zone
+13. Color swatches
+14. Rating
+15. Password strength
+16. Valid field
+17. Filter chips
+18. Indeterminate checkbox
+19. Radio cards
+20. Switch with description
+21. Spinner
+22. Progress ring
+23. Indeterminate bar
+24. Banner
+25. Error alert
+26. Success alert
+27. Notification badge
+28. Status dots
+29. Avatar with status
+30. Skeleton card
+31. Bottom navigation
+32. Wizard steps
+33. Page dots
+34. Timeline
+35. Menu bar
+36. Context menu
+37. Command palette
+38. Page header
+39. Calendar
+40. Stacked bar
+41. Key-value list
+42. Code block
+43. Keyboard keys
+44. Labeled divider
+45. Sparkline bars
+46. Media card
+47. Quote
+48. Destructive dialog
+49. Profile row
+50. Slider with value bubble
+
