@@ -10,6 +10,7 @@ from ..._generated_design_tokens import (
     TOKEN_COLOR_LIGHT_FOREGROUND,
     TOKEN_COLOR_LIGHT_PRIMARY,
     TOKEN_COLOR_LIGHT_SELECTION,
+    TOKEN_SHAPE_MD,
 )
 from .geometry import Alignment, Insets, MainAxisAlignment, Rect, Size
 
@@ -59,7 +60,7 @@ class LayoutNode:
     bottom: Optional[float | str] = None
     intrinsic_size: Size = field(default_factory=Size)
     background: Optional[object] = None
-    radius: float = 0.0
+    radius: float = TOKEN_SHAPE_MD
     opacity: float = 1.0
     focus_ring_color: object = TOKEN_COLOR_LIGHT_FOCUS
     focus_ring_width: float = 2.0

@@ -378,9 +378,23 @@ def test_skia_renderer_draws_rounded_linear_gradient():
             self.shader = shader
 
     class Rect:
+        def __init__(self, x, y, width, height):
+            self.x, self.y, self.w, self.h = x, y, width, height
         @staticmethod
         def MakeXYWH(*args):
-            return args
+            return Rect(*args)
+        def width(self): return self.w
+        def height(self): return self.h
+        def left(self): return self.x
+        def top(self): return self.y
+        def right(self): return self.x + self.w
+        def bottom(self): return self.y + self.h
+
+    class Path:
+        def __init__(self): self.points = []
+        def moveTo(self, x, y): self.points.append((x, y))
+        def lineTo(self, x, y): self.points.append((x, y))
+        def close(self): pass
 
     class RRect:
         @staticmethod
@@ -399,8 +413,8 @@ def test_skia_renderer_draws_rounded_linear_gradient():
             return result
 
     class Canvas:
-        def drawRoundRect(self, rect, rx, ry, paint):
-            calls.append(("round_rect", rect, rx, ry, paint.shader))
+        def drawPath(self, path, paint):
+            calls.append(("superellipse", path.points, paint.shader))
 
     class FakeSkia:
         class TileMode:
@@ -408,6 +422,7 @@ def test_skia_renderer_draws_rounded_linear_gradient():
 
     FakeSkia.Paint = Paint
     FakeSkia.Rect = Rect
+    FakeSkia.Path = Path
     FakeSkia.RRect = RRect
     FakeSkia.Point = Point
     FakeSkia.GradientShader = GradientShader
@@ -420,8 +435,10 @@ def test_skia_renderer_draws_rounded_linear_gradient():
     )
     assert calls[0][0] == "gradient"
     assert calls[0][1][1] == [0xCC00AFA0, 0xCC477CF5, 0xCC8A5CF6]
-    assert calls[1][0] == "round_rect"
-    assert calls[1][1:] == ((10, 20, 100, 8), 4, 4, calls[0][1])
+    assert calls[1][0] == "superellipse"
+    assert calls[1][1][0] == pytest.approx((106, 20))
+    assert len(calls[1][1]) > 40
+    assert calls[1][2] == calls[0][1]
 
 
 def test_skia_renderer_draws_rounded_radial_gradient():
@@ -437,9 +454,43 @@ def test_skia_renderer_draws_rounded_radial_gradient():
             self.shader = shader
 
     class Rect:
+        def __init__(self, x, y, width, height):
+            self.x, self.y, self.w, self.h = x, y, width, height
+
         @staticmethod
         def MakeXYWH(*args):
-            return args
+            return Rect(*args)
+
+        def width(self):
+            return self.w
+
+        def height(self):
+            return self.h
+
+        def left(self):
+            return self.x
+
+        def top(self):
+            return self.y
+
+        def right(self):
+            return self.x + self.w
+
+        def bottom(self):
+            return self.y + self.h
+
+    class Path:
+        def __init__(self):
+            self.points = []
+
+        def moveTo(self, x, y):
+            self.points.append((x, y))
+
+        def lineTo(self, x, y):
+            self.points.append((x, y))
+
+        def close(self):
+            pass
 
     class Point:
         def __init__(self, x, y):
@@ -453,8 +504,8 @@ def test_skia_renderer_draws_rounded_radial_gradient():
             return result
 
     class Canvas:
-        def drawRoundRect(self, rect, rx, ry, paint):
-            calls.append(("round_rect", rect, rx, ry, paint.shader))
+        def drawPath(self, path, paint):
+            calls.append(("superellipse", path.points, paint.shader))
 
     class FakeSkia:
         class TileMode:
@@ -462,6 +513,7 @@ def test_skia_renderer_draws_rounded_radial_gradient():
 
     FakeSkia.Paint = Paint
     FakeSkia.Rect = Rect
+    FakeSkia.Path = Path
     FakeSkia.Point = Point
     FakeSkia.GradientShader = GradientShader
 
@@ -472,8 +524,10 @@ def test_skia_renderer_draws_rounded_radial_gradient():
     renderer.draw_radial_gradient_rect(10, 20, 100, 80, 50, 60, 120, colors, radius=8)
     assert calls[0][0] == "gradient"
     assert calls[0][1][2] == list(colors)
-    assert calls[1][0] == "round_rect"
-    assert calls[1][1:] == ((10, 20, 100, 80), 8, 8, calls[0][1])
+    assert calls[1][0] == "superellipse"
+    assert calls[1][1][0] == pytest.approx((102, 20))
+    assert len(calls[1][1]) > 40
+    assert calls[1][2] == calls[0][1]
 
 
 def test_surface_rejects_invalid_variant_and_negative_padding():

@@ -62,6 +62,8 @@ from .colors import (
     Color,
     ColorScheme,
     ColorTheme,
+    OKLCH,
+    oklch_scale,
     CONTRAST_LARGE_UI,
     CONTRAST_TEXT,
     ContrastResult,
@@ -84,6 +86,7 @@ from .layout import (Alignment, Constraints, Insets, MainAxisAlignment, Point,
 from .modifier import Modifier
 __all__ += [
     "NativeTheme", "Appearance", "BrandPalette", "Color", "ColorScheme", "ColorTheme",
+    "OKLCH", "oklch_scale",
     "CONTRAST_LARGE_UI", "CONTRAST_TEXT", "ContrastResult", "Intent",
     "IntentColors", "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors",
     "apply_state_layer", "audit_contrast", "colors_for_scheme", "contrast_failures",
@@ -150,3 +153,6 @@ from .document import (PageSize, PageMargins, PageBreak, DocumentParagraph, Page
 __all__ += ["PageSize", "PageMargins", "PageBreak", "DocumentParagraph",
             "PageTemplate", "PositionedPageText", "ParagraphFragment",
             "DocumentPage", "DocumentLayout", "DocumentPaginator"]
+
+from .layout.surface_geometry import normalize_corner_radii, resolve_nested_radius
+__all__ += ["normalize_corner_radii", "resolve_nested_radius"]

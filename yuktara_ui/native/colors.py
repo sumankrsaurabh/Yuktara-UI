@@ -7,6 +7,7 @@ from math import isfinite
 from typing import Literal
 
 from .. import _generated_design_tokens as tokens
+from .colorspace import OKLCH, oklch_scale
 
 ColorScheme = Literal["light", "dark", "light-high-contrast", "dark-high-contrast"]
 BrandPalette = Literal["teal", "blue"]
@@ -91,13 +92,21 @@ class Color:
         )
 
     def mix(self, other: Color, amount: float) -> Color:
+        """Interpolate perceptually in OKLCH (shortest hue arc), preserving alpha."""
         amount = _clamp01(amount)
-        return Color(
-            round(self.r + (other.r - self.r) * amount),
-            round(self.g + (other.g - self.g) * amount),
-            round(self.b + (other.b - self.b) * amount),
-            round(self.a + (other.a - self.a) * amount),
+        left = OKLCH.from_srgb(self.r, self.g, self.b, self.a)
+        right = OKLCH.from_srgb(other.r, other.g, other.b, other.a)
+        # Hue is undefined for near-neutral colors; borrow the chromatic endpoint.
+        h1 = right.hue if left.chroma < 1e-5 else left.hue
+        h2 = left.hue if right.chroma < 1e-5 else right.hue
+        delta = (h2 - h1 + 180.0) % 360.0 - 180.0
+        mixed = OKLCH(
+            left.lightness + (right.lightness - left.lightness) * amount,
+            left.chroma + (right.chroma - left.chroma) * amount,
+            (h1 + delta * amount) % 360.0,
+            left.alpha + (right.alpha - left.alpha) * amount,
         )
+        return Color(*mixed.to_srgb())
 
     @property
     def luminance(self) -> float:
@@ -436,7 +445,7 @@ def fallback_argb(role: str, alpha: float | None = None) -> int:
 
 
 __all__ = [
-    "Appearance", "Color", "ColorScheme", "ColorTheme", "CONTRAST_LARGE_UI",
+    "Appearance", "Color", "ColorScheme", "ColorTheme", "OKLCH", "oklch_scale", "CONTRAST_LARGE_UI",
     "CONTRAST_PAIRS", "CONTRAST_TEXT", "ContrastResult", "Intent", "IntentColors",
     "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors", "apply_state_layer",
     "audit_contrast", "colors_for_scheme", "contrast_failures", "contrast_ratio",
