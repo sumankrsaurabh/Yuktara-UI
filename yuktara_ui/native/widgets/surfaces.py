@@ -36,9 +36,9 @@ class Surface:
     padding: float | Insets | None = None
     spacing: float | None = None
     radius: float | None = None
-    elevation_level: int = 0
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    elevation_level: int = 0
 
     VARIANTS = frozenset({
         "lowest", "low", "base", "high", "highest", "outlined", "glass",
