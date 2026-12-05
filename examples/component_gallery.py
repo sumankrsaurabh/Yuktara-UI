@@ -234,7 +234,7 @@ class ComponentGallery(Composable):
                     "Buttons",
                     row(
                         Button("Primary"),
-                        Button("Secondary", variant="secondary"),
+                        Button("Secondary", variant="neutral"),
                         Button("Outline", variant="outline"),
                         Button("Disabled", disabled=True),
                         spacing=8,
@@ -761,7 +761,7 @@ class ComponentGallery(Composable):
                     "Button variants",
                     row(
                         Button("Primary", variant="primary"),
-                        Button("Tonal", variant="secondary"),
+                        Button("Tonal", variant="neutral"),
                         Button("Outline", variant="outline"),
                         Button("Ghost", variant="ghost"),
                         Button("Disabled", disabled=True),
@@ -906,8 +906,8 @@ class ComponentGallery(Composable):
             ),
             row(
                 Badge("Native renderer", variant="success"),
-                Badge("SDL3 + Skia", variant="secondary"),
-                Badge("Python", variant="secondary"),
+                Badge("SDL3 + Skia", variant="neutral"),
+                Badge("Python", variant="neutral"),
                 spacing=8,
                 wrap=True,
             ),
