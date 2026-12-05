@@ -186,3 +186,22 @@ def test_semantic_snapshot_excludes_content_behind_the_topmost_modal():
 
     assert len(snapshot.children) == 1
     assert snapshot.children[0].children[0].identifier == "active"
+
+
+def test_disabled_value_controls_publish_no_mutating_accessibility_actions():
+    disabled_slider = build_accessibility_tree(
+        Slider(value=10, minimum=0, maximum=20, disabled=True).build()
+    )
+    assert disabled_slider.disabled is True
+    assert disabled_slider.actions == ()
+
+    disabled_dropdown = build_accessibility_tree(
+        Dropdown(("One", "Two"), disabled=True).build()
+    )
+    combobox = disabled_dropdown.children[0]
+    assert combobox.role == "combobox"
+    assert combobox.disabled is True
+    assert combobox.actions == ()
+
+    enabled_dropdown = build_accessibility_tree(Dropdown(("One", "Two")).build())
+    assert enabled_dropdown.children[0].actions == ("collapse", "expand", "set_value")

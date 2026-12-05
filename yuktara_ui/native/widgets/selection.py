@@ -555,7 +555,9 @@ class Slider:
             accessibility_range_min=self.minimum,
             accessibility_range_max=self.maximum,
             accessibility_range_value=self.value,
-            accessibility_actions=("decrement", "increment", "set_value"),
+            accessibility_actions=(
+                () if self.disabled else ("decrement", "increment", "set_value")
+            ),
             blocks_touch_scroll=True,
             on_pointer_down=None if self.disabled else self._pointer_down,
             on_pointer_move=None if self.disabled else self._pointer_move,
