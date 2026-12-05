@@ -11,6 +11,7 @@ from ..core.typography import FontConfig, FontResolver
 from ..design_math import pixel_snap_stroke
 from ..._generated_design_tokens import TOKEN_COLOR_LIGHT_FOREGROUND
 from .backend import RendererCapabilities
+from .continuous_corner import continuous_corner_path
 
 
 def _finite_number(value: float, name: str) -> float:
@@ -22,11 +23,12 @@ def _finite_number(value: float, name: str) -> float:
     return result
 
 
-def _superellipse_path(skia, rect, radius: float, *, segments: int = 24):
-    """Build the canonical Lamé-exponent-5 superellipse path.
 
-    The curve follows Yuktara's shared corner-extent equation and is reused
-    for fills, strokes, image masks and clipping. A zero radius is rectangular.
+def _superellipse_path(skia, rect, radius: float, *, segments: int = 24):
+    """Legacy sampled superellipse helper retained for private import compatibility.
+
+    Production rendering uses _continuous_corner_path. This helper remains only
+    for backwards compatibility with existing private tests and downstream imports.
     """
     from ..design_math import N, SIGMA
 
@@ -59,6 +61,11 @@ def _superellipse_path(skia, rect, radius: float, *, segments: int = 24):
             path.lineTo(*point)
     path.close()
     return path
+
+
+def _continuous_corner_path(skia, rect, radius: float):
+    """Canonical path for fills, borders, masks, shadows and clipping."""
+    return continuous_corner_path(skia, rect, radius)
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,7 +325,7 @@ class SkiaRenderer:
         skia = self._module()
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         clamped_radius = min(radius, width / 2.0, height / 2.0)
-        path = _superellipse_path(skia, rect, clamped_radius) if clamped_radius else None
+        path = _continuous_corner_path(skia, rect, clamped_radius) if clamped_radius else None
         base_alpha = (int(shadow_color) >> 24) & 0xFF
         rgb = int(shadow_color) & 0x00FFFFFF
         for layer in spec.layers:
@@ -367,7 +374,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
+            self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -462,7 +469,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
+            self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -512,7 +519,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
+            self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -568,7 +575,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawPath(_superellipse_path(skia, rect, clamped_radius), paint)
+            self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped_radius), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -840,7 +847,7 @@ class SkiaRenderer:
             if radius > 0 and callable(getattr(self._canvas, "clipPath", None)):
                 clamped_radius = min(radius, width / 2.0, height / 2.0)
                 clip_rect = skia.Rect.MakeXYWH(x, y, width, height)
-                self._canvas.clipPath(_superellipse_path(skia, clip_rect, clamped_radius), True)
+                self._canvas.clipPath(_continuous_corner_path(skia, clip_rect, clamped_radius), True)
             else:
                 self._canvas.clipRect(skia.Rect.MakeXYWH(x, y, width, height))
             self._canvas.drawImageRect(image, src, dst, self._sampling_options(skia), paint)
@@ -924,7 +931,7 @@ class SkiaRenderer:
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         clamped_radius = min(radius, width / 2.0, height / 2.0)
         if clamped_radius:
-            self._canvas.clipPath(_superellipse_path(skia, rect, clamped_radius), True)
+            self._canvas.clipPath(_continuous_corner_path(skia, rect, clamped_radius), True)
         else:
             self._canvas.clipRect(rect, True)
 

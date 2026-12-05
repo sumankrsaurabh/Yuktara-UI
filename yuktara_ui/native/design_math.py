@@ -159,6 +159,60 @@ def baseline(top: float, height: float, cap_height: float) -> float:
     return top + (height + cap_height) / 2.0
 
 
+# --- Material 3 shape scale drawn with continuous corners -------------------
+# Sharp rectangular surfaces are not a design token. A radius of 4 px is the
+# minimum; the full token is resolved from component height.
+MIN_RADIUS: Final[float] = U
+SHAPE_SCALE: Final[dict[str, float | None]] = {
+    "xs": 4, "sm": 8, "md": 12, "lg": 16, "lg_plus": 20,
+    "xl": 28, "xl_plus": 32, "xxl": 48, "full": None,
+}
+
+
+def shape_radius(token: str, height: float | None = None) -> float:
+    """Resolve a shape token; full is a capsule derived from component height."""
+    if not isinstance(token, str) or token not in SHAPE_SCALE:
+        raise ValueError(f"unknown shape token {token!r}; expected one of {tuple(SHAPE_SCALE)}")
+    value = SHAPE_SCALE[token]
+    if value is None:
+        if height is None:
+            raise ValueError("the 'full' shape token needs the component height")
+        resolved_height = _finite(height, "height")
+        if resolved_height <= 0:
+            raise ValueError("height must be positive for a full capsule")
+        return max(resolved_height / 2.0, MIN_RADIUS)
+    return float(value)
+
+
+def continuous_corner_params(
+    radius: float, width: float, height: float, smoothing: float = SIGMA
+) -> dict[str, float]:
+    """Calculate the extent budget and tangent control points for a continuous corner."""
+    from math import cos, radians, sin, sqrt, tan
+
+    radius = _finite(radius, "radius")
+    width, height = _finite(width, "width"), _finite(height, "height")
+    smoothing = _finite(smoothing, "smoothing")
+    if radius <= 0 or width <= 0 or height <= 0 or not 0.0 <= smoothing <= 1.0:
+        raise ValueError("radius, width and height must be positive and 0 <= smoothing <= 1")
+    budget = min(width, height) / 2.0
+    radius = min(radius, budget)
+    smoothing = min(smoothing, max(0.0, budget / radius - 1.0))
+    p = min((1.0 + smoothing) * radius, budget)
+    arc_degrees = 90.0 * (1.0 - smoothing)
+    arc = sin(radians(arc_degrees / 2.0)) * radius * sqrt(2.0)
+    alpha = (90.0 - arc_degrees) / 2.0
+    c = radius * tan(radians(alpha / 2.0)) * cos(radians(45.0 * smoothing))
+    d = c * tan(radians(45.0 * smoothing))
+    b = (p - arc - c - d) / 3.0
+    b = max(0.0, b)
+    return {
+        "radius": radius, "smoothing": smoothing, "p": p,
+        "a": 2.0 * b, "b": b, "c": c, "d": d,
+        "arc": arc, "arc_degrees": arc_degrees,
+    }
+
+
 SM: Final[dict[str, float | int]] = control(32)
 MD: Final[dict[str, float | int]] = control(40)
 LG: Final[dict[str, float | int]] = control(48)
@@ -167,4 +221,5 @@ __all__ = [
     "U", "N", "SIGMA", "CONTROL_HEIGHTS", "CARD_RADII", "SPACING_STEPS",
     "snap", "pixel_snap", "pixel_snap_stroke", "pixel_snap_rect", "space", "font_size", "line_height", "tracking_em",
     "control", "corner_extent", "inner_radius", "baseline", "SM", "MD", "LG",
+    "MIN_RADIUS", "SHAPE_SCALE", "shape_radius", "continuous_corner_params",
 ]

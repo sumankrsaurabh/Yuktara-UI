@@ -92,8 +92,9 @@ def render(tokens: list[tuple[str, str, str]]) -> str:
     ]
     for name, python_type, value in tokens:
         lines.append(f"{name}: Final[{python_type}] = {value}")
-    lines.extend(["", "__all__ = ["])
+    lines.extend(["", "# Backward-compatible alias; sharp corners are not supported.", "TOKEN_SHAPE_NONE: Final[float] = TOKEN_SHAPE_XS", "", "__all__ = ["])
     lines.extend(f'    "{name}",' for name, _, _ in tokens)
+    lines.append('    "TOKEN_SHAPE_NONE",')
     lines.extend(["]", ""])
     return "\n".join(lines)
 

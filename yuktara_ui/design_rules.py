@@ -126,12 +126,16 @@ class LayoutRules:
     icon_lg: float = tokens.TOKEN_ICON_LG
     icon_xl: float = tokens.TOKEN_ICON_XL
 
-    # Shape / corner radius scale: none 0, sm 4, md 8, lg 12, xl 16, full pill
+    # Continuous shape scale. Legacy "none" resolves to the minimum 4px radius.
     radius_none: float = tokens.TOKEN_SHAPE_NONE
+    radius_xs: float = tokens.TOKEN_SHAPE_XS
     radius_sm: float = tokens.TOKEN_SHAPE_SM
     radius_md: float = tokens.TOKEN_SHAPE_MD
     radius_lg: float = tokens.TOKEN_SHAPE_LG
+    radius_lg_plus: float = tokens.TOKEN_SHAPE_LG_PLUS
     radius_xl: float = tokens.TOKEN_SHAPE_XL
+    radius_xl_plus: float = tokens.TOKEN_SHAPE_XL_PLUS
+    radius_xxl: float = tokens.TOKEN_SHAPE_XXL
     radius_full: float = tokens.TOKEN_SHAPE_FULL
 
     # Canonical pane & overlay widths (all on the 4px grid)
@@ -179,11 +183,6 @@ class LayoutRules:
             )
         if self.grid_unit <= 0:
             raise ValueError("LayoutRules grid_unit must be positive")
-
-    @property
-    def radius_xs(self) -> float:
-        """Deprecated alias for ``radius_sm`` (4px)."""
-        return self.radius_sm
 
     @property
     def density_factor(self) -> float:

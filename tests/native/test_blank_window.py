@@ -53,6 +53,7 @@ def test_text_composable_builds_a_heading_node():
 
 def test_component_gallery_covers_every_catalog_page():
     root = ComponentGallery().build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
     nodes = []
     pending = [root]
     while pending:
@@ -67,8 +68,8 @@ def test_component_gallery_covers_every_catalog_page():
     assert any(node.kind == "scroll" for node in nodes)
 
 
-@pytest.mark.parametrize("width,height", [(820, 461), (1067, 600), (1366, 768)])
-def test_gallery_fits_desktop_windows(width, height):
+@pytest.mark.parametrize("width,height,variant", [(390, 844, 0), (820, 461, 1), (1067, 600, 1), (1366, 768, 1)])
+def test_gallery_fits_responsive_windows(width, height, variant):
     root = ComponentGallery().build()
     LayoutEngine().layout(root, Rect(0, 0, width, height))
     nodes = []
@@ -78,37 +79,42 @@ def test_gallery_fits_desktop_windows(width, height):
         nodes.append(node)
         pending.extend(node.children)
 
-    viewport = next(node for node in nodes if node.kind == "scroll")
+    viewport = next(node for node in nodes if node.key == "gallery-content-scroll")
     assert root.bounds.width == width
     assert root.bounds.height == height
-    assert viewport.bounds.width == pytest.approx(width - 48)
-    assert viewport.bounds.height > 0
-    assert viewport.bounds.x == 24
+    assert root.responsive_active_index == variant
+    # The gallery now reserves a fixed category rail and lets the content
+    # pane consume the remaining width instead of stretching beneath the rail.
+    assert viewport.bounds.width > 0
+    assert viewport.bounds.x >= 24
     assert viewport.bounds.right <= width
+    assert viewport.bounds.height > 0
     assert viewport.bounds.bottom <= height - 24
 
 
 def test_gallery_navigation_changes_the_selected_page():
     gallery = ComponentGallery()
     root = gallery.build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
     pending = [root]
     nodes = []
     while pending:
         node = pending.pop()
         nodes.append(node)
         pending.extend(node.children)
-    navigation = next(node for node in nodes if node.text == "Controls")
+    navigation = next(node for node in nodes if node.text == "Inputs")
     navigation.on_click(None)
     flush_recompositions()
     root = gallery.build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
     pending = [root]
     nodes = []
     while pending:
         node = pending.pop()
         nodes.append(node)
         pending.extend(node.children)
-    assert any(node.text == "Controls" for node in nodes)
-    assert any(node.text == "Text input" for node in nodes)
+    assert any(node.text == "Inputs" for node in nodes)
+    assert any(node.text == "Text field" for node in nodes)
 
 
 def test_box_centers_text_and_validates_content():
@@ -150,3 +156,27 @@ def test_run_app_applies_automatic_window_size_and_theme(monkeypatch):
     assert (captured["width"], captured["height"]) == (960, 540)
     assert captured["theme"] is theme
     assert captured["screen"] is ComponentGallery
+
+
+def test_more_catalogue_builds_all_fifty_native_specimens():
+    gallery = ComponentGallery()
+    root = gallery._more_catalogue()
+    LayoutEngine().layout(root, Rect(0, 0, 1200, 900))
+
+    nodes = []
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        nodes.append(node)
+        pending.extend(node.children)
+
+    labels = {node.text for node in nodes if node.text is not None}
+    for number, title in (
+        (1, "SPLIT BUTTON"), (10, "DATE FIELD"), (20, "SWITCH WITH DESCRIPTION"),
+        (30, "SKELETON CARD"), (40, "STACKED BAR"), (50, "SLIDER WITH VALUE BUBBLE"),
+    ):
+        assert f"{number:02} · {title}" in labels
+    assert sum(
+        1 for label in labels
+        if isinstance(label, str) and len(label) >= 5 and label[:2].isdigit() and label[2:4] == " ·"
+    ) == 50
