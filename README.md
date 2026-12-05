@@ -7,7 +7,7 @@ by default, and SDL3 provides the desktop window and input/event host. An
 experimental opt-in SDL3/OpenGL + Skia GPU renderer is available.
 
 > **Development status:** experimental native desktop framework, version
-> `3.3.0.dev0`. The public Python import package is `yuktara_ui`.
+> `3.3.0.dev0`. The compatibility import package is `yuktara_ui`; the concise public facade is `yuktara`.
 
 ## Architecture
 
@@ -57,16 +57,25 @@ Yuktara UI handles the native window, renderer, theme, and default monitor-based
 window size. A minimal text app is just:
 
 ```python
-from yuktara_ui import Alignment, Box, Text, composable, run_app
+from yuktara import *
 
-@composable
+@screen
 def App():
-    return Box(Text("Hello, World!"), content_alignment=Alignment.CENTER)
+    return Column(
+        Text("Hello, World!", title),
+    )
 
 run_app(App)
 # Opt in to SDL3/OpenGL + Skia GPU rendering:
 # run_app(App, renderer_backend="opengl")
 ```
+
+The concise `yuktara` facade is ordinary Python: components are function calls,
+children are passed as arguments, and standard Python editors, formatters,
+type checkers and debuggers continue to work. `Text` accepts a named typography
+role as its optional second positional argument; `Button` accepts its click
+callback as the optional second positional argument; and `Card` accepts
+variadic children. The existing `yuktara_ui` imports remain supported.
 
 For shorter Jetpack Compose-style code, use the object-oriented Compose DSL:
 
