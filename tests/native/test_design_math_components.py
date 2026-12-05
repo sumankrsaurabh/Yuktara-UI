@@ -43,8 +43,8 @@ def test_button_surface_keeps_canonical_height_inside_touch_target():
     from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
 
     node = Button("Continue", size="small").build()
-    LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 180, 44))
-    assert node.bounds.height == 44
+    LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 180, 48))
+    assert node.bounds.height == 48
     assert node.background_bounds.height == 32
 
 
