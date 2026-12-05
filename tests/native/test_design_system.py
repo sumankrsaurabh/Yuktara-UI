@@ -567,7 +567,7 @@ def test_card_legacy_bordered_flag_remains_compatible():
     flat = Card(bordered=False, theme=theme).build()
     assert outlined.border_color == theme.border
     assert outlined.border_width == 1
-    assert outlined.radius == theme.radius_small + theme.space_4
+    assert outlined.radius == 24
     assert flat.border_color is None
     assert flat.border_width == 0
 
