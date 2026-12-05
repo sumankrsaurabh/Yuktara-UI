@@ -365,7 +365,7 @@ class Dropdown:
             self.theme.minimum_touch_target,
         )
         self._header.accessibility_role_description = "Option selector"
-        self._header.accessibility_actions = ("collapse", "expand", "set_value")
+        self._header.accessibility_actions = () if self.disabled else ("collapse", "expand", "set_value")
         self._header.border_color = (
             self.theme.disabled_text if self.disabled else
             self.theme.danger if self.error_text else self.theme.outline_variant
