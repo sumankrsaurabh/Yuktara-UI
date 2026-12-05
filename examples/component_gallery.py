@@ -1085,7 +1085,6 @@ class ComponentGallery(Composable):
             return column(
                 *header,
                 page_scroll(),
-                width="100%",
                 height="100%",
                 flex=1,
                 padding=16 if compact else 28,
