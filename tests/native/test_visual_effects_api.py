@@ -54,3 +54,10 @@ def test_modifier_wrap_builds_widgets_before_applying_effects():
     node = Modifier().opacity(0.75).wrap(Text("Layered text"))
     assert isinstance(node, LayoutNode)
     assert node.opacity == 0.75
+
+
+def test_hex_colors_are_normalized_to_argb_in_style_models():
+    assert ShadowStyle(color="#abc").color == 0xFFAABBCC
+    style = GlassStyle(tint="#112233", border_color="#80112233")
+    assert style.tint == 0xFF112233
+    assert style.border_color == 0x80112233
