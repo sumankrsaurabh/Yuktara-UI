@@ -588,6 +588,47 @@ def test_segmented_control_selects_mutually_exclusive_option():
     assert control.value == "Month"
 
 
+def test_segmented_control_uses_one_roving_keyboard_tab_stop():
+    control = SegmentedControl(("Day", "Week", "Month"), value="Day")
+    root = layout(column(TextField("before"), control.build(), TextField("after")))
+    dispatcher = InputDispatcher(root)
+    before, segmented_root, after = root.children
+
+    dispatcher.dispatch(pointer(EventType.POINTER_DOWN, before.bounds.x + 4, before.bounds.y + 4))
+    dispatcher.dispatch(pointer(EventType.POINTER_UP, before.bounds.x + 4, before.bounds.y + 4))
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is segmented_root
+
+    dispatcher.dispatch(key(KEY_RIGHT))
+    assert control.value == "Week"
+    assert segmented_root.children[1].accessibility_focused is True
+    assert segmented_root.children[0].accessibility_focused is False
+
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is after
+    dispatcher.dispatch(key(9, MOD_SHIFT))
+    assert dispatcher.focused is segmented_root
+
+
+def test_segmented_control_keyboard_focus_ring_tracks_active_option():
+    control = SegmentedControl(("Day", "Week", "Month"), value="Day")
+    root = layout(control.build(), 360, 60)
+    dispatcher = InputDispatcher(root)
+    dispatcher.dispatch(key(9))
+
+    assert dispatcher.focused is root
+    assert root.children[0].accessibility_focused is True
+    assert root.children[0].focus_visible is True
+
+    dispatcher.dispatch(key(KEY_RIGHT))
+    assert root.children[0].focus_visible is False
+    assert root.children[1].accessibility_focused is True
+    assert root.children[1].focus_visible is True
+
+    dispatcher.dispatch(key(9))
+    assert all(not node.accessibility_focused for node in root.children)
+
+
 def test_segmented_control_uses_shared_insets_and_centered_selection_surface():
     from yuktara_ui.native import NativeTheme
 
