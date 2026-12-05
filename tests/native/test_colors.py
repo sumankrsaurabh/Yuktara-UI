@@ -10,6 +10,7 @@ from yuktara_ui import (
     contrast_failures,
     contrast_ratio,
     resolve_scheme,
+    tonal_palette,
 )
 
 
@@ -59,3 +60,25 @@ def test_state_layer_and_contrast_audit():
     results = audit_contrast(colors_for_scheme("light-high-contrast"))
     assert len(results) >= 30
     assert contrast_failures(colors_for_scheme("light-high-contrast")) == []
+
+
+def test_oklch_tonal_palette_is_ordered_and_gamut_safe():
+    seed = Color.from_hex("#22577A")
+    tones = tonal_palette(seed)
+    assert len(tones) == 11
+    assert all(isinstance(color, Color) for color in tones)
+    assert [color.luminance for color in tones] == sorted(
+        (color.luminance for color in tones), reverse=True
+    )
+    assert tonal_palette(seed, (0.8, 0.5, 0.2)) == tuple(
+        tonal_palette(seed, (0.8, 0.5, 0.2))
+    )
+
+
+def test_oklch_tonal_palette_rejects_invalid_tone_order():
+    seed = Color.from_hex("#22577A")
+    with pytest.raises(ValueError, match="descending"):
+        tonal_palette(seed, (0.2, 0.8))
+    with pytest.raises(ValueError, match="0..1"):
+        tonal_palette(seed, (1.2,))
+
