@@ -163,6 +163,8 @@ class LayoutNode:
     backdrop_blur: float = 0.0
     text_letter_spacing: float = 0.0
     background_min_height: float = 0.0
+    shadow_elevation: int = 0
+    shadow_color: object = 0xFF000000
 
     def __post_init__(self):
         if not isinstance(self.kind, str):
@@ -259,6 +261,10 @@ class LayoutNode:
 
         if not _is_finite_number(self.opacity) or not 0.0 <= self.opacity <= 1.0:
             raise ValueError("opacity must be finite and between 0 and 1")
+        if (isinstance(self.shadow_elevation, bool)
+                or not isinstance(self.shadow_elevation, int)
+                or not 0 <= self.shadow_elevation <= 5):
+            raise ValueError("shadow_elevation must be an integer in 0..5")
         if self.scroll_axis not in {"vertical", "horizontal", "both"}:
             raise ValueError("scroll_axis must be vertical, horizontal or both")
         for name in ("scroll_x", "scroll_y", "text_scroll_x", "text_scroll_y"):
