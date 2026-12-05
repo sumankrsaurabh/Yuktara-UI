@@ -912,7 +912,7 @@ class ComponentGallery(Composable):
                 wrap=True,
             ),
             Divider(),
-            Text(page, role="h2"),
+            Text(page, role="title"),
             Text(PAGE_DESCRIPTIONS[page], role="caption"),
             scroll_view,
             width="100%",
