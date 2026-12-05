@@ -58,7 +58,7 @@ runtime.start()
 runtime.dispatchers.launch(
     lambda: load_records_from_disk(),
     dispatcher="io",
-    on_result=lambda records: records_state.__setattr__("value", records),
+    on_result=lambda records: apply_records_to_state(records),
     on_error=lambda error: show_error(str(error)),
 )
 ```
