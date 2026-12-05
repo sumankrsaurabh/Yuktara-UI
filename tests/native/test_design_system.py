@@ -454,9 +454,30 @@ def test_skia_renderer_draws_rounded_radial_gradient():
             self.shader = shader
 
     class Rect:
+        def __init__(self, x, y, width, height):
+            self.x, self.y, self.w, self.h = x, y, width, height
+
         @staticmethod
         def MakeXYWH(*args):
-            return args
+            return Rect(*args)
+
+        def width(self):
+            return self.w
+
+        def height(self):
+            return self.h
+
+        def left(self):
+            return self.x
+
+        def top(self):
+            return self.y
+
+        def right(self):
+            return self.x + self.w
+
+        def bottom(self):
+            return self.y + self.h
 
     class Path:
         def __init__(self):
