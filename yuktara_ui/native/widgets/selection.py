@@ -122,7 +122,7 @@ class Checkbox:
             accessibility_hint="Toggle checkbox",
             on_click=None if self.disabled else self._toggle,
         )
-        node.focus_ring_color = self.theme.focus
+        node.focus_ring_color = None if self.disabled else self.theme.focus
         node.focus_ring_width = 2
         if not self.disabled:
             _attach_activate_key(node, self._toggle)
@@ -319,7 +319,7 @@ class Switch:
             accessibility_checked=self.checked,
             accessibility_disabled=self.disabled,
         )
-        track.focus_ring_color = t.focus
+        track.focus_ring_color = None if self.disabled else t.focus
         track.focus_ring_width = 2
         track.accessibility_hint = "Toggle setting"
         if not self.disabled:
