@@ -763,9 +763,13 @@ class LayoutEngine:
             width = sum(column_widths[column:column + column_span]) + node.grid_column_gap * (column_span - 1)
             height = sum(row_heights[row:row + row_span]) + node.grid_row_gap * (row_span - 1)
             cell = Rect(column_positions[column], row_positions[row], width, height)
-            # Grid tracks define the child's allocated cell. Stretch unconstrained
-            # axes to that cell while preserving explicit pixel/percentage sizes.
-            self._arrange_aligned(child, cell, Alignment.STRETCH)
+            # A grid item occupies its allocated cell, including every track
+            # covered by a span. Grid placement is the sizing contract here;
+            # child dimensions still influence intrinsic track measurement.
+            min_width, max_width, min_height, max_height = self._child_limits(child, area)
+            width = _clamp(cell.width, min_width, max_width)
+            height = _clamp(cell.height, min_height, max_height)
+            self.arrange(child, Rect(cell.x, cell.y, width, height))
 
     def layout(self, root: LayoutNode, bounds: Rect) -> LayoutResult:
         self.measure(root, Constraints(bounds.width, bounds.width, bounds.height, bounds.height))
