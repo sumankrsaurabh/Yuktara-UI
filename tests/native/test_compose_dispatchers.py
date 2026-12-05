@@ -120,3 +120,25 @@ def test_background_result_from_previous_runtime_lifecycle_is_discarded():
         assert delivered == []
     finally:
         runtime.stop()
+
+
+def test_background_errors_are_delivered_on_main_ui_thread():
+    runtime = NativeRuntime(lambda: LayoutNode("box"), RecordingRenderer(), 100, 80)
+    owner_thread = threading.get_ident()
+    delivered = []
+    runtime.start()
+    try:
+        future = runtime.dispatchers.launch(
+            lambda: (_ for _ in ()).throw(ValueError("worker failure")),
+            on_result=lambda _value: None,
+            on_error=lambda error: delivered.append((str(error), threading.get_ident())),
+        )
+        with pytest.raises(ValueError, match="worker failure"):
+            future.result(timeout=3)
+        deadline = time.monotonic() + 3
+        while not delivered and time.monotonic() < deadline:
+            runtime.process_pending()
+            time.sleep(0.001)
+        assert delivered == [("worker failure", owner_thread)]
+    finally:
+        runtime.stop()
