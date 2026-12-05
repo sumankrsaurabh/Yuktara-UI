@@ -67,7 +67,7 @@ def test_text_inputs_use_shared_insets_and_align_single_line_text_center():
     area = TextArea(theme=theme).build()
 
     for node in (field, area):
-        assert node.padding.top == node.padding.bottom == 12
+        assert node.padding.top == node.padding.bottom == 10
         assert node.padding.left == node.padding.right == 16
     assert field.text_vertical_align == "center"
     assert area.text_vertical_align == "start"
