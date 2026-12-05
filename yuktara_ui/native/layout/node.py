@@ -163,6 +163,7 @@ class LayoutNode:
     backdrop_blur: float = 0.0
     text_letter_spacing: float = 0.0
     background_min_height: float = 0.0
+    elevation_level: int = 0
 
     def __post_init__(self):
         if not isinstance(self.kind, str):
@@ -170,6 +171,9 @@ class LayoutNode:
         self.kind = self.kind.lower()
         if self.kind not in _SUPPORTED_KINDS:
             raise ValueError(f"unsupported layout node kind: {self.kind}")
+        if isinstance(self.elevation_level, bool) or not isinstance(self.elevation_level, int) or not 0 <= self.elevation_level <= 5:
+            raise ValueError("elevation_level must be an integer in 0..5")
+
         if (
             isinstance(self.background_min_height, bool)
             or not isinstance(self.background_min_height, (int, float))
