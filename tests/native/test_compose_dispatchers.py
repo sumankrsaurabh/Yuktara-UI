@@ -97,3 +97,26 @@ def test_runtime_dispatchers_can_be_reused_after_runtime_restart():
         assert done.is_set()
     finally:
         runtime.stop()
+
+
+def test_background_result_from_previous_runtime_lifecycle_is_discarded():
+    runtime = NativeRuntime(lambda: LayoutNode("box"), RecordingRenderer(), 100, 80)
+    release_work = threading.Event()
+    work_started = threading.Event()
+    delivered = []
+    runtime.start()
+    future = runtime.dispatchers.launch(
+        lambda: (work_started.set(), release_work.wait(3), "stale")[-1],
+        on_result=delivered.append,
+    )
+    assert work_started.wait(3)
+    runtime.stop()
+    runtime.start()
+    try:
+        release_work.set()
+        future.result(timeout=3)
+        time.sleep(0.01)
+        runtime.process_pending()
+        assert delivered == []
+    finally:
+        runtime.stop()
