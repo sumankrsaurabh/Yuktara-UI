@@ -33,6 +33,7 @@ from ..core.theme import NativeTheme
 from .animations import AnimationClock, LocalAnimationClock
 from .composition_local import LocalRules, LocalTheme
 from .state import flush_recompositions
+from .dispatchers import RuntimeDispatchers
 
 
 def _positive_finite_dimension(value, name: str) -> float:
@@ -128,6 +129,7 @@ class NativeRuntime:
             self.layout_engine.adaptive_info = self.adaptive_info
         self.painter = LayoutTreePainter(renderer)
         self.scheduler = scheduler or Scheduler()
+        self.dispatchers = RuntimeDispatchers(self.scheduler, lambda: self._started)
         self.animation_clock = AnimationClock(reduced_motion=reduced_motion)
         self._root_builder = build
         self.component = Component(self._build_root, scheduler=self.scheduler,
@@ -219,6 +221,7 @@ class NativeRuntime:
         if self._owner_thread_id is not None and get_ident() != self._owner_thread_id:
             raise RuntimeError("a stopped native runtime must be restarted on its original UI thread")
         owner_thread_id = get_ident()
+        self.dispatchers.reopen()
         self.scheduler.bind_owner_thread(owner_thread_id)
         self._owner_thread_id = owner_thread_id
         self.overlays.on_change = self._overlay_changed
@@ -888,6 +891,7 @@ class NativeRuntime:
         self._motion_states.clear()
         self._pending_render = False
         self._started = False
+        self.dispatchers.close()
 
 
 @dataclass
