@@ -121,6 +121,32 @@ class Color:
         )
 
 
+
+def tonal_palette(
+    seed: Color,
+    lightness: tuple[float, ...] = (0.98, 0.95, 0.90, 0.82, 0.72, 0.62, 0.52, 0.42, 0.32, 0.22, 0.12),
+) -> tuple[Color, ...]:
+    """Generate a perceptually ordered tone ramp from one seed color in OKLCH.
+
+    The seed's chroma and hue are held constant; each requested L value is
+    gamut-mapped to sRGB by reducing chroma only when required.
+    """
+    if not isinstance(seed, Color):
+        raise TypeError("seed must be a Color")
+    if not isinstance(lightness, tuple) or not lightness:
+        raise TypeError("lightness must be a non-empty tuple")
+    if any(isinstance(value, bool) or not isinstance(value, (int, float))
+           or not isfinite(value) or not 0.0 <= value <= 1.0 for value in lightness):
+        raise ValueError("tone lightness values must be finite numbers in 0..1")
+    if tuple(sorted(lightness, reverse=True)) != lightness:
+        raise ValueError("tone lightness values must be in descending order")
+    source = OKLCH.from_srgb(seed.r, seed.g, seed.b, seed.a)
+    return tuple(
+        Color(*OKLCH(float(tone), source.chroma, source.hue, source.alpha).to_srgb())
+        for tone in lightness
+    )
+
+
 def contrast_ratio(foreground: Color, background: Color) -> float:
     bg = replace(background, a=255)
     fg = foreground.over(bg) if foreground.a < 255 else foreground

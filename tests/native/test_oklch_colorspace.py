@@ -34,3 +34,25 @@ def test_color_mix_uses_perceptual_oklch_path():
     perceptual = OKLCH.from_srgb(*midpoint.to_argb().to_bytes(4, "big")[1:])
     assert 0.0 < perceptual.lightness < 1.0
     assert midpoint != start and midpoint != end
+
+def test_formula_generated_tonal_palette_is_deterministic_and_srgb_safe():
+    from yuktara_ui.native.colorspace import TonalPalette, generate_tonal_palette
+
+    palette = TonalPalette(198, 0.12)
+    tones = palette.scale((10, 20, 40, 60, 80, 90))
+    assert tones == generate_tonal_palette(198, 0.12, (10, 20, 40, 60, 80, 90))
+    assert tuple(tones) == (10, 20, 40, 60, 80, 90)
+    assert all(len(value) == 7 and value.startswith("#") for value in tones.values())
+
+
+@pytest.mark.parametrize("tone", [-1, 101, 10.5, True])
+def test_tonal_palette_rejects_invalid_tones(tone):
+    from yuktara_ui.native.colorspace import TonalPalette
+
+    with pytest.raises(ValueError):
+        TonalPalette(198, 0.12).tone(tone)
+
+
+def test_oklch_rejects_non_finite_hue():
+    with pytest.raises(ValueError):
+        OKLCH(0.5, 0.1, float("nan"))
