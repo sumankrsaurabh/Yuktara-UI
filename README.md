@@ -111,8 +111,12 @@ rendering under a virtual X11 display.
 
 ## Documentation
 
-Browse the [documentation index](docs/README.md) for project architecture,
-development records, feature guides, platform notes and release history.
+New employees should begin with the [engineering handbook](docs/engineering/README.md),
+then use the [architecture overview](docs/engineering/ARCHITECTURE-AT-A-GLANCE.md)
+and [complete file guide](docs/engineering/FILE_GUIDE.md) to navigate the codebase.
+The [code documentation standard](docs/engineering/CODE-DOCUMENTATION-STANDARD.md)
+defines how to keep code understandable. Browse the [documentation index](docs/README.md)
+for feature guides, platform notes and release history.
 See the [native technology stack map](docs/native-technology-stack.md) for the
 recommended libraries and their integration status.
 

@@ -47,11 +47,13 @@ class LayoutTreePainter:
         self.default_text_color = default_text_color
 
     def paint(self, root, *, clear_color=None):
+        """Paint a fully arranged layout tree, optionally clearing the target first."""
         if clear_color is not None:
             self.renderer.clear(parse_color(clear_color))
         self._paint_node(root)
 
     def _paint_node(self, node, parent_opacity=1.0):
+        """Paint one node and its descendants while preserving layer and clipping order."""
         if node.opacity <= 0.0 or parent_opacity <= 0.0:
             return
 
@@ -151,6 +153,7 @@ class LayoutTreePainter:
         )
 
     def _paint_node_text(self, node, opacity):
+        """Paint text, selection, composition and caret within the node's content area."""
         font = FontConfig(family=node.font_family, size=node.font_size, weight=node.font_weight)
         layout = node.text_layout
         area = node.content_bounds
@@ -273,6 +276,7 @@ class LayoutTreePainter:
                 self.renderer.restore()
 
     def _paint_children(self, node, child_opacity):
+        """Paint child nodes with the clipping rules required by this container."""
         save = getattr(self.renderer, "save", None)
         clip_rect = getattr(self.renderer, "clip_rect", None)
         restore = getattr(self.renderer, "restore", None)
@@ -412,6 +416,7 @@ class LayoutTreePainter:
         )
 
     def _paint_focus_ring(self, node, opacity):
+        """Draw the keyboard focus indicator above the node's content."""
         draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
         if not node.focus_visible or node.focus_ring_width <= 0 or not callable(draw_stroke):
             return

@@ -19,6 +19,7 @@ from ._lucide import lucide_icon_node, lucide_svg
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
+    """Return the layout rules configured by a theme, or safe defaults."""
     return getattr(theme, "rules", LayoutRules())
 
 
@@ -37,12 +38,17 @@ def _attach_button_interactions(
     inactive: bool,
     on_key: Callable,
 ) -> None:
+    """Attach hover, press, focus and keyboard behavior to an active button.
+
+    Disabled and loading buttons deliberately receive no interactive handlers.
+    """
     if inactive:
         node.focus_ring_color = None
         return
     node.focus_ring_color = theme.focus
 
     def argb_color(value: int) -> Color:
+        """Convert a packed ARGB integer into the theme Color value type."""
         return Color(
             (value >> 16) & 0xFF,
             (value >> 8) & 0xFF,
@@ -89,6 +95,7 @@ def _paint_icon(
     color: int,
     icon_size: float | None = tokens.TOKEN_ICON_LG,
 ) -> None:
+    """Draw a centered vector icon inside the node's current bounds."""
     bounds = node.bounds
     size = (
         min(bounds.width, bounds.height) * 0.5
@@ -127,6 +134,7 @@ class Button:
     SIZES = frozenset({"small", "medium", "large"})
 
     def __post_init__(self):
+        """Reject invalid labels, variants, sizes and callback values early."""
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("Button label must be a non-empty string")
         if self.variant not in self.VARIANTS:
@@ -141,6 +149,7 @@ class Button:
             raise TypeError("theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
+        """Create the button's layout node, visual style and input behavior."""
         t = self.theme
         r = _rules(t)
         inactive = self.disabled or self.loading
@@ -305,6 +314,7 @@ class IconButton:
     key: str | None = None
 
     def __post_init__(self):
+        """Validate the icon name, accessible label and interaction options."""
         if not isinstance(self.icon, str) or not self.icon:
             raise ValueError("IconButton icon must be a non-empty string")
         if not isinstance(self.label, str) or not self.label.strip():
@@ -317,6 +327,7 @@ class IconButton:
             raise TypeError("IconButton on_click must be callable")
 
     def build(self) -> LayoutNode:
+        """Create an accessible icon button with a minimum touch target."""
         theme = self.theme
         size = getattr(theme, "icon_button_size_medium", theme.control_height_medium)
         filled = self.variant == "filled"
@@ -389,6 +400,7 @@ class FloatingActionButton:
     SIZES = {"small": 48, "regular": 56, "large": 96}
 
     def __post_init__(self):
+        """Validate the label, size, extended mode and click callback."""
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("FloatingActionButton label must be a non-empty string")
         if self.size not in self.SIZES:
@@ -399,6 +411,7 @@ class FloatingActionButton:
             raise TypeError("FloatingActionButton on_click must be callable")
 
     def build(self) -> LayoutNode:
+        """Create a circular or extended floating action button node."""
         theme = self.theme
         rules = _rules(theme)
         dimension = self.SIZES[self.size]

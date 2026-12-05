@@ -28,6 +28,7 @@ class Icon:
     key: str | None = None
 
     def __post_init__(self):
+        """Validate the icon name, size, optional accessible label and theme."""
         canonical_icon_name(self.name)
         if isinstance(self.size, bool) or not isinstance(self.size, (int, float)):
             raise TypeError("Icon size must be a finite positive number")
@@ -45,6 +46,7 @@ class Icon:
             raise TypeError("Icon theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
+        """Create the vector icon node and assign its accessibility meaning."""
         node = lucide_icon_node(
             self.name,
             float(self.size),
@@ -79,6 +81,7 @@ class Label:
     })
 
     def __post_init__(self):
+        """Validate text, semantic typography role, alignment and theme."""
         if not isinstance(self.text, str):
             raise TypeError("Label text must be a string")
         if self.role not in self.ROLES:
@@ -89,6 +92,7 @@ class Label:
             raise TypeError("theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
+        """Create a text node using the selected semantic typography role."""
         t = self.theme
         r = _rules(t)
         scale_sizes = {
@@ -213,6 +217,7 @@ class RichText:
     key: str | None = None
 
     def build(self) -> LayoutNode:
+        """Create a text node with inline spans and paragraph formatting."""
         if not isinstance(self.text, str):
             raise TypeError("RichText text must be a string")
         if not isinstance(self.theme, NativeTheme):
@@ -246,6 +251,7 @@ class Avatar:
     SIZES = {"small": 32, "medium": 40, "large": 56}
 
     def __post_init__(self):
+        """Validate the accessible name, initials, size and theme."""
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Avatar requires a non-empty accessible label")
         if self.size not in self.SIZES:
@@ -256,6 +262,7 @@ class Avatar:
             raise TypeError("Avatar theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
+        """Create a circular avatar, deriving initials from the name when needed."""
         dimension = self.SIZES[self.size]
         initials = self.initials
         if initials is None:
@@ -301,6 +308,7 @@ class Image:
     FIT_MODES = frozenset({"contain", "cover", "fill"})
 
     def __post_init__(self):
+        """Validate the source, fit mode, dimensions, radius and theme."""
         if self.source is None:
             raise ValueError("Image source cannot be None")
         if not isinstance(self.alt, str):
@@ -333,6 +341,7 @@ class Image:
                 object.__setattr__(self, "width", snap_to_grid(self.height * PHI, r.grid_unit))
 
     def build(self) -> LayoutNode:
+        """Create an image node and attach the image drawing callback."""
         t = self.theme
         w = self.width if self.width is not None else 160.0
         h = self.height if self.height is not None else 100.0
@@ -351,6 +360,7 @@ class Image:
         return node
 
     def _paint(self, renderer, node: LayoutNode) -> None:
+        """Draw the source image inside the node bounds using the selected fit mode."""
         draw_image = getattr(renderer, "draw_image", None)
         if callable(draw_image):
             draw_image(
@@ -376,6 +386,7 @@ class Divider:
     key: str | None = None
 
     def __post_init__(self):
+        """Validate orientation, stroke thickness and theme."""
         if not isinstance(self.vertical, bool):
             raise TypeError("Divider vertical must be a boolean")
         if not isfinite(self.thickness) or self.thickness <= 0:
@@ -384,6 +395,7 @@ class Divider:
             raise TypeError("theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
+        """Create a horizontal or vertical separator with accessible orientation."""
         stroke = self.color if self.color is not None else self.theme.outline_variant
         return LayoutNode.box(
             width=self.thickness if self.vertical else None,

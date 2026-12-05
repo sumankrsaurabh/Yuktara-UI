@@ -7,6 +7,7 @@ from enum import Enum, auto
 
 
 class EventType(Enum):
+    """Names of platform events after SDL or another host has normalized them."""
     QUIT = auto()
     WINDOW_RESIZED = auto()
     WINDOW_EXPOSED = auto()
@@ -28,6 +29,7 @@ class EventType(Enum):
 
 
 class PointerSource(str, Enum):
+    """Physical input device that produced a pointer event."""
     MOUSE = "mouse"
     TOUCH = "touch"
     PEN = "pen"
@@ -35,6 +37,7 @@ class PointerSource(str, Enum):
 
 @dataclass(frozen=True, slots=True)
 class KeyEvent:
+    """Keyboard data such as key codes, modifiers and repeat state."""
     keycode: int
     scancode: int
     modifiers: int
@@ -43,6 +46,10 @@ class KeyEvent:
 
 @dataclass(frozen=True, slots=True)
 class PointerEvent:
+    """Pointer position, button state, movement and wheel information.
+
+    Coordinates are expressed in the logical coordinate space used by the UI.
+    """
     x: float
     y: float
     button: int = 0
@@ -59,6 +66,7 @@ class PointerEvent:
 
 @dataclass(frozen=True, slots=True)
 class WindowEvent:
+    """Window size, display identity and scale information."""
     width: int = 0
     height: int = 0
     window_id: int = 0
@@ -68,6 +76,11 @@ class WindowEvent:
 
 @dataclass(frozen=True, slots=True)
 class InputEvent:
+    """One normalized event with the data relevant to its event type.
+
+    Only the matching payload is normally populated: ``key`` for keyboard
+    events, ``pointer`` for pointer events and ``window`` for window events.
+    """
     type: EventType
     timestamp_ns: int = 0
     key: KeyEvent | None = None
@@ -80,6 +93,7 @@ class InputEvent:
 
     @property
     def is_pointer_event(self) -> bool:
+        """Return whether this event has a valid pointer payload and type."""
         return self.pointer is not None and self.type in {
             EventType.POINTER_MOTION,
             EventType.POINTER_DOWN,
@@ -90,6 +104,7 @@ class InputEvent:
 
     @property
     def is_key_event(self) -> bool:
+        """Return whether this event has a valid keyboard payload and type."""
         return self.key is not None and self.type in {
             EventType.KEY_DOWN,
             EventType.KEY_UP,
