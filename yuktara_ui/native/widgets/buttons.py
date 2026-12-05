@@ -264,7 +264,7 @@ class Button:
             padding=Insets.symmetric(horizontal=h_pad, vertical=v_pad),
             main_align=MainAxisAlignment.CENTER,
             background=bg,
-            radius=nested_radius(t.radius_extra_small, v_pad),
+            radius=control_radius,
             border_color=border_color,
             border_width=border_width,
             cross_align=Alignment.CENTER,
