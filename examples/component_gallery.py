@@ -103,7 +103,21 @@ from yuktara_ui import (
     stack,
 )
 
-PAGES = ("Overview", "Controls", "Layout", "Data", "Patterns", "Navigation", "More")
+PAGES = ("Surfaces", "Actions", "Inputs", "Selection", "Layout", "Structure", "Data", "Feedback", "Navigation", "Overlays", "More")
+
+PAGE_DESCRIPTIONS = {
+    "Surfaces": "Card variants, interaction states and typography.",
+    "Actions": "Buttons, icon actions, chips and app-bar actions.",
+    "Inputs": "Text entry, search, multiline and secure fields.",
+    "Selection": "Toggles, choices, tabs and value controls.",
+    "Layout": "Composition primitives, responsive layouts and images.",
+    "Structure": "App bars, lists, menus, drawers, empty states and forms.",
+    "Data": "Tables, trees, metadata and hierarchical content.",
+    "Feedback": "Progress, metrics, statuses, alerts and loading states.",
+    "Navigation": "Orientation, breadcrumbs, paging and navigation patterns.",
+    "Overlays": "Dialogs, menus, tooltips, toasts and sheets.",
+    "More": "Additional component specimens and platform integration.",
+}
 THEME = NativeTheme()
 
 
@@ -647,23 +661,54 @@ class ComponentGallery(Composable):
         )
 
     def _page(self, name: str):
+        # Match the approved catalogue's information architecture while
+        # retaining the existing native specimen builders.
         pages = {
-            "Overview": self._overview,
-            "Controls": self._controls,
+            "Surfaces": self._overview,
+            "Actions": self._overview,
+            "Inputs": self._controls,
+            "Selection": self._controls,
             "Layout": self._layout,
+            "Structure": self._navigation,
             "Data": self._data,
-            "Patterns": self._patterns,
+            "Feedback": self._patterns,
             "Navigation": self._navigation,
+            "Overlays": self._navigation,
             "More": self._more,
         }
         return pages[name]()
 
     def render(self):
-        selected = self.state("Overview", key="gallery-page")
+        selected = self.state("Surfaces", key="gallery-page")
         page = selected.value
+
+        sidebar_items = [
+            Button(
+                name,
+                variant="primary" if page == name else "ghost",
+                size="small",
+                on_click=lambda _event, value=name: setattr(selected, "value", value),
+            )
+            for name in PAGES
+        ]
+        sidebar = column(
+            row(
+                Avatar("Yuktara UI", initials="Y"),
+                Text("Yuktara UI", role="title"),
+                spacing=8,
+                cross_align=Alignment.CENTER,
+            ),
+            Divider(),
+            *sidebar_items,
+            Spacer(),
+            Text("Native component library", role="caption"),
+            width=184,
+            spacing=8,
+            padding=14,
+        )
+
         scroll_view = ScrollView(
             column(
-                Text(page, role="h3"),
                 self._page(page),
                 spacing=16,
                 padding=4,
@@ -673,38 +718,38 @@ class ComponentGallery(Composable):
         scroll_view.height = None
         scroll_view.weight = 1.0
         scroll_view.flex_basis = 0
-        navigation = row(
-            *(
-                Button(
-                    name,
-                    variant="primary" if page == name else "outline",
-                    size="small",
-                    on_click=lambda _event, value=name: setattr(selected, "value", value),
-                )
-                for name in PAGES
+
+        content = column(
+            Text("COMPONENT CATALOGUE", role="overline"),
+            Text("Yuktara UI", role="headline"),
+            Text(
+                "Native components for Python, drawn with SDL3 and Skia. "
+                "One calm visual language across every surface, control and pattern.",
+                role="body",
             ),
-            spacing=8,
-            wrap=True,
-            wrap_spacing=8,
-        )
-        return column(
             row(
-                column(
-                    Text("Yuktara UI", role="headline"),
-                    Text("Native component gallery", role="body"),
-                    spacing=4,
-                ),
-                Spacer(),
-                Badge("Native components", variant="primary"),
-                cross_align=Alignment.CENTER,
-                spacing=16,
+                Badge("Native renderer", variant="success"),
+                Badge("SDL3 + Skia", variant="secondary"),
+                Badge("Python", variant="secondary"),
+                spacing=8,
+                wrap=True,
             ),
-            navigation,
+            Divider(),
+            Text(page, role="h2"),
+            Text(PAGE_DESCRIPTIONS[page], role="caption"),
             scroll_view,
             width="100%",
             height="100%",
-            padding=24,
-            spacing=16,
+            padding=28,
+            spacing=14,
+        )
+        return row(
+            sidebar,
+            Divider(vertical=True),
+            content,
+            width="100%",
+            height="100%",
+            spacing=0,
         )
 
 
