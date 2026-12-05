@@ -75,14 +75,14 @@ def tracking_em(font: float) -> float:
 def control(height: int) -> dict[str, float | int]:
     """Derive a control metric set from its canonical 32/40/48 px height.
 
-    Horizontal padding uses 0.375H: the supplied design table's 12/16/20 px
+    Horizontal padding uses 0.4H: the supplied design table's 12/16/20 px
     values are authoritative; 0.1H would produce 4/4/4 px after snapping.
     """
     if isinstance(height, bool) or height not in CONTROL_HEIGHTS.values():
         raise ValueError(f"height must be one of {tuple(CONTROL_HEIGHTS.values())}")
     font = round(0.375 * height)
     line = snap(1.4 * font)
-    pad_x = snap(0.375 * height)
+    pad_x = snap(0.4 * height)
     return {
         "height": height,
         "font": font,
