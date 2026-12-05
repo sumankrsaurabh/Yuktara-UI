@@ -7,7 +7,7 @@ by default, and SDL3 provides the desktop window and input/event host. An
 experimental opt-in SDL3/OpenGL + Skia GPU renderer is available.
 
 > **Development status:** experimental native desktop framework, version
-> `3.3.0.dev0`. The public Python import package is `yuktara_ui`.
+> `3.3.0.dev0`. The compatibility import package is `yuktara_ui`; the concise public facade is `yuktara`.
 
 ## Architecture
 
