@@ -56,6 +56,7 @@ from .widgets import __all__ as _widget_exports
 __all__ += ["SemanticNode", "build_accessibility_tree", *_widget_exports]
 
 from .theme import NativeTheme
+from .elevation import ShadowLayer, Elevation, elevation
 from .design_math import (
     U, N, SIGMA, CONTROL_HEIGHTS, CARD_RADII, SPACING_STEPS,
     snap, pixel_snap, pixel_snap_stroke, pixel_snap_rect, space,
@@ -93,7 +94,7 @@ from .layout import (Alignment, Constraints, Insets, MainAxisAlignment, Point,
                      Rect, Size, LayoutEngine, LayoutNode)
 from .modifier import Modifier
 __all__ += [
-    "NativeTheme", "U", "N", "SIGMA", "CONTROL_HEIGHTS", "CARD_RADII", "SPACING_STEPS",
+    "NativeTheme", "ShadowLayer", "Elevation", "elevation", "U", "N", "SIGMA", "CONTROL_HEIGHTS", "CARD_RADII", "SPACING_STEPS",
     "snap", "pixel_snap", "pixel_snap_stroke", "pixel_snap_rect", "space",
     "font_size", "line_height", "tracking_em", "control", "corner_extent",
     "inner_radius", "baseline", "SM", "MD", "LG", "Appearance", "BrandPalette", "Color", "ColorScheme", "ColorTheme",
