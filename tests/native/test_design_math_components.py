@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from yuktara_ui.native import Button, Card, NativeTheme, TextField, inner_radius, nested_radius
+from yuktara_ui.native import Button, Card, Dialog, NativeTheme, Popover, TextField, inner_radius, nested_radius
 
 
 @pytest.mark.parametrize(
@@ -67,3 +67,23 @@ def test_nested_radius_uses_tightest_edge_for_asymmetric_padding():
     from yuktara_ui.native import nested_radius_for_insets
 
     assert nested_radius_for_insets(12, 8, 16, 12, 24) == 20
+
+
+@pytest.mark.parametrize(("viewport", "expected"), [(320, 320), (448, 448), (720, 448)])
+def test_dialog_width_adapts_to_available_viewport(viewport, expected):
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
+
+    dialog = Dialog("Preferences", content="Account settings").build()
+    root = LayoutNode.column(dialog)
+    LayoutEngine().layout(root, Rect(0, 0, viewport, 600))
+    assert dialog.bounds.width == expected
+
+
+@pytest.mark.parametrize(("viewport", "expected"), [(240, 240), (264, 264), (480, 264)])
+def test_popover_width_respects_available_viewport(viewport, expected):
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
+
+    popover = Popover("More actions").build()
+    root = LayoutNode.column(popover)
+    LayoutEngine().layout(root, Rect(0, 0, viewport, 400))
+    assert popover.bounds.width == expected
