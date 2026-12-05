@@ -99,7 +99,7 @@ def test_gallery_navigation_changes_the_selected_page():
         node = pending.pop()
         nodes.append(node)
         pending.extend(node.children)
-    navigation = next(node for node in nodes if node.text == "Controls")
+    navigation = next(node for node in nodes if node.text == "Inputs")
     navigation.on_click(None)
     flush_recompositions()
     root = gallery.build()
@@ -109,8 +109,8 @@ def test_gallery_navigation_changes_the_selected_page():
         node = pending.pop()
         nodes.append(node)
         pending.extend(node.children)
-    assert any(node.text == "Controls" for node in nodes)
-    assert any(node.text == "Text input" for node in nodes)
+    assert any(node.text == "Inputs" for node in nodes)
+    assert any(node.text == "Text field" for node in nodes)
 
 
 def test_box_centers_text_and_validates_content():
