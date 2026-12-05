@@ -248,6 +248,7 @@ class NativeRuntime:
                 self.dispatcher.reset()
             self.dispatcher = None
             self._started = False
+            self.dispatchers.close()
             raise
         return self
 
