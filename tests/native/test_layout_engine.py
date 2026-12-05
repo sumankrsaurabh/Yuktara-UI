@@ -1,6 +1,6 @@
 import pytest
 from yuktara_ui.native.layout import (Alignment, Constraints, Insets, LayoutEngine,
-                                      LayoutNode, MainAxisAlignment, Rect, Size, hit_test)
+                                      LayoutNode, MainAxisAlignment, Point, Rect, Size, hit_test)
 
 def test_constraints_clamp_size():
     c=Constraints(10,100,20,80)
@@ -122,9 +122,8 @@ def test_expanded_interactive_target_wins_over_structural_parent_hit():
     LayoutEngine().layout(root, Rect(0, 0, 100, 60))
 
     # The point is inside the parent but just outside the button's visual bounds.
-    assert not button.bounds.contains(__import__(
-        "yuktara_ui.native.layout", fromlist=["Point"]
-    ).Point(button.bounds.x - 8, button.bounds.y + button.bounds.height / 2))
+    point = Point(button.bounds.x - 8, button.bounds.y + button.bounds.height / 2)
+    assert not button.bounds.contains(point)
     assert hit_test(
         root,
         button.bounds.x - 8,
