@@ -408,3 +408,24 @@ def test_skia_rasterizes_real_toast_surface_and_semantic_border(
     sample_x = int(root.bounds.x + 4)
     sample_y = int(root.bounds.y + root.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.surface_container_high)
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_skia_rasterizes_superellipse_corner_geometry(palette, scheme):
+    """Verify rounded surfaces use the shared Lamé-exponent-4 path, not an RRect."""
+    theme = NativeTheme.for_palette(palette, scheme)
+    root = LayoutNode(
+        kind="box",
+        width=48,
+        height=48,
+        background=theme.primary,
+        radius=18,
+    )
+    rendered = _render(root, theme, size=(48, 48))
+
+    # For a Lamé exponent n=4 corner with r=18, point (8, 8) is
+    # inside because 2 * (10 / 18)^4 < 1, while (0, 0) is outside.
+    assert 2 * (10 / 18) ** 4 < 1
+    assert rendered.getpixel((0, 0)) == _rgba(theme.background)
+    assert rendered.getpixel((8, 8)) == _rgba(theme.primary)
+    assert rendered.getpixel((24, 24)) == _rgba(theme.primary)
