@@ -8,7 +8,6 @@ from math import cos, isfinite, pi, sin
 from typing import Any
 
 from ..core.typography import FontConfig, FontResolver
-from ..design_math import pixel_snap
 from ..._generated_design_tokens import TOKEN_COLOR_LIGHT_FOREGROUND
 from .backend import RendererCapabilities
 
@@ -149,18 +148,22 @@ class SkiaRenderer:
         self._max_cached_images = max_cached_images
         self._create_surface()
 
+    @staticmethod
+    def _pixel_snap(value: float, scale: float) -> float:
+        return round(value * scale) / scale
+
     def _snap_rect(self, x: float, y: float, width: float, height: float):
         """Snap rectangle edges to physical pixels without accumulating width error."""
         sx = self.size.scale
         sy = self.size.scale_y or self.size.scale
-        left = pixel_snap(x, sx)
-        top = pixel_snap(y, sy)
-        right = pixel_snap(x + width, sx)
-        bottom = pixel_snap(y + height, sy)
+        left = self._pixel_snap(x, sx)
+        top = self._pixel_snap(y, sy)
+        right = self._pixel_snap(x + width, sx)
+        bottom = self._pixel_snap(y + height, sy)
         return left, top, max(0.0, right - left), max(0.0, bottom - top)
 
     def _snap_point(self, x: float, y: float):
-        return pixel_snap(x, self.size.scale), pixel_snap(
+        return self._pixel_snap(x, self.size.scale), self._pixel_snap(
             y, self.size.scale_y or self.size.scale
         )
 
@@ -305,7 +308,7 @@ class SkiaRenderer:
         if width == 0 or height == 0:
             return
         x, y, width, height = self._snap_rect(x, y, width, height)
-        radius = pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
+        radius = self._pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
         skia = self._module()
         paint = skia.Paint(AntiAlias=True, Color=color)
         rect = skia.Rect.MakeXYWH(x, y, width, height)
