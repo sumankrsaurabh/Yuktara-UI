@@ -35,10 +35,12 @@ from ._keycodes import (
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
+"""Return the spacing and sizing rules configured by the active theme."""
     return getattr(theme, "rules", LayoutRules())
 
 
 def _positive_number(value: float, name: str) -> float:
+"""Validate a finite numeric value greater than zero."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be a finite positive number")
     result = float(value)
@@ -71,6 +73,7 @@ class TextField:
     error_text: str | None = None
 
     def __post_init__(self):
+    """Validate editor options and initialize cursor, selection and IME state."""
         if not isinstance(self.value, str) or not isinstance(self.placeholder, str):
             raise TypeError("TextField value and placeholder must be strings")
         if self.label is not None and (not isinstance(self.label, str) or not self.label.strip()):
@@ -113,16 +116,19 @@ class TextField:
         self._built_node: LayoutNode | None = None
 
     def _ime_service(self):
+    """Return the text-input service, falling back to the configured clipboard."""
         return self.text_input if self.text_input is not None else self.clipboard
 
     @property
     def selection(self) -> tuple[int, int]:
+    """Return the selected range with the lower offset first."""
         limit = len(self.value)
         anchor = max(0, min(limit, self.anchor))
         cursor = max(0, min(limit, self.cursor))
         return (min(anchor, cursor), max(anchor, cursor))
 
     def _display_text(self) -> str:
+    """Build visible text, including the placeholder or temporary IME composition."""
         if self._composition_text:
             start, end = self._composition_range
             display = self.value[:start] + self._composition_text + self.value[end:]
@@ -133,14 +139,17 @@ class TextField:
 
     @staticmethod
     def _mask(value: str) -> str:
+    """Mask password characters while preserving newline positions."""
         return "".join("\n" if char == "\n" else "•" for char in value)
 
     def _visual_cursor(self) -> int:
+    """Return the caret offset including any active IME composition."""
         if self._composition_text:
             return self._composition_range[0] + self._composition_cursor
         return max(0, min(len(self.value), self.cursor))
 
     def _clear_composition(self, *, restore_selection: bool = True) -> bool:
+    """End IME composition and optionally restore the selection from before it began."""
         if not self._composition_text:
             return False
         if restore_selection:
@@ -156,6 +165,7 @@ class TextField:
         return True
 
     def _sync_scroll(self, node: LayoutNode, visual_cursor: int) -> None:
+    """Scroll the text viewport only when needed to keep the caret visible."""
         if not self._focused:
             return
         layout = node.text_layout
@@ -180,6 +190,7 @@ class TextField:
                 node.text_scroll_y = caret_y
 
     def _sync_node(self) -> None:
+    """Synchronize editor state with the retained layout node used by the renderer."""
         node = self._built_node
         if node is None:
             return
@@ -225,6 +236,7 @@ class TextField:
         self._sync_scroll(node, visual_cursor)
 
     def _update_text_input_area(self, _node=None) -> None:
+    """Update the platform IME candidate-window rectangle from the current caret."""
         node = self._built_node
         if not self._focused or node is None:
             return
@@ -254,6 +266,7 @@ class TextField:
         self._last_text_input_area = geometry
 
     def build(self) -> LayoutNode:
+    """Create the text node and connect keyboard, pointer, focus and IME handlers."""
         r = _rules(self.theme)
         node = LayoutNode(
             "text",
@@ -309,6 +322,7 @@ class TextField:
         return node
 
     def _focus(self, _event=None) -> None:
+    """Start native text input and update the editor's focused appearance."""
         self._focused = True
         self._last_text_input_area = None
         service = self._ime_service()
@@ -321,16 +335,19 @@ class TextField:
             self._built_node.border_width = 2
 
     def _pointer_enter(self, _event=None) -> None:
+    """Apply the hover border when the editor is not focused."""
         self._hovered = True
         if self._built_node is not None and not self._focused:
             self._built_node.border_color = self.theme.danger if self.error_text else self.theme.outline
 
     def _pointer_leave(self, _event=None) -> None:
+    """Restore the resting border when the pointer leaves the editor."""
         self._hovered = False
         if self._built_node is not None and not self._focused:
             self._built_node.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
 
     def _blur(self, _event=None) -> None:
+    """Stop native text input and clear temporary composition and selection state."""
         self._clear_composition(restore_selection=True)
         self._focused = False
         self._selecting = False
@@ -349,6 +366,7 @@ class TextField:
             self._built_node.border_width = 2 if self.error_text else 1
 
     def _offset_from_pointer(self, event) -> int:
+    """Convert pointer coordinates into a valid text offset."""
         pointer = getattr(event, "pointer", None)
         node = self._built_node
         if pointer is None or node is None or not self.value:
@@ -387,6 +405,7 @@ class TextField:
         return len(self.value)
 
     def _pointer_down(self, event) -> None:
+    """Move the caret to the pointer and begin drag-selection tracking."""
         if self.disabled:
             return
         self._clear_composition(restore_selection=True)
@@ -396,19 +415,23 @@ class TextField:
         self._sync_node()
 
     def _pointer_move(self, event) -> None:
+    """Extend the current text selection while the pointer is dragged."""
         if not getattr(self, "_selecting", False) or self.disabled:
             return
         self.cursor = self._offset_from_pointer(event)
         self._sync_node()
 
     def _pointer_up(self, _event=None) -> None:
+    """Finish pointer-driven text selection."""
         self._selecting = False
 
     def _clipboard_get(self) -> str | None:
+    """Read text from the clipboard when a getter is available."""
         getter = getattr(self.clipboard, "get_text", None)
         return getter() if callable(getter) else None
 
     def _clipboard_set(self, value: str) -> bool:
+    """Write text to the clipboard and report whether it was supported."""
         setter = getattr(self.clipboard, "set_text", None)
         if callable(setter):
             setter(value)
@@ -416,6 +439,7 @@ class TextField:
         return False
 
     def _previous_word_boundary(self, pos: int) -> int:
+    """Find the start offset of the word before the supplied position."""
         idx = max(0, min(len(self.value), pos))
         while idx > 0 and self.value[idx - 1].isspace():
             idx = previous_grapheme_boundary(self.value, idx)
@@ -424,6 +448,7 @@ class TextField:
         return idx
 
     def _next_word_boundary(self, pos: int) -> int:
+    """Find the end offset of the word after the supplied position."""
         limit = len(self.value)
         idx = max(0, min(limit, pos))
         while idx < limit and self.value[idx].isspace():
@@ -433,6 +458,7 @@ class TextField:
         return idx
 
     def _replace_selection(self, inserted: str) -> bool:
+    """Replace selected text while respecting editability and maximum length."""
         if self.disabled or self.read_only:
             return False
         start, end = self.selection
@@ -456,6 +482,7 @@ class TextField:
         return True
 
     def _text_editing(self, event) -> bool:
+    """Update temporary text composition received from the platform input method."""
         if self.disabled or self.read_only:
             return False
         text = getattr(event, "text", None) or ""
@@ -489,6 +516,7 @@ class TextField:
         return True
 
     def _text_input(self, event) -> bool:
+    """Insert committed text received from the platform input method."""
         if self.disabled or self.read_only:
             return False
         text = getattr(event, "text", None) or ""
@@ -500,6 +528,7 @@ class TextField:
         return self._replace_selection(text)
 
     def _key_down(self, event) -> bool:
+    """Handle editing shortcuts, cursor navigation and submit keys."""
         if self.disabled:
             return False
         key = getattr(event, "key", None)
