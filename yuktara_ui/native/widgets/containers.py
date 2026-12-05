@@ -14,10 +14,12 @@ from ._base import _insets, _node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
+    """Return the theme's shared spacing and sizing rules."""
     return getattr(theme, "rules", LayoutRules())
 
 
 def _nonnegative_number(value: float, name: str) -> float:
+    """Validate and convert a finite, non-negative layout measurement."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be a finite non-negative number")
     result = float(value)
@@ -152,6 +154,7 @@ class Grid:
     key: str | None = None
 
     def __post_init__(self):
+        """Normalize grid children and validate its responsive sizing rules."""
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         r = _rules(self.theme)
@@ -180,6 +183,7 @@ class Grid:
         object.__setattr__(self, "padding", _insets(self.padding, "Grid padding"))
 
     def _effective_columns(self) -> int:
+        """Calculate how many columns fit without violating minimum width."""
         if self.min_column_width is None or self.width is None:
             return self.columns
         insets = self.padding
@@ -190,6 +194,7 @@ class Grid:
         return max(1, min(self.columns, fit))
 
     def build(self) -> LayoutNode:
+        """Create a grid node; the layout engine chooses its final columns."""
         return LayoutNode(
             "grid",
             children=[_node(child) for child in self.children],
@@ -217,6 +222,7 @@ class FlowRow:
     key: str | None = None
 
     def build(self) -> LayoutNode:
+        """Create a row that wraps children onto additional lines."""
         rules = _rules(self.theme)
         return LayoutNode.row(
             *[_node(child) for child in self.children],
@@ -244,6 +250,7 @@ class FlowColumn:
     key: str | None = None
 
     def build(self) -> LayoutNode:
+        """Create a column that wraps children into additional columns."""
         rules = _rules(self.theme)
         return LayoutNode.column(
             *[_node(child) for child in self.children],
@@ -269,6 +276,7 @@ class GridItem:
     column_span: int = 1
 
     def build(self) -> LayoutNode:
+        """Apply explicit grid row, column and span values to the child node."""
         node = _node(self.child)
         node.grid_row = self.row
         node.grid_column = self.column
@@ -289,6 +297,7 @@ class Positioned:
     height: float | str | None = None
 
     def build(self) -> LayoutNode:
+        """Place the child against parent edges without taking flow space."""
         node = _node(self.child)
         node.position = "absolute"
         node.left, node.right = self.left, self.right
@@ -318,6 +327,7 @@ class Container:
     accessibility_label: str | None = None
 
     def build(self) -> LayoutNode:
+        """Build the inner styled box and its outer size/margin wrapper."""
         if self.child is not None and self.children:
             raise ValueError("Container accepts either child or children, not both")
         content = (self.child,) if self.child is not None else tuple(self.children)
@@ -352,6 +362,7 @@ class Spacer:
     height: float | None = None
 
     def build(self) -> LayoutNode:
+        """Create an empty flexible node that takes available layout space."""
         if isinstance(self.flex, bool) or not isinstance(self.flex, (int, float)):
             raise TypeError("Spacer flex must be a finite non-negative number")
         if not isfinite(float(self.flex)) or self.flex < 0:
@@ -370,6 +381,7 @@ class GoldenSplit:
     key: str | None = None
 
     def __post_init__(self):
+        """Require both panes and validate their order and theme."""
         if self.major is None or self.minor is None:
             raise ValueError("GoldenSplit requires both major and minor children")
         if not isinstance(self.major_first, bool):
@@ -378,6 +390,7 @@ class GoldenSplit:
             raise TypeError("theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
+        """Create two panes sized by the golden-ratio proportions."""
         r = _rules(self.theme)
         gap = r.space(4) if self.spacing is None else _nonnegative_number(self.spacing, "GoldenSplit spacing")
         major_box = LayoutNode.box(
