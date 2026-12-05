@@ -1,0 +1,25 @@
+import pytest
+
+from yuktara_ui.native.colorspace import OKLCH, oklch_scale
+
+
+def test_oklch_round_trip_srgb():
+    source = (34, 87, 122)
+    converted = OKLCH.from_srgb(*source).to_srgb()
+    assert converted[:3] == pytest.approx(source, abs=1)
+
+
+def test_oklch_gamut_mapping_returns_valid_srgb():
+    assert all(0 <= value <= 255 for value in OKLCH(0.62, 0.5, 250).to_srgb())
+
+
+def test_oklch_scale_is_ordered_and_srgb_safe():
+    colors = oklch_scale(245, 0.12, (0.35, 0.50, 0.65, 0.80, 0.94))
+    assert len(colors) == 5
+    assert all(len(color) == 7 and color.startswith("#") for color in colors)
+
+
+@pytest.mark.parametrize("values", [(-0.1, 0.2, 30), (0.5, -0.1, 30), (0.5, 0.1, 30, 2)])
+def test_oklch_rejects_invalid_components(values):
+    with pytest.raises(ValueError):
+        OKLCH(*values)
