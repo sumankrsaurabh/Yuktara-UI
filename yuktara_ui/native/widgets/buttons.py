@@ -215,7 +215,7 @@ class Button:
                 key=self.key,
                 on_click=None if inactive else activate,
             )
-            node.min_height = r.hit_target(height, touch=True)
+            node.min_height = metrics["hit"]
             node.fit_background_to_content = True
             node.background_min_height = height
             if self.full_width:
