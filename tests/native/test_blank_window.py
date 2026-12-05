@@ -106,6 +106,7 @@ def test_gallery_navigation_changes_the_selected_page():
     navigation.on_click(None)
     flush_recompositions()
     root = gallery.build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
     pending = [root]
     nodes = []
     while pending:
