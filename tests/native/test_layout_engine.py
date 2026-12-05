@@ -98,3 +98,16 @@ def test_weighted_child_keeps_explicit_flex_basis_in_unbounded_axis():
     LayoutEngine().layout(scroll, Rect(0, 0, 100, 30))
 
     assert child.bounds.width == 25
+
+
+def test_explicit_text_line_height_controls_fallback_surface_geometry():
+    node = LayoutNode(
+        "text", text="Continue", intrinsic_size=Size(70, 18),
+        height=32, min_height=44,
+        padding=Insets.symmetric(horizontal=12, vertical=8),
+        text_line_height=16, fit_background_to_content=True,
+        background_min_height=32,
+    )
+    LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 120, 60))
+    assert node.bounds.height == 44
+    assert node.background_bounds.height == 32
