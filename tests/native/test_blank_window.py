@@ -153,3 +153,27 @@ def test_run_app_applies_automatic_window_size_and_theme(monkeypatch):
     assert (captured["width"], captured["height"]) == (960, 540)
     assert captured["theme"] is theme
     assert captured["screen"] is ComponentGallery
+
+
+def test_more_catalogue_builds_all_fifty_native_specimens():
+    gallery = ComponentGallery()
+    root = gallery._more_catalogue()
+    LayoutEngine().layout(root, Rect(0, 0, 1200, 900))
+
+    nodes = []
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        nodes.append(node)
+        pending.extend(node.children)
+
+    labels = {node.text for node in nodes if node.text is not None}
+    for number, title in (
+        (1, "SPLIT BUTTON"), (10, "DATE FIELD"), (20, "SWITCH WITH DESCRIPTION"),
+        (30, "SKELETON CARD"), (40, "STACKED BAR"), (50, "SLIDER WITH VALUE BUBBLE"),
+    ):
+        assert f"{number:02} · {title}" in labels
+    assert sum(
+        1 for label in labels
+        if isinstance(label, str) and len(label) >= 5 and label[:2].isdigit() and label[2:4] == " ·"
+    ) == 50
