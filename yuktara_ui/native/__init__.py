@@ -56,6 +56,7 @@ from .widgets import __all__ as _widget_exports
 __all__ += ["SemanticNode", "build_accessibility_tree", *_widget_exports]
 
 from .theme import NativeTheme
+from .design_math import pixel_snap_stroke, pixel_snap_rect
 from .colorspace import TonalPalette, generate_tonal_palette
 from .colors import (
     Appearance,
@@ -87,7 +88,7 @@ from .layout import (Alignment, Constraints, Insets, MainAxisAlignment, Point,
                      Rect, Size, LayoutEngine, LayoutNode)
 from .modifier import Modifier
 __all__ += [
-    "NativeTheme", "Appearance", "BrandPalette", "Color", "ColorScheme", "ColorTheme",
+    "NativeTheme", "pixel_snap_stroke", "pixel_snap_rect", "Appearance", "BrandPalette", "Color", "ColorScheme", "ColorTheme",
     "OKLCH", "oklch_scale", "tonal_palette", "TonalPalette", "generate_tonal_palette",
     "CONTRAST_LARGE_UI", "CONTRAST_TEXT", "ContrastResult", "Intent",
     "IntentColors", "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors",
