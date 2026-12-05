@@ -15,16 +15,19 @@ def _find(root, text):
 def test_component_gallery_navigates_and_lays_out_every_catalog_page():
     gallery = ComponentGallery()
     root = gallery.build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
 
     for page in PAGES:
         _find(root, page).on_click(None)
         root = gallery.build()
+        LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
         assert _find(root, page)
         LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
 
 
 def test_component_gallery_uses_standard_glass_card_variant():
     root = ComponentGallery().build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
     labels = [node.text for node in _walk(root) if node.text is not None]
 
     assert "Glass" in labels
