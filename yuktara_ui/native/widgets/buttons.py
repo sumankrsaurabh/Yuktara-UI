@@ -8,7 +8,7 @@ from typing import Callable
 from math import isfinite
 
 from ..design_rules import LayoutRules
-from ..design_math import control as design_control, tracking_em, font_size as design_font_size
+from ..design_math import control as design_control, tracking_em
 from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
 from ..colors import Color, apply_state_layer
