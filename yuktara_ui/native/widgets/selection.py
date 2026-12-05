@@ -681,6 +681,7 @@ class SegmentedControl:
             node.focus_ring_color = self.theme.focus
             node.focus_ring_width = 2
             node.fit_background_to_content = True
+            node.accessibility_actions = () if self.disabled else ("activate",)
             node.on_key_down = None if self.disabled else self._key_down
             self._nodes[option] = node
             nodes.append(node)
@@ -892,6 +893,7 @@ class RadioGroup:
                 on_click=None if self.disabled else lambda _event=None, value=option: self._select(value),
             )
             node._radio_group_roving = True
+            node.accessibility_actions = () if self.disabled else ("activate",)
             self._built_nodes[option] = node
             self._option_interactions[option] = "idle"
             if not self.disabled:
