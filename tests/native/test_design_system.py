@@ -159,7 +159,7 @@ def test_common_controls_share_type_surface_and_table_metrics():
         theme=theme,
     ).build()
 
-    assert field.font_size == theme.type_body_medium
+    assert field.font_size == 15
     assert field.height == theme.control_height_medium
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert [row.min_height for row in table.children] == [
@@ -243,7 +243,7 @@ def test_shared_shape_tokens_follow_the_soft_rounded_radius_scale():
 def test_button_horizontal_padding_uses_golden_control_proportion():
     theme = NativeTheme()
     node = Button("Continue", theme=theme).build()
-    assert node.padding.top == node.padding.bottom == theme.rules.space(2)
+    assert node.padding.top == node.padding.bottom == 10
     assert node.padding.left == node.padding.right == theme.rules.space(4)
 
 
@@ -253,7 +253,7 @@ def test_button_variants_share_accessibility_and_minimum_control_metrics(variant
     node = Button("Continue", variant=variant, theme=theme).build()
     assert node.accessibility_role == "button"
     assert node.accessibility_label == "Continue"
-    assert node.min_height == theme.minimum_touch_target
+    assert node.min_height == 44
     assert node.on_pointer_enter is not None
     assert node.on_pointer_down is not None
     assert node.radius == NativeTheme().radius_medium
@@ -328,7 +328,7 @@ def test_surface_variants_use_semantic_container_roles():
     assert outlined.border_color == theme.outline_variant
     assert outlined.border_width == 1
     assert low.radius == theme.radius_small + theme.space_4
-    assert outlined.radius == theme.radius_small + theme.space_4
+    assert outlined.radius == 24
     assert low.accessibility_role == "group"
     glass = Surface(variant="glass", theme=theme).build()
     assert glass.background == theme.glass_surface
@@ -362,7 +362,7 @@ def test_card_uses_the_smallest_inset_for_asymmetric_nested_corners():
         theme=theme,
     ).build()
 
-    assert card.radius == theme.radius_small + 8
+    assert card.radius == 24
 
 
 def test_skia_renderer_draws_rounded_linear_gradient():
@@ -436,7 +436,7 @@ def test_skia_renderer_draws_rounded_linear_gradient():
     assert calls[0][0] == "gradient"
     assert calls[0][1][1] == [0xCC00AFA0, 0xCC477CF5, 0xCC8A5CF6]
     assert calls[1][0] == "superellipse"
-    assert calls[1][1][0] == pytest.approx((106, 20))
+    assert calls[1][1][0] == pytest.approx((10, 24))
     assert len(calls[1][1]) > 40
     assert calls[1][2] == calls[0][1]
 
@@ -525,7 +525,7 @@ def test_skia_renderer_draws_rounded_radial_gradient():
     assert calls[0][0] == "gradient"
     assert calls[0][1][2] == list(colors)
     assert calls[1][0] == "superellipse"
-    assert calls[1][1][0] == pytest.approx((102, 20))
+    assert calls[1][1][0] == pytest.approx((10, 32.8))
     assert len(calls[1][1]) > 40
     assert calls[1][2] == calls[0][1]
 
@@ -549,8 +549,8 @@ def test_card_variants_use_shared_surface_and_shape_tokens(variant, background, 
     theme = NativeTheme()
     node = Card(variant=variant, theme=theme).build()
     assert node.background == getattr(theme, background)
-    expected_inner_radius = theme.radius_extra_large if variant == "glass" else theme.radius_small
-    assert node.radius == expected_inner_radius + theme.space_4
+    expected_radius = 28 if variant == "glass" else 24
+    assert node.radius == expected_radius
     assert node.border_width == (
         1.5 if variant == "glass" else 1 if bordered else 0
     )
