@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "yuktara-runtime-poc"
+version = "0.1.0"
+description = "Isolated Rust/Python boundary experiment; not part of Yuktara UI"
+requires-python = ">=3.10"
+
+[tool.maturin]
+manifest-path = "Cargo.toml"
+python-source = "python"
+module-name = "yuktara_runtime_poc._native"
+features = ["extension-module"]

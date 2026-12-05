@@ -1,0 +1,16 @@
+[package]
+name = "yuktara-runtime-poc"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Isolated Rust/Python FFI experiment for Yuktara UI"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
