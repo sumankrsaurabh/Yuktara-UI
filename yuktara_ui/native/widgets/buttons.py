@@ -21,6 +21,13 @@ def _rules(theme: NativeTheme) -> LayoutRules:
     return getattr(theme, "rules", LayoutRules())
 
 
+def _blend_argb(color: int, alpha: float) -> int:
+    """Preserve the legacy helper used by the core compatibility module."""
+    return (
+        int(max(0, min(255, round(((color >> 24) & 0xFF) * alpha)))) << 24
+    ) | (color & 0xFFFFFF)
+
+
 def _attach_button_interactions(
     node: LayoutNode,
     *,
