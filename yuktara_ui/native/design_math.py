@@ -141,11 +141,14 @@ def corner_extent(radius: float, width: float, height: float) -> float:
     return min(radius * (1.0 + SIGMA), min(width, height) / 2.0)
 
 
-def inner_radius(outer_radius: float, padding: float) -> float:
-    outer_radius, padding = _finite(outer_radius, "outer_radius"), _finite(padding, "padding")
-    if outer_radius < 0 or padding < 0:
-        raise ValueError("outer_radius and padding must be non-negative")
-    return max(outer_radius - padding, U)
+def inner_radius(outer_radius: float, padding: float, *, minimum: float = U) -> float:
+    """Derive an inset surface radius, clamped to the requested minimum."""
+    outer_radius = _finite(outer_radius, "outer_radius")
+    padding = _finite(padding, "padding")
+    minimum = _finite(minimum, "minimum")
+    if outer_radius < 0 or padding < 0 or minimum < 0:
+        raise ValueError("outer_radius, padding and minimum must be non-negative")
+    return max(outer_radius - padding, minimum)
 
 
 def baseline(top: float, height: float, cap_height: float) -> float:
