@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from typing import Callable
 from math import isfinite
 
-from ..design_rules import LayoutRules, nested_radius
+from ..design_rules import LayoutRules
+from ..design_math import control as design_control, tracking_em
 from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
 from ..colors import Color, apply_state_layer
@@ -165,16 +166,14 @@ class Button:
             if border_color is not None:
                 border_color = t.border
 
-        font_sizes = {
-            "small": t.type_label_medium,
-            "medium": t.type_label_large,
-            "large": t.type_body_medium,
-        }
-        height = r.control_height(self.size)
-        font_size = font_sizes[self.size]
-        requested_v_pad = r.space(1 if self.size == "small" else 2)
-        v_pad = min(requested_v_pad, max(0.0, (height - font_size - 4) / 2))
-        h_pad = r.space(4)
+        metrics = design_control({"small": 32, "medium": 40, "large": 48}[self.size])
+        height = metrics["height"]
+        font_size = metrics["font"]
+        v_pad = metrics["pad_y"]
+        h_pad = metrics["pad_x"]
+        control_radius = metrics["radius"]
+        icon_gap = metrics["gap"]
+        letter_spacing = tracking_em(font_size) * font_size
 
         def activate(event=None) -> None:
             if not inactive and self.on_click is not None:
@@ -199,13 +198,13 @@ class Button:
                 size=font_size,
                 weight="medium",
                 font=t.font,
-                letter_spacing=0.5,
+                letter_spacing=letter_spacing,
                 padding=Insets.symmetric(horizontal=h_pad, vertical=v_pad),
                 align="center",
                 vertical_align="center",
                 wrap=False,
                 background=bg,
-                radius=nested_radius(t.radius_extra_small, v_pad),
+                radius=control_radius,
                 border_color=border_color,
                 border_width=border_width,
                 height=height,
@@ -260,7 +259,7 @@ class Button:
             children.append(lucide_icon_node(self.trailing_icon, icon_sizes[self.size], fg))
         btn = LayoutNode.row(
             *children,
-            spacing=r.space(2),
+            spacing=icon_gap,
             height=height,
             padding=Insets.symmetric(horizontal=h_pad, vertical=v_pad),
             main_align=MainAxisAlignment.CENTER,
