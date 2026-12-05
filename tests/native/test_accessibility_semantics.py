@@ -186,3 +186,48 @@ def test_semantic_snapshot_excludes_content_behind_the_topmost_modal():
 
     assert len(snapshot.children) == 1
     assert snapshot.children[0].children[0].identifier == "active"
+
+
+
+def test_radio_selection_controls_publish_activation_actions_only_when_enabled():
+    from yuktara_ui.native import RadioGroup, SegmentedControl
+
+    def find_role(node, role):
+        if node is None:
+            return None
+        if node.role == role:
+            return node
+        for child in node.children:
+            found = find_role(child, role)
+            if found is not None:
+                return found
+        return None
+
+    segmented = build_accessibility_tree(
+        SegmentedControl(("Day", "Week"), value="Day").build()
+    )
+    segmented_radios = [child for child in segmented.children if child.role == "radio"]
+    assert len(segmented_radios) == 2
+    assert all(node.actions == ("activate",) for node in segmented_radios)
+
+    disabled_segmented = build_accessibility_tree(
+        SegmentedControl(("Day", "Week"), value="Day", disabled=True).build()
+    )
+    disabled_radios = [
+        child for child in disabled_segmented.children if child.role == "radio"
+    ]
+    assert len(disabled_radios) == 2
+    assert all(node.disabled and node.actions == () for node in disabled_radios)
+
+    radio_group = build_accessibility_tree(
+        RadioGroup(("Admin", "Editor"), value="Admin", label="Access").build()
+    )
+    selected_radio = find_role(radio_group, "radio")
+    assert selected_radio.actions == ("activate",)
+
+    disabled_group = build_accessibility_tree(
+        RadioGroup(("Admin", "Editor"), value="Admin", label="Access", disabled=True).build()
+    )
+    disabled_radio = find_role(disabled_group, "radio")
+    assert disabled_radio.disabled is True
+    assert disabled_radio.actions == ()
