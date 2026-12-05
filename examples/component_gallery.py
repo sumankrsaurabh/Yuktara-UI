@@ -234,7 +234,7 @@ class ComponentGallery(Composable):
                     "Buttons",
                     row(
                         Button("Primary"),
-                        Button("Secondary", variant="neutral"),
+                        Button("Secondary", variant="secondary"),
                         Button("Outline", variant="outline"),
                         Button("Disabled", disabled=True),
                         spacing=8,
@@ -761,7 +761,7 @@ class ComponentGallery(Composable):
                     "Button variants",
                     row(
                         Button("Primary", variant="primary"),
-                        Button("Tonal", variant="neutral"),
+                        Button("Tonal", variant="secondary"),
                         Button("Outline", variant="outline"),
                         Button("Ghost", variant="ghost"),
                         Button("Disabled", disabled=True),
