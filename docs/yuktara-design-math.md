@@ -17,7 +17,7 @@ Canonical heights are 32, 40 and 48 px. For a height H:
 ```
 font   = round(0.375 H)
 line   = snap(1.4 font)
-padX   = snap(0.375 H)
+padX   = snap(0.4 H)
 padY   = (H - line) / 2
 icon   = line
 gap    = padX / 2
@@ -25,7 +25,7 @@ radius = 0.3 H
 hit    = max(H, 44)
 ```
 
-**Specification correction:** the supplied table says horizontal padding is 12/16/20 px, but the accompanying formula says `snap(0.1 H)`. That formula evaluates to 4/4/4 px on a 4 px grid, not the table values. This implementation preserves the table's 12/16/20 px values by using `snap(0.375 H)`. The table is treated as the intended visual contract.
+**Specification correction:** the supplied table says horizontal padding is 12/16/20 px, but the accompanying formula says `snap(0.1 H)`. That formula evaluates to 4/4/4 px on a 4 px grid, not the table values. Using `snap(0.375 H)` also fails at 48 px because 18 px is a half-step under Python's ties-to-even rounding. This implementation preserves the table's 12/16/20 px values with `snap(0.4 H)`. The table is treated as the intended visual contract.
 
 ## Typography
 
