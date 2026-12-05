@@ -113,7 +113,7 @@ class Modifier:
             background=resolved.tint,
             border_color=resolved.border_color,
             border_width=resolved.border_width,
-            radius=max(float(n.radius), resolved.radius),
+            radius=resolved.radius,
             clip_children=True,
         ))
 
