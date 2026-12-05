@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from os import cpu_count
-from threading import get_ident
+from threading import RLock, get_ident
 from typing import Callable, Generic, TypeVar
 
 T = TypeVar("T")
@@ -17,6 +17,9 @@ class MainDispatcher:
     def __init__(self, scheduler, is_active: Callable[[], bool]) -> None:
         self._scheduler = scheduler
         self._is_active = is_active
+        self._lock = RLock()
+        self._pending_keys: set[object] = set()
+        self._closed = False
 
     @property
     def thread_id(self) -> int | None:
@@ -35,9 +38,32 @@ class MainDispatcher:
         """Run immediately on main, otherwise enqueue for the next UI pump."""
         if not callable(callback):
             raise TypeError("callback must be callable")
-        if not self._is_active():
+        if self._closed or not self._is_active():
             raise RuntimeError("main/UI dispatcher is not active")
-        self._scheduler.schedule(object(), callback)
+        key = object()
+        with self._lock:
+            self._pending_keys.add(key)
+
+        def deliver() -> None:
+            with self._lock:
+                self._pending_keys.discard(key)
+                closed = self._closed
+            if not closed and self._is_active():
+                callback()
+
+        self._scheduler.schedule(key, deliver)
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            keys = tuple(self._pending_keys)
+            self._pending_keys.clear()
+        for key in keys:
+            self._scheduler.cancel(key)
+
+    def reopen(self) -> None:
+        with self._lock:
+            self._closed = False
 
 
 class BackgroundDispatcher:
@@ -119,6 +145,7 @@ class RuntimeDispatchers:
 
     def close(self) -> None:
         self._closed = True
+        self.main.close()
         self.io.close()
         self.default.close()
 
@@ -129,4 +156,5 @@ class RuntimeDispatchers:
         self.default = BackgroundDispatcher(
             "yuktara-default", max(1, min(32, cpu_count() or 1))
         )
+        self.main.reopen()
         self._closed = False
