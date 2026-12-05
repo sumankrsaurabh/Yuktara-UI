@@ -81,10 +81,12 @@ def test_gallery_fits_desktop_windows(width, height):
     viewport = next(node for node in nodes if node.kind == "scroll")
     assert root.bounds.width == width
     assert root.bounds.height == height
-    assert viewport.bounds.width == pytest.approx(width - 48)
-    assert viewport.bounds.height > 0
-    assert viewport.bounds.x == 24
+    # The gallery now reserves a fixed category rail and lets the content
+    # pane consume the remaining width instead of stretching beneath the rail.
+    assert viewport.bounds.width > 0
+    assert viewport.bounds.x > 24
     assert viewport.bounds.right <= width
+    assert viewport.bounds.height > 0
     assert viewport.bounds.bottom <= height - 24
 
 
