@@ -5,10 +5,9 @@ from __future__ import annotations
 from concurrent.futures import Future, ThreadPoolExecutor
 from os import cpu_count
 from threading import RLock, get_ident
-from typing import Callable, Generic, TypeVar
+from typing import Callable, TypeVar
 
 T = TypeVar("T")
-R = TypeVar("R")
 
 
 class MainDispatcher:
@@ -38,8 +37,13 @@ class MainDispatcher:
         """Run immediately on main, otherwise enqueue for the next UI pump."""
         if not callable(callback):
             raise TypeError("callback must be callable")
-        if self._closed or not self._is_active():
-            raise RuntimeError("main/UI dispatcher is not active")
+        if self.is_dispatch_thread:
+            with self._lock:
+                if self._closed or not self._is_active():
+                    raise RuntimeError("main/UI dispatcher is not active")
+            callback()
+            return
+
         key = object()
 
         def deliver() -> None:
@@ -138,11 +142,17 @@ class RuntimeDispatchers:
                 result = done.result()
             except BaseException as error:
                 if on_error is not None:
-                    self.main.dispatch(lambda error=error: on_error(error))
+                    try:
+                        self.main.dispatch(lambda error=error: on_error(error))
+                    except RuntimeError:
+                        return
                 else:
                     def raise_error(error=error):
                         raise error
-                    self.main.dispatch(raise_error)
+                    try:
+                        self.main.dispatch(raise_error)
+                    except RuntimeError:
+                        return
             else:
                 try:
                     self.main.dispatch(lambda result=result: on_result(result))
