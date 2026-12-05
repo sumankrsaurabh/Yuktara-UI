@@ -431,3 +431,27 @@ def test_skia_rasterizes_yuktara_n5_superellipse_corner(palette, scheme):
     assert rendered.getpixel((0, 0)) == _rgba(theme.background)
     assert rendered.getpixel((8, 8)) == _rgba(theme.primary)
     assert rendered.getpixel((24, 24)) == _rgba(theme.primary)
+
+
+@pytest.mark.parametrize(
+    ("scale", "stroke_width", "coordinate", "expected"),
+    [
+        (1.0, 1.0, 8.2, 8.5),
+        (1.0, 2.0, 8.2, 8.0),
+        (2.0, 1.0, 8.2, 8.0),
+        (1.5, 1.0, 8.2, 8.0),
+    ],
+)
+def test_skia_stroke_coordinate_uses_physical_pixel_parity(
+    scale, stroke_width, coordinate, expected
+):
+    renderer = SkiaRenderer(RenderSize(32, 32, scale=scale))
+    assert renderer._snap_stroke_coordinate(coordinate, stroke_width, "x") == pytest.approx(expected)
+    assert renderer._snap_stroke_coordinate(coordinate, stroke_width, "y") == pytest.approx(expected)
+
+
+def test_skia_stroke_alignment_accounts_for_letterbox_offset():
+    renderer = SkiaRenderer(RenderSize(32, 32, scale=2.0, scale_y=1.0))
+    snapped = renderer._snap_stroke_coordinate(8.2, 1.0, "x")
+    physical_center = snapped * renderer.size.content_scale + renderer.size.content_offset_x
+    assert physical_center == pytest.approx(round(physical_center - 0.5) + 0.5)
