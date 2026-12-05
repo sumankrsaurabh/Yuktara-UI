@@ -384,3 +384,22 @@ constrains the overall content region; inner layers create component and
 surface breathing room. For a row with sibling controls, use explicit
 proportional allocation such as `.weight(1)` rather than making every
 sibling fill the entire parent width.
+
+
+### Concentric corner-radius math
+
+Keep the outer surface radius stable and derive the child radius from the
+smallest actual inset:
+
+**child_radius = max(minimum_radius, outer_radius - min(top, right, bottom, left))**
+
+For the inverse construction, where the inner radius is the design input:
+
+**outer_radius = inner_radius + min(top, right, bottom, left)**
+
+The public helpers are `inner_radius(...)`, `nested_radius(...)`, and
+`nested_radius_for_insets(...)`. Use the inverse helper when a parent
+container owns the outer silhouette; use the forward helper when a child
+surface defines the desired inner curve. Never subtract a negative inset or
+allow a negative radius. The helpers operate in logical pixels and do not
+prematurely snap fractional geometry to the 4px spacing grid.
