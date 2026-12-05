@@ -151,7 +151,7 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     assert checkbox.min_height == theme.minimum_touch_target
     assert switch.children[0].height == theme.minimum_touch_target
     assert slider.height == theme.control_height_medium
-    assert button.min_height == 44
+    assert button.min_height == theme.minimum_touch_target
     assert text_field.min_height == 44
     assert text_field.radius == 12
     assert dropdown.children[0].min_height == theme.minimum_touch_target

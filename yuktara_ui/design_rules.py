@@ -90,6 +90,19 @@ def nested_radius(inner_radius: float, inset: float) -> float:
     return inner + gap
 
 
+def inner_radius(outer_radius: float, inset: float, *, minimum: float = 0.0) -> float:
+    """Derive a concentric child radius from its parent radius and inset.
+
+    The child curve is inset by the same distance as the child surface.
+    Large insets clamp to the caller's minimum rather than producing a
+    negative radius. All values are logical pixels.
+    """
+    outer = _check_non_negative(outer_radius, "outer_radius")
+    gap = _check_non_negative(inset, "inset")
+    floor_radius = _check_non_negative(minimum, "minimum")
+    return max(floor_radius, outer - gap)
+
+
 def nested_radius_for_insets(inner_radius: float, *insets: float) -> float:
     """Nested radius when the padding differs per side: use the smallest inset."""
     if not insets:

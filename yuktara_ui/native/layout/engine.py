@@ -579,8 +579,16 @@ class LayoutEngine:
         align = child.align_self or align
         min_width, max_width, min_height, max_height = self._child_limits(child, area)
         if align == Alignment.STRETCH:
-            width = _clamp(area.width, min_width, max_width)
-            height = _clamp(area.height, min_height, max_height)
+            # Fill only unconstrained axes. Explicit pixel/percentage sizes are
+            # intentional constraints and must survive parent stretch.
+            width = _clamp(
+                area.width if child.width is None else size.width,
+                min_width, max_width,
+            )
+            height = _clamp(
+                area.height if child.height is None else size.height,
+                min_height, max_height,
+            )
         else:
             width = _clamp(min(size.width, area.width), min_width, max_width)
             height = _clamp(min(size.height, area.height), min_height, max_height)
@@ -693,9 +701,22 @@ class LayoutEngine:
                     else Rect(cross_cursor, area.y, line_cross, area.height)
                 )
                 if align == Alignment.STRETCH:
-                    child_cross = _clamp(line_cross,
-                                         min_height if horizontal else min_width,
-                                         max_height if horizontal else max_width)
+                    # An explicit cross-axis dimension (including a percentage)
+                    # wins over stretch. Stretch is the default only when the
+                    # child leaves that axis unconstrained.
+                    explicit_cross = child.height if horizontal else child.width
+                    if explicit_cross is None:
+                        child_cross = _clamp(
+                            line_cross,
+                            min_height if horizontal else min_width,
+                            max_height if horizontal else max_width,
+                        )
+                    else:
+                        child_cross = _clamp(
+                            child_cross,
+                            min_height if horizontal else min_width,
+                            max_height if horizontal else max_width,
+                        )
                 else:
                     child_cross = min(child_cross, line_cross)
                     child_cross = _clamp(child_cross,
@@ -742,7 +763,13 @@ class LayoutEngine:
             width = sum(column_widths[column:column + column_span]) + node.grid_column_gap * (column_span - 1)
             height = sum(row_heights[row:row + row_span]) + node.grid_row_gap * (row_span - 1)
             cell = Rect(column_positions[column], row_positions[row], width, height)
-            self._arrange_aligned(child, cell, node.cross_align)
+            # A grid item occupies its allocated cell, including every track
+            # covered by a span. Grid placement is the sizing contract here;
+            # child dimensions still influence intrinsic track measurement.
+            min_width, max_width, min_height, max_height = self._child_limits(child, area)
+            width = _clamp(cell.width, min_width, max_width)
+            height = _clamp(cell.height, min_height, max_height)
+            self.arrange(child, Rect(cell.x, cell.y, width, height))
 
     def layout(self, root: LayoutNode, bounds: Rect) -> LayoutResult:
         self.measure(root, Constraints(bounds.width, bounds.width, bounds.height, bounds.height))

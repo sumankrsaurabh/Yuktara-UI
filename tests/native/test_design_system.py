@@ -253,7 +253,7 @@ def test_button_variants_share_accessibility_and_minimum_control_metrics(variant
     node = Button("Continue", variant=variant, theme=theme).build()
     assert node.accessibility_role == "button"
     assert node.accessibility_label == "Continue"
-    assert node.min_height == 44
+    assert node.min_height == theme.minimum_touch_target
     assert node.on_pointer_enter is not None
     assert node.on_pointer_down is not None
     assert node.radius == NativeTheme().radius_medium
