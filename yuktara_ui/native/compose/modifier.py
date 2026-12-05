@@ -19,21 +19,46 @@ class Modifier:
         return Modifier(self._steps + (step,))
 
     # --- Sizing ---
-    def width(self, value: float) -> Modifier:
-        return self._then(lambda n, _t: _set(n, width=float(value)))
+    def width(self, value: float | str) -> Modifier:
+        return self._then(lambda n, _t: _set(n, width=_dimension(value, "width")))
 
-    def height(self, value: float) -> Modifier:
-        return self._then(lambda n, _t: _set(n, height=float(value)))
+    def height(self, value: float | str) -> Modifier:
+        return self._then(lambda n, _t: _set(n, height=_dimension(value, "height")))
 
-    def size(self, width: float, height: float | None = None) -> Modifier:
-        h = float(width if height is None else height)
-        return self._then(lambda n, _t: _set(n, width=float(width), height=h))
+    def size(self, width: float | str, height: float | str | None = None) -> Modifier:
+        resolved_width = _dimension(width, "width")
+        resolved_height = _dimension(width if height is None else height, "height")
+        return self._then(lambda n, _t: _set(n, width=resolved_width, height=resolved_height))
 
-    def fill_max_width(self, weight: float = 1.0) -> Modifier:
-        return self._then(lambda n, _t: _set(n, weight=float(weight)))
+    def fill_max_width(self, weight: float | None = None) -> Modifier:
+        """Fill parent width; a numeric argument preserves legacy flex behavior."""
+        return self.weight(weight) if weight is not None else self.width("100%")
 
-    def fill_max_size(self, weight: float = 1.0) -> Modifier:
-        return self._then(lambda n, _t: _set(n, weight=float(weight)))
+    def fill_max_height(self, weight: float | None = None) -> Modifier:
+        """Fill parent height; a numeric argument preserves legacy flex behavior."""
+        return self.weight(weight) if weight is not None else self.height("100%")
+
+    def fill_max_size(self, weight: float | None = None) -> Modifier:
+        """Fill both parent dimensions; a numeric argument preserves legacy flex behavior."""
+        return self.weight(weight) if weight is not None else self.size("100%", "100%")
+
+    def weight(self, value: float, *, basis: float | str | None = None) -> Modifier:
+        """Allocate remaining linear-layout space proportionally."""
+        amount = _nonnegative(value, "weight")
+        resolved_basis = None if basis is None else _dimension(basis, "flex_basis")
+        return self._then(lambda n, _t: _set(n, weight=amount, flex_basis=resolved_basis))
+
+    def min_width(self, value: float | str) -> Modifier:
+        return self._then(lambda n, _t: _set(n, min_width=_dimension(value, "min_width")))
+
+    def max_width(self, value: float | str) -> Modifier:
+        return self._then(lambda n, _t: _set(n, max_width=_dimension(value, "max_width")))
+
+    def min_height(self, value: float | str) -> Modifier:
+        return self._then(lambda n, _t: _set(n, min_height=_dimension(value, "min_height")))
+
+    def max_height(self, value: float | str) -> Modifier:
+        return self._then(lambda n, _t: _set(n, max_height=_dimension(value, "max_height")))
 
     # --- Spacing (Order-dependent: outer margin vs inner padding) ---
     def padding(
@@ -42,15 +67,31 @@ class Modifier:
         *,
         horizontal: float = 0.0,
         vertical: float = 0.0,
+        top: float | None = None,
+        right: float | None = None,
+        bottom: float | None = None,
+        left: float | None = None,
     ) -> Modifier:
+        """Add an inner inset layer; repeated calls intentionally nest."""
         def apply(node: LayoutNode, _t: NativeTheme) -> LayoutNode:
-            insets = (
-                all if isinstance(all, Insets)
-                else Insets.all(float(all)) if all is not None
-                else Insets.symmetric(horizontal=float(horizontal), vertical=float(vertical))
-            )
+            if isinstance(all, Insets):
+                if any(value is not None for value in (top, right, bottom, left)):
+                    raise ValueError("edge padding cannot be combined with an Insets value")
+                insets = all
+            else:
+                base = float(all) if all is not None else None
+                insets = Insets(
+                    float(top if top is not None else base if base is not None else vertical),
+                    float(right if right is not None else base if base is not None else horizontal),
+                    float(bottom if bottom is not None else base if base is not None else vertical),
+                    float(left if left is not None else base if base is not None else horizontal),
+                )
             return LayoutNode.box(node, padding=insets)
         return self._then(apply)
+
+    def margin(self, all: float | Insets | None = None, *, horizontal: float = 0.0, vertical: float = 0.0) -> Modifier:
+        """Add an outer spacing layer around this node."""
+        return self.padding(all, horizontal=horizontal, vertical=vertical)
 
     def spacing_units(self, units: float) -> Modifier:
         """Apply density-scaled padding using theme.rules.space(units)."""
@@ -117,6 +158,35 @@ class Modifier:
         for step in self._steps:
             current = step(current, resolved_theme)
         return current
+
+ 
+def _dimension(value: float | str, name: str) -> float | str:
+    if isinstance(value, bool):
+        raise TypeError(f"{name} must be a non-negative number or percentage string")
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw.endswith("%"):
+            raise ValueError(f"{name} string values must be percentages such as '50%'")
+        try:
+            amount = float(raw[:-1].strip())
+        except ValueError:
+            raise ValueError(f"{name} must be a valid percentage") from None
+        if not 0.0 <= amount <= 100.0:
+            raise ValueError(f"{name} percentage must be between 0 and 100")
+        return f"{amount:g}%"
+    amount = float(value)
+    if amount < 0 or amount == float("inf") or amount != amount:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return amount
+
+
+def _nonnegative(value: float, name: str) -> float:
+    if isinstance(value, bool):
+        raise TypeError(f"{name} must be a finite non-negative number")
+    amount = float(value)
+    if amount < 0 or amount == float("inf") or amount != amount:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return amount
 
 
 def _set(node: LayoutNode, **attrs) -> LayoutNode:
