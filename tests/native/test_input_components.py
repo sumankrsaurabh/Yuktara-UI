@@ -195,6 +195,32 @@ def test_text_field_disabled_and_readonly_are_not_editable():
     assert readonly.text == "read only"
 
 
+def test_readonly_text_field_allows_copy_but_blocks_every_mutation_path():
+    clipboard = MemoryClipboard()
+    field = TextField("protected value", read_only=True, clipboard=clipboard)
+    node = layout(field.build())
+    dispatcher = InputDispatcher(node)
+
+    dispatcher.dispatch(pointer(EventType.POINTER_DOWN, 10, 20))
+    dispatcher.dispatch(pointer(EventType.POINTER_UP, 10, 20))
+    assert dispatcher.focused is node
+    assert node.accessibility_read_only is True
+    assert node.accessibility_disabled is False
+
+    dispatcher.dispatch(key(ord("a"), MOD_CTRL))
+    dispatcher.dispatch(key(ord("c"), MOD_CTRL))
+    assert clipboard.text == "protected value"
+
+    dispatcher.dispatch(key(ord("x"), MOD_CTRL))
+    dispatcher.dispatch(key(ord("v"), MOD_CTRL))
+    dispatcher.dispatch(key(KEY_BACKSPACE))
+    dispatcher.dispatch(key(KEY_DELETE))
+    dispatcher.dispatch(text("injected"))
+
+    assert field.value == "protected value"
+    assert node.text == "protected value"
+
+
 def test_text_area_supports_newlines_and_vertical_navigation():
     area = TextArea("first\nlast")
     node = layout(area.build(), 360, 180)
