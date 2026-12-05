@@ -67,8 +67,8 @@ def test_component_gallery_covers_every_catalog_page():
     assert any(node.kind == "scroll" for node in nodes)
 
 
-@pytest.mark.parametrize("width,height", [(820, 461), (1067, 600), (1366, 768)])
-def test_gallery_fits_desktop_windows(width, height):
+@pytest.mark.parametrize("width,height,variant", [(390, 844, 0), (820, 461, 1), (1067, 600, 1), (1366, 768, 1)])
+def test_gallery_fits_responsive_windows(width, height, variant):
     root = ComponentGallery().build()
     LayoutEngine().layout(root, Rect(0, 0, width, height))
     nodes = []
@@ -81,6 +81,7 @@ def test_gallery_fits_desktop_windows(width, height):
     viewport = next(node for node in nodes if node.kind == "scroll")
     assert root.bounds.width == width
     assert root.bounds.height == height
+    assert root.responsive_active_index == variant
     # The gallery now reserves a fixed category rail and lets the content
     # pane consume the remaining width instead of stretching beneath the rail.
     assert viewport.bounds.width > 0
