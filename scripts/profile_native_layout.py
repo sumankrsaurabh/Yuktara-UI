@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from scripts.benchmark_native import build_tree
-from yuktara_ui.native.layout import LayoutEngine, Rect
+from yuktara_ui.native.layout import Constraints, LayoutEngine, Rect
 
 
 def profile_phase(function, iterations: int, top: int) -> dict:
@@ -64,9 +64,8 @@ def main() -> int:
     engine = LayoutEngine()
 
     # Warm caches and establish measured sizes before profiling arrange.
-    engine.measure(root, bounds_constraints := __import__(
-        "yuktara_ui.native.layout", fromlist=["Constraints"]
-    ).Constraints(bounds.width, bounds.width, bounds.height, bounds.height))
+    bounds_constraints = Constraints(bounds.width, bounds.width, bounds.height, bounds.height)
+    engine.measure(root, bounds_constraints)
     engine.arrange(root, bounds)
 
     profiles = {
