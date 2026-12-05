@@ -21,7 +21,7 @@ def _color(value: object, name: str) -> int:
     if isinstance(value, int):
         if not 0 <= value <= 0xFFFFFFFF:
             raise ValueError(f"{name} must fit in an unsigned 32-bit ARGB value")
-        return value
+        return value if value > 0xFFFFFF else (0xFF000000 | value)
     if not isinstance(value, str):
         raise TypeError(f"{name} must be an ARGB integer or hex string")
     raw = value.removeprefix("#")
