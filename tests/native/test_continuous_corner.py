@@ -92,3 +92,11 @@ def test_small_and_non_square_surfaces_remain_bounded():
             for x, y in op[1:]:
                 assert -1e-6 <= x <= width + 1e-6
                 assert -1e-6 <= y <= height + 1e-6
+
+
+def test_renderer_exposes_the_same_continuous_geometry_used_by_surface_painting():
+    from yuktara_ui.native.rendering.renderer import _continuous_corner_path
+
+    path = _continuous_corner_path(FakeSkia, FakeRect(120, 64), 16)
+    assert path.closed
+    assert len([op for op in path.ops if op[0] == "C"]) == 12
