@@ -215,6 +215,7 @@ class Button:
                 key=self.key,
                 on_click=None if inactive else activate,
             )
+            node.text_line_height = metrics["line"]
             node.min_height = metrics["hit"]
             node.fit_background_to_content = True
             node.background_min_height = height
@@ -255,6 +256,7 @@ class Button:
                 on_click=None if inactive else activate,
             )
         )
+        children[-1].text_line_height = metrics["line"]
         if self.trailing_icon and not self.loading:
             children.append(lucide_icon_node(self.trailing_icon, icon_sizes[self.size], fg))
         btn = LayoutNode.row(
