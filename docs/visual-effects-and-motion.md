@@ -16,10 +16,12 @@ Elevation levels 0–5 use the shared two-contribution ambient/key shadow model 
 ## Backdrop blur and glass
 
 ```python
-from yuktara_ui import GlassStyle, Modifier
+from yuktara_ui import GlassStyle, Modifier, UI
 
 frosted = Modifier().glass(blur=18, tint=0xBFFFFFFF, border_color=0x66FFFFFF, border_width=1, radius=22)
 backdrop = Modifier().blur(14)
+# Wrap a widget and apply the chain in one operation:
+card = frosted.shadow(3).wrap(UI.Box(UI.Text("Frosted content")))
 ```
 
 Backdrop blur samples the previously painted frame, clips it to the node's rounded/superellipse bounds, then paints the translucent tint and border. When a backend does not implement backdrop blur, the tint and border remain visible as a deterministic fallback. Blur sigma is expressed in logical pixels.
