@@ -897,7 +897,7 @@ class ComponentGallery(Composable):
         scroll_view.flex_basis = 0
 
         content = column(
-            Text("COMPONENT CATALOGUE", role="overline"),
+            Text("COMPONENT CATALOGUE", role="caption"),
             Text("Yuktara UI", role="headline"),
             Text(
                 "Native components for Python, drawn with SDL3 and Skia. "
