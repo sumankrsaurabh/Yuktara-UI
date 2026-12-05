@@ -408,3 +408,26 @@ def test_skia_rasterizes_real_toast_surface_and_semantic_border(
     sample_x = int(root.bounds.x + 4)
     sample_y = int(root.bounds.y + root.bounds.height / 2)
     assert rendered.getpixel((sample_x, sample_y)) == _rgba(theme.surface_container_high)
+
+@pytest.mark.parametrize("palette", PALETTES)
+@pytest.mark.parametrize("scheme", SCHEMES)
+def test_skia_rasterizes_yuktara_n5_superellipse_corner(palette, scheme):
+    """The corner extent and exponent are shared design-math constants."""
+    from yuktara_ui.native.design_math import N, SIGMA
+
+    theme = NativeTheme.for_palette(palette, scheme)
+    radius, width, height = 18, 48, 48
+    extent = min(radius * (1 + SIGMA), min(width, height) / 2)
+    assert N == 5
+    assert extent == 24
+
+    root = LayoutNode(
+        kind="box", width=width, height=height,
+        background=theme.primary, radius=radius,
+    )
+    rendered = _render(root, theme, size=(width, height))
+
+    # The corner origin lies outside; (8, 8) lies safely inside the n=5 curve.
+    assert rendered.getpixel((0, 0)) == _rgba(theme.background)
+    assert rendered.getpixel((8, 8)) == _rgba(theme.primary)
+    assert rendered.getpixel((24, 24)) == _rgba(theme.primary)
