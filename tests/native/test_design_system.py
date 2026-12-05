@@ -394,6 +394,8 @@ def test_skia_renderer_draws_rounded_linear_gradient():
         def __init__(self): self.points = []
         def moveTo(self, x, y): self.points.append((x, y))
         def lineTo(self, x, y): self.points.append((x, y))
+        def cubicTo(self, x1, y1, x2, y2, x3, y3):
+            self.points.extend(((x1, y1), (x2, y2), (x3, y3)))
         def close(self): pass
 
     class RRect:
@@ -436,8 +438,8 @@ def test_skia_renderer_draws_rounded_linear_gradient():
     assert calls[0][0] == "gradient"
     assert calls[0][1][1] == [0xCC00AFA0, 0xCC477CF5, 0xCC8A5CF6]
     assert calls[1][0] == "superellipse"
-    assert calls[1][1][0] == pytest.approx((10, 24))
-    assert len(calls[1][1]) > 40
+    assert calls[1][1][0] == pytest.approx((106, 20))
+    assert len(calls[1][1]) == 40
     assert calls[1][2] == calls[0][1]
 
 
@@ -489,6 +491,9 @@ def test_skia_renderer_draws_rounded_radial_gradient():
         def lineTo(self, x, y):
             self.points.append((x, y))
 
+        def cubicTo(self, x1, y1, x2, y2, x3, y3):
+            self.points.extend(((x1, y1), (x2, y2), (x3, y3)))
+
         def close(self):
             pass
 
@@ -525,7 +530,7 @@ def test_skia_renderer_draws_rounded_radial_gradient():
     assert calls[0][0] == "gradient"
     assert calls[0][1][2] == list(colors)
     assert calls[1][0] == "superellipse"
-    assert calls[1][1][0] == pytest.approx((10, 32.8))
+    assert calls[1][1][0] == pytest.approx((97.2, 20))
     assert len(calls[1][1]) > 40
     assert calls[1][2] == calls[0][1]
 
