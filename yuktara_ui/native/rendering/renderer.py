@@ -149,6 +149,25 @@ class SkiaRenderer:
         self._max_cached_images = max_cached_images
         self._create_surface()
 
+    @staticmethod
+    def _pixel_snap(value: float, scale: float) -> float:
+        return round(value * scale) / scale
+
+    def _snap_rect(self, x: float, y: float, width: float, height: float):
+        """Snap rectangle edges to physical pixels without accumulating width error."""
+        sx = self.size.scale
+        sy = self.size.scale_y or self.size.scale
+        left = self._pixel_snap(x, sx)
+        top = self._pixel_snap(y, sy)
+        right = self._pixel_snap(x + width, sx)
+        bottom = self._pixel_snap(y + height, sy)
+        return left, top, max(0.0, right - left), max(0.0, bottom - top)
+
+    def _snap_point(self, x: float, y: float):
+        return self._pixel_snap(x, self.size.scale), self._pixel_snap(
+            y, self.size.scale_y or self.size.scale
+        )
+
     def _module(self):
         if self._skia is None:
             from ..dependencies import ensure_skia_python
@@ -289,6 +308,8 @@ class SkiaRenderer:
             raise ValueError("Rectangle dimensions and radius cannot be negative.")
         if width == 0 or height == 0:
             return
+        x, y, width, height = self._snap_rect(x, y, width, height)
+        radius = self._pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
         skia = self._module()
         paint = skia.Paint(AntiAlias=True, Color=color)
         rect = skia.Rect.MakeXYWH(x, y, width, height)
@@ -650,6 +671,7 @@ class SkiaRenderer:
             return
         x = _finite_number(x, "x")
         baseline_y = _finite_number(baseline_y, "baseline_y")
+        x, baseline_y = self._snap_point(x, baseline_y)
         skia = self._module()
         config = font or FontConfig()
         paint = skia.Paint(AntiAlias=True, Color=color)
@@ -827,6 +849,7 @@ class SkiaRenderer:
         y = _finite_number(y, "y")
         width = _finite_number(width, "width")
         height = _finite_number(height, "height")
+        x, y, width, height = self._snap_rect(x, y, width, height)
         skia = self._module()
         self._canvas.clipRect(skia.Rect.MakeXYWH(x, y, width, height))
 
@@ -843,6 +866,8 @@ class SkiaRenderer:
         if width == 0 or height == 0:
             self._canvas.clipRect(self._module().Rect.MakeEmpty())
             return
+        x, y, width, height = self._snap_rect(x, y, width, height)
+        radius = self._pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
         skia = self._module()
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         clamped_radius = min(radius, width / 2.0, height / 2.0)
