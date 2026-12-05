@@ -384,6 +384,29 @@ class ListDetailPane:
                 on_click=None if action is None else (lambda _event=None, fn=action: fn()),
             )
             _attach_activate_key(node, action)
+            node.focus_ring_color = None
+            if action is not None:
+                node.focus_ring_color = t.focus
+                node.focus_ring_width = 2.0
+                node.accessibility_actions = ("activate",)
+
+                def sync_item_surface(state="idle", target=node, value=item):
+                    selected_now = self.selected in {
+                        self._key(value), value.label
+                    }
+                    if selected_now:
+                        target.background = t.primary_soft
+                    elif state == "hover":
+                        target.background = t.surface_container_low
+                    elif state == "pressed":
+                        target.background = t.surface_container_high
+                    else:
+                        target.background = None
+
+                node.on_pointer_enter = lambda _event=None, sync=sync_item_surface: sync("hover")
+                node.on_pointer_down = lambda _event=None, sync=sync_item_surface: sync("pressed")
+                node.on_pointer_up = lambda _event=None, sync=sync_item_surface: sync("hover")
+                node.on_pointer_leave = lambda _event=None, sync=sync_item_surface: sync("idle")
             if key not in self._item_nodes:
                 self._item_nodes[key] = node
             else:
@@ -393,8 +416,8 @@ class ListDetailPane:
             *list_items,
             spacing=r.space(1),
             padding=Insets.all(r.space(2)),
-            background=t.surface,
-            border_color=t.border,
+            background=t.surface_container_low,
+            border_color=t.outline_variant,
             border_width=1,
             accessibility_role="list",
             accessibility_label="Items",

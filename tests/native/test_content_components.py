@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from yuktara_ui.native import (
-    Avatar, Chip, FloatingActionButton, ListTile, NativeTheme,
+    Accordion, AccordionItem, Avatar, Chip, DataTable, FloatingActionButton, ListTile, NativeTheme, ProgressBar, ScrollView,
 )
 
 
@@ -70,6 +70,38 @@ def test_chip_variants_follow_filter_selection_and_touch_target_metrics():
     assert filled.children[-1].font_weight == "medium"
     assert filled.children[-1].text_letter_spacing == 0.5
     assert filter_chip.children[-1].accessibility_hidden is True
+
+
+def test_chip_uses_semantic_state_layers_for_hover_and_pressed():
+    from yuktara_ui.native.colors import Color, apply_state_layer
+
+    theme = NativeTheme()
+    node = Chip("Filter", on_click=lambda: None, theme=theme).build()
+    resting = node.background
+    foreground = theme.on_surface
+
+    node.on_pointer_enter(None)
+    expected_hover = apply_state_layer(
+        Color((resting >> 16) & 255, (resting >> 8) & 255, resting & 255,
+              (resting >> 24) & 255),
+        Color((foreground >> 16) & 255, (foreground >> 8) & 255,
+              foreground & 255, (foreground >> 24) & 255),
+        "hover",
+    ).to_argb()
+    assert node.background == expected_hover
+
+    node.on_pointer_down(None)
+    expected_pressed = apply_state_layer(
+        Color((resting >> 16) & 255, (resting >> 8) & 255, resting & 255,
+              (resting >> 24) & 255),
+        Color((foreground >> 16) & 255, (foreground >> 8) & 255,
+              foreground & 255, (foreground >> 24) & 255),
+        "pressed",
+    ).to_argb()
+    assert node.background == expected_pressed
+
+    node.on_pointer_leave(None)
+    assert node.background == resting
 
 
 def test_chip_keeps_a_32_pixel_visual_inside_a_48_pixel_hit_target():
@@ -229,6 +261,54 @@ def test_list_tile_click_reaches_deep_text_and_selected_semantics():
     assert calls == ["open"]
 
 
+def test_list_tile_uses_neutral_hover_and_pressed_states_without_losing_selection():
+    theme = NativeTheme()
+    tile = ListTile(
+        "Selected item",
+        selected=True,
+        on_click=lambda _event: None,
+        theme=theme,
+    ).build()
+
+    assert tile.focus_ring_color == theme.focus
+    assert tile.focus_ring_width == 2.0
+    tile.on_pointer_enter(None)
+    assert tile.background == theme.primary_soft
+    tile.on_pointer_down(None)
+    assert tile.background == theme.primary_soft
+    tile.on_pointer_leave(None)
+    assert tile.background == theme.primary_soft
+
+
+def test_unselected_list_tile_uses_neutral_hover_and_pressed_surfaces():
+    theme = NativeTheme()
+    tile = ListTile(
+        "Item",
+        on_click=lambda _event: None,
+        theme=theme,
+    ).build()
+
+    tile.on_pointer_enter(None)
+    assert tile.background == theme.surface_container_low
+    tile.on_pointer_down(None)
+    assert tile.background == theme.surface_container_high
+    tile.on_pointer_up(None)
+    assert tile.background == theme.surface_container_low
+    tile.on_pointer_leave(None)
+    assert tile.background == theme.surface
+
+
+def test_static_and_disabled_list_tiles_do_not_advertise_keyboard_focus():
+    theme = NativeTheme()
+    static = ListTile("Static", theme=theme).build()
+    disabled = ListTile(
+        "Disabled", disabled=True, on_click=lambda _event: None, theme=theme
+    ).build()
+
+    assert static.focus_ring_color is None
+    assert disabled.focus_ring_color is None
+
+
 def test_disabled_list_tile_does_not_install_row_activation():
     tile = ListTile(
         "Unavailable",
@@ -238,6 +318,124 @@ def test_disabled_list_tile_does_not_install_row_activation():
 
     assert tile.accessibility_disabled is True
     assert tile.on_click is None
+
+
+def test_progress_bar_validates_geometry_and_accessible_name():
+    with pytest.raises(ValueError, match="height"):
+        ProgressBar(height=0)
+    with pytest.raises(ValueError, match="accessible name"):
+        ProgressBar(label=" ")
+    with pytest.raises(TypeError, match="finite numbers"):
+        ProgressBar(maximum=float("inf"))
+
+
+def test_progress_bar_set_value_rejects_non_finite_and_updates_semantics():
+    bar = ProgressBar(value=25, minimum=0, maximum=50)
+    node = bar.build()
+
+    bar.set_value(40)
+    assert node.accessibility_range_value == 40
+    assert node.accessibility_value == "80%"
+
+    with pytest.raises(ValueError, match="finite number"):
+        bar.set_value(float("nan"))
+    with pytest.raises(ValueError, match="finite number"):
+        bar.set_value(True)
+
+
+def test_accordion_header_uses_shared_focus_and_pointer_hierarchy():
+    theme = NativeTheme()
+    accordion = Accordion(
+        items=(AccordionItem("Advanced settings", "Details"),),
+        theme=theme,
+    )
+    header = accordion.build().children[0].children[0]
+
+    assert header.focus_ring_color == theme.focus
+    assert header.focus_ring_width == 2.0
+    assert header.accessibility_actions == ("activate",)
+    header.on_pointer_enter(None)
+    assert header.background == theme.surface_container
+    header.on_pointer_down(None)
+    assert header.background == theme.surface_container_high
+    header.on_pointer_leave(None)
+    assert header.background == theme.surface_container_low
+
+
+def test_data_table_row_states_preserve_selection_and_accessibility():
+    theme = NativeTheme()
+    changes = []
+    table = DataTable(
+        columns=("Name", "Status"),
+        rows=(("Alpha", "Ready"), ("Beta", "Pending")),
+        on_row_select=changes.append,
+        theme=theme,
+    )
+    root = table.build()
+    first, second = root.children[1:]
+
+    assert first.focus_ring_color == theme.focus
+    assert first.accessibility_actions == ("activate",)
+    second.on_pointer_enter(None)
+    assert second.background == theme.surface_container_low
+    second.on_pointer_down(None)
+    assert second.background == theme.surface_container
+    second.on_click(None)
+    assert table.selected_row == 1
+    assert second.accessibility_selected is True
+    assert second.background == theme.primary_soft
+    assert changes == [1]
+    second.on_pointer_leave(None)
+    assert second.background == theme.primary_soft
+    first.on_pointer_leave(None)
+    assert first.background == theme.surface
+
+
+def test_scroll_view_uses_layout_scroll_offsets_and_clamps_vertical_motion():
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect, Size
+    from yuktara_ui.native.widgets._keycodes import _KEY_DOWN
+
+    view = ScrollView(LayoutNode.box(height=300, intrinsic_size=Size(100, 300)), height=100)
+    node = view.build()
+    LayoutEngine().layout(node, Rect(0, 0, 100, 100))
+
+    assert node.max_scroll_y == 200
+    assert view._on_key(SimpleNamespace(key=SimpleNamespace(keycode=_KEY_DOWN, mod=0))) is True
+    assert node.scroll_y == 40
+    view.scroll_by(1000)
+    assert node.scroll_y == 200
+    assert node.accessibility_orientation == "vertical"
+
+
+def test_scroll_view_supports_horizontal_keyboard_scrolling():
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect, Size
+    from yuktara_ui.native.widgets._keycodes import _KEY_LEFT, _KEY_RIGHT
+
+    view = ScrollView(
+        LayoutNode.box(width=400, height=40, intrinsic_size=Size(400, 40)),
+        width=120,
+        height=60,
+        axis="horizontal",
+    )
+    node = view.build()
+    LayoutEngine().layout(node, Rect(0, 0, 120, 60))
+
+    assert node.max_scroll_x == 280
+    right = SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RIGHT, mod=0))
+    left = SimpleNamespace(key=SimpleNamespace(keycode=_KEY_LEFT, mod=0))
+    assert view._on_key(right) is True
+    assert node.scroll_x == 40
+    assert view._on_key(left) is True
+    assert node.scroll_x == 0
+    assert node.accessibility_orientation == "horizontal"
+
+
+@pytest.mark.parametrize("step", [0, -1, float("inf"), float("nan"), True])
+def test_scroll_view_rejects_invalid_step(step):
+    from yuktara_ui.native.layout import LayoutNode
+
+    with pytest.raises((TypeError, ValueError)):
+        ScrollView(LayoutNode.box(), step=step)
 
 
 def test_content_components_validate_inputs():

@@ -544,7 +544,7 @@ class BottomSheet:
         children.append(_node(self.content))
         return LayoutNode.column(
             *children, spacing=t.space_3, padding=Insets.all(t.space_5),
-            width=self.width, background=t.surface, radius=t.radius_medium,
+            width=self.width, background=t.surface_container_low, radius=t.radius_medium,
             border_color=t.outline_variant, border_width=1,
             cross_align=Alignment.STRETCH, key=self.key,
             accessibility_role="dialog", accessibility_label=self.title or "Bottom sheet",
@@ -620,7 +620,7 @@ class GroupBox:
         children.append(_node(self.content))
         return LayoutNode.column(
             *children, spacing=t.space_3, padding=Insets.all(t.space_4),
-            background=t.surface_container_low, radius=t.radius_small,
+            background=t.surface_container, radius=t.radius_medium,
             border_color=t.outline_variant, border_width=1,
             cross_align=Alignment.STRETCH, key=self.key,
             accessibility_role="group", accessibility_label=self.title or "Group",
@@ -700,6 +700,22 @@ class DisclosureGroup:
         )
         header.on_click = lambda _event=None: self._toggle()
         _attach_activate_key(header, lambda: self._toggle())
+        header.focus_ring_color = t.focus
+        header.focus_ring_width = 2.0
+        header.accessibility_actions = ("activate",)
+
+        def sync_header(interaction="idle"):
+            if interaction == "pressed":
+                header.background = t.surface_container_high
+            elif interaction == "hover":
+                header.background = t.surface_container
+            else:
+                header.background = t.surface_container_low
+
+        header.on_pointer_enter = lambda _event=None: sync_header("hover")
+        header.on_pointer_down = lambda _event=None: sync_header("pressed")
+        header.on_pointer_up = lambda _event=None: sync_header("hover")
+        header.on_pointer_leave = lambda _event=None: sync_header("idle")
         children = [header]
         if self.expanded:
             children.append(_node(self.content))

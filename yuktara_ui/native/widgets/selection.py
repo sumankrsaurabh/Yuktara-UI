@@ -122,6 +122,8 @@ class Checkbox:
             accessibility_hint="Toggle checkbox",
             on_click=None if self.disabled else self._toggle,
         )
+        node.focus_ring_color = None if self.disabled else self.theme.focus
+        node.focus_ring_width = 2
         if not self.disabled:
             _attach_activate_key(node, self._toggle)
         self._built_node = node
@@ -317,8 +319,9 @@ class Switch:
             accessibility_checked=self.checked,
             accessibility_disabled=self.disabled,
         )
-        track.focus_ring_color = t.focus
+        track.focus_ring_color = None if self.disabled else t.focus
         track.focus_ring_width = 2
+        track.accessibility_hint = "Toggle setting"
         if not self.disabled:
             _attach_activate_key(track, self._toggle)
         caption = _text_node(
@@ -560,6 +563,8 @@ class Slider:
             on_pointer_leave=None if self.disabled else self._pointer_up,
             on_key_down=None if self.disabled else self._key_down,
         )
+        node.focus_ring_color = self.theme.focus
+        node.focus_ring_width = 2
         node._slider_interaction_state = self._initial_interaction
         node.on_focus = lambda _event=None: self._animate_thumb(1.12)
         node.on_blur = lambda _event=None: self._animate_thumb(
@@ -599,6 +604,7 @@ class SegmentedControl:
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         self._nodes: dict[str, LayoutNode] = {}
+        self._built_root: LayoutNode | None = None
 
     def _select(self, option: str) -> None:
         if self.disabled or option == self.value:
@@ -606,9 +612,11 @@ class SegmentedControl:
         self.value = option
         for label, node in self._nodes.items():
             selected = label == option
-            node.background = self.theme.surface if selected else self.theme.surface_variant
+            node.background = self.theme.surface if selected else self.theme.surface_container
             node.text_color = self.theme.primary if selected else self.theme.foreground
             node.accessibility_selected = selected
+        if self._built_root is not None:
+            self._built_root.accessibility_value = option
         if self.on_change is not None:
             self.on_change(option)
 
@@ -656,7 +664,7 @@ class SegmentedControl:
                     horizontal=self.theme.space_4,
                     vertical=self.theme.space_3,
                 ),
-                background=self.theme.surface if selected else self.theme.surface_variant,
+                background=self.theme.surface if selected else self.theme.surface_container,
                 radius=self.theme.radius_small,
                 role="radio",
                 label=option,
@@ -670,25 +678,34 @@ class SegmentedControl:
                 self.theme.minimum_touch_target,
             )
             node.text_vertical_align = "center"
+            node.focus_ring_color = self.theme.focus
+            node.focus_ring_width = 2
             node.fit_background_to_content = True
             node.on_key_down = None if self.disabled else self._key_down
             self._nodes[option] = node
             nodes.append(node)
-        return LayoutNode.row(
+        root = LayoutNode.row(
             *nodes,
             spacing=r.space(1),
             padding=Insets.all(r.space(1)),
-            background=self.theme.surface_variant,
+            background=self.theme.surface_container,
             radius=self.theme.radius_medium,
             key=self.key,
             accessibility_role="radiogroup",
             accessibility_label="Selection",
+            accessibility_value=self.value or "",
+            accessibility_disabled=self.disabled,
             accessibility_orientation="horizontal",
         )
+        root.focus_ring_color = self.theme.focus
+        root.focus_ring_width = 2
+        self._built_root = root
+        return root
 
 
 @dataclass
 class RadioGroup:
+    """Accessible mutually-exclusive choice group with optional card rows."""
     options: Sequence[str]
     value: str | None = None
     on_change: Callable[[str], None] | None = None
@@ -696,6 +713,12 @@ class RadioGroup:
     disabled: bool = False
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    label: str | None = None
+    helper_text: str | None = None
+    error_text: str | None = None
+    descriptions: dict[str, str] = field(default_factory=dict)
+    card_style: bool = False
+    required: bool = False
 
     def __post_init__(self):
         if self.direction not in {"row", "column"}:
@@ -703,30 +726,73 @@ class RadioGroup:
         if isinstance(self.options, (str, bytes)):
             raise TypeError("RadioGroup options must be a sequence of strings")
         self.options = tuple(self.options)
-        if not self.options or any(not isinstance(opt, str) or not opt for opt in self.options):
+        if not self.options or any(not isinstance(opt, str) or not opt.strip() for opt in self.options):
             raise ValueError("RadioGroup requires non-empty string options")
         if len(set(self.options)) != len(self.options):
             raise ValueError("RadioGroup options must be unique")
         if self.value is not None and self.value not in self.options:
             raise ValueError("RadioGroup value must match an option")
-        if not isinstance(self.disabled, bool):
-            raise TypeError("RadioGroup disabled must be a boolean")
+        if not isinstance(self.disabled, bool) or not isinstance(self.card_style, bool) or not isinstance(self.required, bool):
+            raise TypeError("RadioGroup disabled, card_style and required must be booleans")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
+        if not isinstance(self.descriptions, dict):
+            raise TypeError("RadioGroup descriptions must be a mapping of option labels to descriptions")
+        unknown = set(self.descriptions) - set(self.options)
+        if unknown:
+            raise ValueError(f"Descriptions reference unknown options: {sorted(unknown)!r}")
+        if any(not isinstance(text, str) or not text.strip() for text in self.descriptions.values()):
+            raise ValueError("RadioGroup descriptions must be non-empty strings")
+        for name in ("label", "helper_text", "error_text"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{name} must be a non-empty string when provided")
         self._built_nodes: dict[str, LayoutNode] = {}
+        self._option_interactions = {}
+        self._built_root: LayoutNode | None = None
+        self._group_focused = False
+        self._active_option = self.value or self.options[0]
 
-    def _select(self, option: str) -> None:
-        if self.disabled or option == self.value:
+    def _sync_option_states(self):
+        if self._built_root is not None:
+            self._built_root.accessibility_value = self.value or ""
+        for option, node in self._built_nodes.items():
+            selected = option == self.value
+            interaction = self._option_interactions.get(option, "idle")
+            node.accessibility_selected = selected
+            root_keyboard_focus = (
+                self._group_focused and self._built_root is not None
+                and self._built_root.focus_visible
+            )
+            node.focus_visible = root_keyboard_focus and option == self._active_option
+            node.accessibility_focused = self._group_focused and option == self._active_option
+            if self.card_style:
+                if selected:
+                    node.background, node.border_color, node.border_width = self.theme.primary_soft, self.theme.primary, 2.0
+                elif interaction == "hover":
+                    node.background, node.border_color, node.border_width = self.theme.surface_container_low, self.theme.primary, 1.5
+                elif interaction == "pressed":
+                    node.background, node.border_color, node.border_width = self.theme.surface_container_high, self.theme.primary, 1.5
+                else:
+                    node.background, node.border_color, node.border_width = self.theme.surface, self.theme.outline_variant, 1.0
+            elif not selected:
+                node.background = self.theme.surface_container_low if interaction in {"hover", "pressed"} else None
+
+    def _select(self, option: str):
+        if self.disabled or option not in self.options:
+            return
+        self._active_option = option
+        if option == self.value:
+            self._sync_option_states()
             return
         self.value = option
-        for item, node in self._built_nodes.items():
-            node.accessibility_selected = item == option
+        self._sync_option_states()
         if self.on_change is not None:
             self.on_change(option)
 
-    def _key_down(self, event, current_option: str) -> bool:
+    def _key_down(self, event):
         key = getattr(event, "key", None)
         if self.disabled or key is None:
             return False
@@ -734,88 +800,143 @@ class RadioGroup:
         mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
         if not _unmodified(mod):
             return False
+        index = self.options.index(self._active_option)
         if code in (_KEY_LEFT, _KEY_UP):
-            step = -1
+            self._select(self.options[(index - 1) % len(self.options)])
         elif code in (_KEY_RIGHT, _KEY_DOWN):
-            step = 1
+            self._select(self.options[(index + 1) % len(self.options)])
         elif code == _KEY_HOME:
             self._select(self.options[0])
-            return True
         elif code == _KEY_END:
             self._select(self.options[-1])
-            return True
         elif code in _ACTIVATE_KEYS:
-            self._select(current_option)
-            return True
+            self._select(self._active_option)
         else:
             return False
-        base = self.value if self.value in self.options else current_option
-        index = self.options.index(base)
-        self._select(self.options[(index + step) % len(self.options)])
         return True
+
+    def _on_focus(self, _event=None):
+        self._group_focused = True
+        if self._built_root is not None:
+            self._built_root.accessibility_focused = False
+        self._sync_option_states()
+
+    def _on_blur(self, _event=None):
+        self._group_focused = False
+        self._sync_option_states()
 
     def build(self) -> LayoutNode:
         r = _rules(self.theme)
-        children = []
         self._built_nodes = {}
+        self._option_interactions = {}
+        children = []
+        if self.label:
+            children.append(_text_node(
+                self.label, color=self.theme.foreground, size=self.theme.type_body_medium,
+                weight="semibold", font=self.theme.font, role="text", label=self.label,
+            ))
+        if self.helper_text:
+            children.append(_text_node(
+                self.helper_text, color=self.theme.muted, size=self.theme.type_body_medium,
+                font=self.theme.font, role="text", label=self.helper_text,
+            ))
+
+        option_nodes = []
         for option in self.options:
             selected = option == self.value
-            select_option = (
-                None if self.disabled
-                else lambda _event=None, value=option: self._select(value)
-            )
+            def select_option(_event=None, value=option):
+                if self.disabled:
+                    return
+                self._select(value)
+                current = self._option_interactions.get(value)
+                self._option_interactions[value] = "hover" if current == "hover" else "idle"
+                self._sync_option_states()
+
+            if self.disabled:
+                select_option = None
             indicator = LayoutNode.box(
-                width=20,
-                height=20,
-                intrinsic_size=Size(20, 20),
+                width=20, height=20, intrinsic_size=Size(20, 20),
                 on_pointer_up=select_option,
             )
-            indicator.paint_callback = (
-                lambda renderer, target, value=option: self._paint_radio_indicator(
-                    renderer, target, value
-                )
-            )
-            label = _text_node(
+            indicator.paint_callback = lambda renderer, target, value=option: self._paint_radio_indicator(renderer, target, value)
+            label_node = _text_node(
                 option,
                 color=self.theme.disabled_text if self.disabled else self.theme.foreground,
-                size=self.theme.type_body_medium,
-                font=self.theme.font,
+                size=self.theme.type_body_medium, font=self.theme.font,
             )
-            label.on_pointer_up = select_option
+            description = self.descriptions.get(option)
+            option_text = LayoutNode.column(
+                label_node,
+                _text_node(
+                    description,
+                    color=self.theme.muted if not self.disabled else self.theme.disabled_text,
+                    size=self.theme.type_body_medium, font=self.theme.font,
+                ),
+                spacing=r.space(1), cross_align=Alignment.START,
+            ) if description else label_node
+            option_text.on_pointer_up = select_option
             node = LayoutNode.row(
-                indicator,
-                label,
+                indicator, option_text,
                 spacing=r.space(2),
+                padding=Insets.all(r.space(3)) if self.card_style else Insets.symmetric(horizontal=r.space(2), vertical=r.space(1)),
                 cross_align=Alignment.CENTER,
-                min_height=max(
-                    r.control_height("medium"),
-                    self.theme.control_height_medium,
-                    self.theme.minimum_touch_target,
-                ),
+                min_height=max(r.control_height("medium"), self.theme.control_height_medium, self.theme.minimum_touch_target),
                 radius=self.theme.radius_small,
-                focus_ring_color=self.theme.focus,
-                accessibility_role="radio",
-                accessibility_label=option,
-                accessibility_selected=selected,
+                background=(self.theme.primary_soft if selected else self.theme.surface) if self.card_style else None,
+                border_color=(self.theme.primary if selected else self.theme.outline_variant) if self.card_style else None,
+                border_width=(2.0 if selected else 1.0) if self.card_style else 0.0,
+                focus_ring_color=self.theme.focus, focus_ring_width=2.0,
+                accessibility_role="radio", accessibility_label=option,
+                accessibility_hint=description, accessibility_selected=selected,
                 accessibility_disabled=self.disabled,
-                on_click=None if self.disabled else (
-                    lambda _event, value=option: self._select(value)
-                ),
+                on_click=None if self.disabled else lambda _event=None, value=option: self._select(value),
             )
-            if not self.disabled:
-                node.on_key_down = lambda event, opt=option: self._key_down(event, opt)
+            node._radio_group_roving = True
             self._built_nodes[option] = node
-            children.append(node)
-        factory = LayoutNode.row if self.direction == "row" else LayoutNode.column
-        return factory(
-            *children,
-            spacing=r.space(3),
-            key=self.key,
-            accessibility_role="radiogroup",
-            accessibility_orientation="horizontal" if self.direction == "row" else "vertical",
-        )
+            self._option_interactions[option] = "idle"
+            if not self.disabled:
+                def set_interaction(state, value=option):
+                    self._option_interactions[value] = state
+                    self._sync_option_states()
+                def attach_option_events(target):
+                    target.on_pointer_enter = lambda _event=None, fn=set_interaction: fn("hover")
+                    target.on_pointer_leave = lambda _event=None, fn=set_interaction: fn("idle")
+                    target.on_pointer_down = lambda _event=None, fn=set_interaction: fn("pressed")
+                    if target is not indicator and target is not node and target.on_pointer_up is None:
+                        target.on_pointer_up = select_option
+                    for child in target.children:
+                        attach_option_events(child)
+                attach_option_events(node)
+            option_nodes.append(node)
 
-    def _paint_radio_indicator(self, renderer, node: LayoutNode, option: str) -> None:
+        factory = LayoutNode.row if self.direction == "row" else LayoutNode.column
+        has_field_copy = bool(self.label or self.helper_text or self.error_text)
+        if has_field_copy:
+            children.append(factory(*option_nodes, spacing=r.space(2)))
+        else:
+            children.extend(option_nodes)
+        if self.error_text:
+            children.append(_text_node(
+                self.error_text, color=self.theme.danger, size=self.theme.type_body_medium,
+                font=self.theme.font, role="text", label=self.error_text,
+            ))
+        root_factory = LayoutNode.column if has_field_copy else factory
+        root = root_factory(
+            *children, spacing=r.space(3), key=self.key,
+            accessibility_role="radiogroup", accessibility_label=self.label or "Selection",
+            accessibility_hint=self.helper_text,
+            accessibility_orientation="horizontal" if self.direction == "row" else "vertical",
+            accessibility_required=self.required, accessibility_invalid=bool(self.error_text),
+            accessibility_disabled=self.disabled,
+            on_key_down=None if self.disabled else self._key_down,
+            on_focus=self._on_focus, on_blur=self._on_blur,
+        )
+        root.focus_ring_width = 0.0
+        self._built_root = root
+        self._sync_option_states()
+        return root
+
+    def _paint_radio_indicator(self, renderer, node: LayoutNode, option: str):
         bounds = node.bounds
         center_x = bounds.x + bounds.width / 2
         center_y = bounds.y + bounds.height / 2
@@ -825,18 +946,13 @@ class RadioGroup:
         draw_circle = getattr(renderer, "draw_circle", None)
         if not callable(draw_circle):
             renderer.draw_rect(
-                center_x - radius,
-                center_y - radius,
-                radius * 2,
-                radius * 2,
+                center_x - radius, center_y - radius, radius * 2, radius * 2,
                 self.theme.disabled_surface if self.disabled else self.theme.surface,
                 radius=radius,
             )
             return
         draw_circle(
-            center_x,
-            center_y,
-            radius,
+            center_x, center_y, radius,
             self.theme.disabled_text if self.disabled else self.theme.outline,
             stroke_width=1.5,
         )

@@ -192,7 +192,10 @@ class ListTile:
             else (72 if self.subtitle is not None else 56)
         )
         tile_row.min_height = max(t.minimum_touch_target, tile_height)
-        tile_row.focus_ring_color = t.focus
+        tile_row.focus_ring_color = None
+        if clickable:
+            tile_row.focus_ring_color = t.focus
+            tile_row.focus_ring_width = 2.0
         if self.show_divider:
             def paint_divider(renderer, node: LayoutNode) -> None:
                 draw_rect = getattr(renderer, "draw_rect", None)
@@ -216,6 +219,33 @@ class ListTile:
                 last_event["ref"] = event
                 self.on_click(event)
 
+            pointer_state = {"hovered": False}
+
+            def sync_surface(interaction="idle") -> None:
+                # Selection is persistent and must not disappear while pressing.
+                if self.selected:
+                    tile_row.background = t.primary_soft
+                elif interaction == "hover":
+                    tile_row.background = t.surface_container_low
+                elif interaction == "pressed":
+                    tile_row.background = t.surface_container_high
+                else:
+                    tile_row.background = background
+
+            def pointer_enter(_event=None):
+                pointer_state["hovered"] = True
+                sync_surface("hover")
+
+            def pointer_leave(_event=None):
+                pointer_state["hovered"] = False
+                sync_surface("idle")
+
+            def pointer_down(_event=None):
+                sync_surface("pressed")
+
+            def pointer_up(_event=None):
+                sync_surface("hover" if pointer_state["hovered"] else "idle")
+
             def attach(node: LayoutNode) -> None:
                 if (
                     node is not tile_row
@@ -225,34 +255,22 @@ class ListTile:
                 ):
                     node.on_pointer_up = activate
                 if node.on_pointer_enter is None:
-                    node.on_pointer_enter = lambda _event=None: setattr(
-                        tile_row, "background", t.primary_soft
-                    )
+                    node.on_pointer_enter = pointer_enter
                 if node.on_pointer_down is None:
-                    node.on_pointer_down = lambda _event=None: setattr(
-                        tile_row, "background", t.secondary_soft
-                    )
+                    node.on_pointer_down = pointer_down
+                if node.on_pointer_up is None:
+                    node.on_pointer_up = pointer_up
                 if node.on_pointer_leave is None:
-                    node.on_pointer_leave = lambda _event=None: setattr(
-                        tile_row, "background", background
-                    )
+                    node.on_pointer_leave = pointer_leave
                 for child in node.children:
                     attach(child)
 
             attach(tile_row)
             tile_row.on_click = activate
-            tile_row.on_pointer_enter = lambda _event=None: setattr(
-                tile_row, "background", t.primary_soft
-            )
-            tile_row.on_pointer_down = lambda _event=None: setattr(
-                tile_row, "background", t.secondary_soft
-            )
-            tile_row.on_pointer_up = lambda _event=None: setattr(
-                tile_row, "background", background
-            )
-            tile_row.on_pointer_leave = lambda _event=None: setattr(
-                tile_row, "background", background
-            )
+            tile_row.on_pointer_enter = pointer_enter
+            tile_row.on_pointer_down = pointer_down
+            tile_row.on_pointer_up = pointer_up
+            tile_row.on_pointer_leave = pointer_leave
 
             def on_key(event) -> bool:
                 key = getattr(event, "key", None)
@@ -368,7 +386,7 @@ class AppBar:
 
 @dataclass
 class Card:
-    """Content container with semantic fills."""
+    """Themed content surface with optional accessible card interaction."""
     children: Sequence[object] = ()
     padding: float | Insets | None = None
     spacing: float | None = None
@@ -378,6 +396,11 @@ class Card:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     variant: str | None = None
     key: str | None = None
+    on_click: Callable[[object], None] | None = None
+    accessibility_label: str | None = None
+    accessibility_hint: str | None = None
+    selected: bool = False
+    disabled: bool = False
 
     VARIANTS = frozenset({"outlined", "filled", "flat", "elevated", "glass"})
 
@@ -386,6 +409,12 @@ class Card:
             raise ValueError(f"Unsupported card variant: {self.variant}")
         if not isinstance(self.bordered, bool):
             raise TypeError("Card bordered must be a boolean")
+        if not isinstance(self.selected, bool) or not isinstance(self.disabled, bool):
+            raise TypeError("Card selected and disabled must be booleans")
+        if self.on_click is not None and not callable(self.on_click):
+            raise TypeError("Card on_click must be callable")
+        if self.on_click is not None and not self.accessibility_label:
+            raise ValueError("Interactive cards require an accessibility_label")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         r = _rules(self.theme)
@@ -401,6 +430,7 @@ class Card:
 
     def build(self) -> LayoutNode:
         t = self.theme
+        r = _rules(t)
         variant = self.variant or ("outlined" if self.bordered else "flat")
         backgrounds = {
             "outlined": t.surface,
@@ -409,41 +439,128 @@ class Card:
             "elevated": t.surface_container_high,
             "glass": t.glass_surface,
         }
-        has_border = (
-            variant in {"outlined", "glass"}
-            if self.variant is not None else self.bordered
-        )
-        border_color = (
-            t.glass_border if variant == "glass" else
+        has_border = variant in {"outlined", "glass"} if self.variant is not None else self.bordered
+        border_color = t.glass_border if variant == "glass" else (
             t.outline_variant if self.variant is not None else t.border
         )
         border_width = 1.5 if variant == "glass" else 1 if has_border else 0
+        base_background = self.background if self.background is not None else backgrounds[variant]
+        base_radius = self.radius if self.radius is not None else nested_radius(
+            t.radius_extra_large if variant == "glass" else t.radius_small,
+            min(self.padding.top, self.padding.right, self.padding.bottom, self.padding.left),
+        )
+        card_children = [_node(child) for child in self.children]
+        if self.on_click is not None:
+            interactive_roles = {
+                "button", "checkbox", "switch", "radio", "slider",
+                "textbox", "combobox", "tab", "segment", "link",
+            }
+            def contains_interactive(target):
+                role = (target.accessibility_role or "").lower()
+                own_action = any(callable(getattr(target, name, None)) for name in (
+                    "on_click", "on_pointer_down", "on_pointer_up", "on_key_down",
+                ))
+                return own_action or role in interactive_roles or any(
+                    contains_interactive(child) for child in target.children
+                )
+            if any(contains_interactive(child) for child in card_children):
+                raise ValueError(
+                    "Clickable cards cannot contain nested interactive controls; "
+                    "use a non-clickable Card around independently interactive children"
+                )
+        if self.selected:
+            marker = _text_node(
+                "✓", color=t.on_primary, size=t.type_body_medium,
+                weight="semibold", font=t.font, align="center",
+            )
+            marker.position = "absolute"
+            marker.top = r.space(2)
+            marker.right = r.space(2)
+            marker.width = 22
+            marker.height = 22
+            marker.background = t.primary
+            marker.radius = t.radius_pill
+            marker.text_align = "center"
+            marker.text_vertical_align = "center"
+            marker.accessibility_hidden = True
+            card_children.append(marker)
         node = LayoutNode.column(
-            *[_node(child) for child in self.children],
+            *card_children,
             spacing=self.spacing,
             padding=self.padding,
-            background=self.background if self.background is not None else backgrounds[variant],
-            radius=(
-                    self.radius
-                    if self.radius is not None
-                    else nested_radius(
-                        t.radius_extra_large
-                        if variant == "glass"
-                        else t.radius_small,
-                        min(
-                            self.padding.top,
-                            self.padding.right,
-                            self.padding.bottom,
-                            self.padding.left,
-                        ),
-                    )
-                ),
-            border_color=border_color if has_border else None,
-                border_width=border_width,
+            background=t.primary_soft if self.selected else base_background,
+            radius=base_radius,
+            border_color=t.primary if self.selected else (border_color if has_border else None),
+            border_width=2.0 if self.selected else border_width,
             cross_align=Alignment.STRETCH,
             key=self.key,
-            accessibility_role="group",
+            accessibility_role="button" if self.on_click is not None else "group",
+            accessibility_label=self.accessibility_label,
+            accessibility_hint=self.accessibility_hint,
+            accessibility_disabled=self.disabled,
+            accessibility_selected=self.selected,
+            on_click=None if self.on_click is None or self.disabled else lambda event: self.on_click(event),
         )
+        node.focus_ring_color = None
+        if self.on_click is not None and not self.disabled:
+            node.focus_ring_color = t.focus
+            node.focus_ring_width = 2.0
+            state = {"hovered": False}
+
+            def sync(interaction="idle"):
+                if self.selected:
+                    node.background, node.border_color, node.border_width = t.primary_soft, t.primary, 2.0
+                elif interaction == "hover":
+                    node.background, node.border_color, node.border_width = t.surface_container_low, t.primary, 1.5
+                elif interaction == "pressed":
+                    node.background, node.border_color, node.border_width = t.surface_container_high, t.primary, 1.5
+                else:
+                    node.background = base_background
+                    node.border_color = border_color if has_border else None
+                    node.border_width = border_width
+
+            def pointer_enter(_event=None):
+                state["hovered"] = True
+                sync("hover")
+
+            def pointer_leave(_event=None):
+                state["hovered"] = False
+                sync("idle")
+
+            def pointer_down(_event=None):
+                sync("pressed")
+
+            def pointer_up(_event=None):
+                sync("hover" if state["hovered"] else "idle")
+
+            node.on_pointer_enter = pointer_enter
+            node.on_pointer_leave = pointer_leave
+            node.on_pointer_down = pointer_down
+            node.on_pointer_up = pointer_up
+
+            def attach_card_action(target):
+                role = (target.accessibility_role or "").lower()
+                interactive_roles = {
+                    "button", "checkbox", "switch", "radio", "slider",
+                    "textbox", "combobox", "tab", "segment", "link",
+                }
+                has_own_action = any(callable(getattr(target, name, None)) for name in (
+                    "on_click", "on_pointer_down", "on_pointer_up", "on_key_down",
+                ))
+                if target is not node and (has_own_action or role in interactive_roles):
+                    return
+                for child in target.children:
+                    attach_card_action(child)
+                if target is not node:
+                    target._card_action_parent = node
+                    target.on_click = lambda event: self.on_click(event)
+                    target.on_pointer_enter = pointer_enter
+                    target.on_pointer_leave = pointer_leave
+                    target.on_pointer_down = pointer_down
+                    target.on_pointer_up = pointer_up
+
+            for child in node.children:
+                attach_card_action(child)
         if variant == "glass":
             node.backdrop_blur = 18.0
         return node

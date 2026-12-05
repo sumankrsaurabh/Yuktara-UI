@@ -10,8 +10,9 @@ from typing import Callable, Sequence
 from ..design_rules import LayoutRules
 from ..layout import Alignment, Insets, LayoutNode, Size
 from ..theme import NativeTheme
+from ..colors import Color, apply_state_layer
 from ._base import _node, _text_node
-from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_UP, _unmodified
+from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_LEFT, _KEY_PAGE_DOWN, _KEY_PAGE_UP, _KEY_RIGHT, _KEY_UP, _unmodified
 from ._lucide import lucide_icon_node
 
 
@@ -19,10 +20,16 @@ def _rules(theme: NativeTheme) -> LayoutRules:
     return getattr(theme, "rules", LayoutRules())
 
 
-def _blend_argb(color: int, alpha: float) -> int:
-    return (
-        int(max(0, min(255, round(((color >> 24) & 0xFF) * alpha)))) << 24
-    ) | (color & 0xFFFFFF)
+def _state_layer_argb(base: int, content: int, state: str) -> int:
+    def color(value: int) -> Color:
+        return Color(
+            (value >> 16) & 0xFF,
+            (value >> 8) & 0xFF,
+            value & 0xFF,
+            (value >> 24) & 0xFF,
+        )
+
+    return apply_state_layer(color(base), color(content), state).to_argb()
 
 
 def _attach_activate_key(node: LayoutNode, callback: Callable[[], None] | None) -> None:
@@ -245,11 +252,11 @@ class Chip:
                     node.on_pointer_up = pill.on_click
                 if node.on_pointer_enter is None:
                     node.on_pointer_enter = lambda _event=None: set_background(
-                        _blend_argb(resting_background, 0.92)
+                        _state_layer_argb(resting_background, fg, "hover")
                     )
                 if node.on_pointer_down is None:
                     node.on_pointer_down = lambda _event=None: set_background(
-                        _blend_argb(resting_background, 0.82)
+                        _state_layer_argb(resting_background, fg, "pressed")
                     )
                 if node.on_pointer_leave is None:
                     node.on_pointer_leave = lambda _event=None: set_background(
@@ -262,10 +269,10 @@ class Chip:
             pill.on_pointer_enter = lambda _event=None: setattr(
                 pill,
                 "background",
-                _blend_argb(resting_background, 0.92),
+                _state_layer_argb(resting_background, fg, "hover"),
             )
             pill.on_pointer_down = lambda _event=None: setattr(
-                pill, "background", _blend_argb(resting_background, 0.82)
+                pill, "background", _state_layer_argb(resting_background, fg, "pressed")
             )
             pill.on_pointer_up = lambda _event=None: setattr(
                 pill, "background", resting_background
@@ -289,16 +296,25 @@ class ProgressBar:
     key: str | None = None
 
     def __post_init__(self):
+        numeric = (self.value, self.minimum, self.maximum)
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) for value in numeric):
+            raise TypeError("ProgressBar value, minimum and maximum must be finite numbers")
         if self.maximum <= self.minimum:
             raise ValueError("ProgressBar maximum must exceed minimum")
-        if not isfinite(self.value) or not (self.minimum <= self.value <= self.maximum):
+        if not (self.minimum <= self.value <= self.maximum):
             raise ValueError("ProgressBar value must be within minimum and maximum")
-        if self.width is not None and (
-            isinstance(self.width, bool)
-            or not isfinite(self.width)
-            or self.width <= 0
-        ):
-            raise ValueError("ProgressBar width must be positive")
+        for name, dimension in (("width", self.width), ("height", self.height)):
+            if dimension is not None and (
+                isinstance(dimension, bool)
+                or not isinstance(dimension, (int, float))
+                or not isfinite(dimension)
+                or dimension <= 0
+            ):
+                raise ValueError(f"ProgressBar {name} must be positive")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("ProgressBar label must be a non-empty accessible name")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("ProgressBar theme must be a NativeTheme instance")
         self._node: LayoutNode | None = None
 
     @property
@@ -306,6 +322,8 @@ class ProgressBar:
         return (self.value - self.minimum) / (self.maximum - self.minimum)
 
     def set_value(self, value: float) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+            raise ValueError("ProgressBar value must be a finite number")
         clamped = min(self.maximum, max(self.minimum, float(value)))
         self.value = clamped
         if self._node is not None:
@@ -442,6 +460,22 @@ class Accordion:
                 on_click=None if action is None else (lambda _e=None, fn=action: fn()),
             )
             _attach_activate_key(header, action)
+            if action is not None:
+                header.focus_ring_color = t.focus
+                header.focus_ring_width = 2.0
+                header.accessibility_actions = ("activate",)
+                header.on_pointer_enter = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container
+                )
+                header.on_pointer_down = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container_high
+                )
+                header.on_pointer_up = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container
+                )
+                header.on_pointer_leave = lambda _event=None, node=header: setattr(
+                    node, "background", t.surface_container_low
+                )
             section_children = [header]
             if is_open:
                 section_children.append(
@@ -591,6 +625,27 @@ class DataTable:
             elif row_idx == len(self.rows) - 1:
                 row_node.paint_callback = _paint_table_edge(square_top=True)
             _attach_activate_key(row_node, action)
+            if action is not None:
+                row_node.focus_ring_color = t.focus
+                row_node.focus_ring_width = 2.0
+                row_node.accessibility_actions = ("activate",)
+
+                def sync_row_surface(state="idle", node=row_node, index=row_idx):
+                    if self.selected_row == index:
+                        node.background = t.primary_soft
+                    elif state == "hover":
+                        node.background = t.surface_container_low
+                    elif state == "pressed":
+                        node.background = t.surface_container
+                    else:
+                        node.background = (
+                            t.surface if index % 2 == 0 else t.surface_container_lowest
+                        )
+
+                row_node.on_pointer_enter = lambda _event=None, sync=sync_row_surface: sync("hover")
+                row_node.on_pointer_down = lambda _event=None, sync=sync_row_surface: sync("pressed")
+                row_node.on_pointer_up = lambda _event=None, sync=sync_row_surface: sync("hover")
+                row_node.on_pointer_leave = lambda _event=None, sync=sync_row_surface: sync("idle")
             self._row_nodes.append(row_node)
             body_rows.append(row_node)
 
@@ -637,6 +692,20 @@ class ScrollView:
             raise ValueError("ScrollView height must be positive")
         if self.axis not in {"vertical", "horizontal"}:
             raise ValueError("ScrollView axis must be vertical or horizontal")
+        if isinstance(self.step, bool) or not isinstance(self.step, (int, float)):
+            raise TypeError("ScrollView step must be a finite positive number")
+        if not isfinite(self.step) or self.step <= 0:
+            raise ValueError("ScrollView step must be a finite positive number")
+        if self.width is not None and (
+            isinstance(self.width, bool)
+            or not isinstance(self.width, (int, float))
+            or not isfinite(self.width)
+            or self.width <= 0
+        ):
+            raise ValueError("ScrollView width must be a finite positive number")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("ScrollView theme must be a NativeTheme instance")
+        self.scroll_x: float = 0.0
         self.scroll_y: float = 0.0
         self._viewport: LayoutNode | None = None
 
@@ -644,18 +713,28 @@ class ScrollView:
         vp = self._viewport
         if vp is None:
             return
-        max_scroll = 0.0
-        if vp.children:
-            content_h = vp.children[0].bounds.height
-            max_scroll = max(0.0, content_h - vp.content_bounds.height)
-        self.scroll_y = max(0.0, min(max_scroll, self.scroll_y + delta_y))
-        vp.text_scroll_y = self.scroll_y
+        if isinstance(delta_y, bool) or not isinstance(delta_y, (int, float)) or not isfinite(delta_y):
+            raise ValueError("ScrollView delta must be a finite number")
+        if self.axis == "horizontal":
+            self.scroll_x = max(0.0, min(vp.max_scroll_x, self.scroll_x + delta_y))
+            vp.scroll_x = self.scroll_x
+        else:
+            self.scroll_y = max(0.0, min(vp.max_scroll_y, self.scroll_y + delta_y))
+            vp.scroll_y = self.scroll_y
 
     def _on_key(self, event) -> bool:
         key = getattr(event, "key", None)
         code = getattr(key, "keycode", key)
         mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
         if not _unmodified(mod):
+            return False
+        if self.axis == "horizontal":
+            if code == _KEY_RIGHT:
+                self.scroll_by(self.step)
+                return True
+            if code == _KEY_LEFT:
+                self.scroll_by(-self.step)
+                return True
             return False
         if code == _KEY_DOWN:
             self.scroll_by(self.step)
@@ -694,6 +773,8 @@ class ScrollView:
             key=self.key,
             accessibility_role="region",
             accessibility_label="Scrollable view",
+            accessibility_hint="Use arrow keys to scroll" if self.axis == "horizontal" else "Use arrow keys or Page Up and Page Down to scroll",
+            accessibility_orientation=self.axis,
             on_key_down=self._on_key,
         )
         self._viewport = vp

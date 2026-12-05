@@ -95,3 +95,34 @@ def test_list_detail_rejects_invalid_items_and_thresholds():
             items=(ListDetailItem("A", Label("A")),),
             min_expanded_width=0,
         )
+
+
+def test_list_detail_rows_share_focus_and_pointer_state_hierarchy():
+    from yuktara_ui.native import NativeTheme
+
+    theme = NativeTheme()
+    pane = ListDetailPane(
+        items=(
+            ListDetailItem("First", Label("First detail")),
+            ListDetailItem("Locked", Label("Locked detail"), disabled=True),
+        ),
+        theme=theme,
+    )
+    pane.build()
+    first = pane._item_nodes["First"]
+    locked = pane._item_nodes["Locked"]
+
+    assert first.focus_ring_color == theme.focus
+    assert first.focus_ring_width == 2.0
+    assert first.accessibility_actions == ("activate",)
+    first.on_pointer_enter(None)
+    assert first.background == theme.surface_container_low
+    first.on_pointer_down(None)
+    assert first.background == theme.surface_container_high
+    first.on_pointer_up(None)
+    assert first.background == theme.surface_container_low
+    first.on_pointer_leave(None)
+    assert first.background is None
+
+    assert locked.focus_ring_color is None
+    assert locked.on_click is None

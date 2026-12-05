@@ -9,6 +9,7 @@ This index groups the project references and feature guides by topic.
 - [Development log](../DEVELOPMENT_LOG.md) — implementation inventory and
   known limitations.
 - [Native changelog](../CHANGELOG-NATIVE.md) — cumulative native change history.
+- [Unified visual system](yuktara-clarity-visual-system.md) — fixed component hierarchy, anatomy, states, geometry, and redesign acceptance gates.
 - [Design language](yuktara-clarity-design-language.md) — Yuktara Clarity
   design principles and visual tokens.
 
@@ -50,6 +51,8 @@ This index groups the project references and feature guides by topic.
 - [Input events](native-input-events.md) — normalized event dispatch.
 - [Input components](native-input-components.md) — focusable and editable
   controls.
+- [Card and radio UX](native-card-radio-ux.md) — interactive card states and
+  accessible single-choice groups.
 - [Overlay components](native-overlay-components.md) — dialogs, menus and
   overlay behavior.
 

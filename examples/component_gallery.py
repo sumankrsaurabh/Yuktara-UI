@@ -178,6 +178,27 @@ class ComponentGallery(Composable):
                     card_variants,
                 ),
                 _sample(
+                    "Card interaction states",
+                    row(
+                        *(
+                            self._state_card(title, subtitle, **kwargs)
+                            for title, subtitle, kwargs in (
+                                ("Clickable", "Open project details", {
+                                    "on_click": lambda _event: None,
+                                    "accessibility_label": "Open project details",
+                                }),
+                                ("Selected", "Current workspace", {"selected": True}),
+                                ("Disabled", "Unavailable action", {
+                                    "on_click": lambda _event: None,
+                                    "accessibility_label": "Unavailable action",
+                                    "disabled": True,
+                                }),
+                            )
+                        ),
+                        spacing=12,
+                    ),
+                ),
+                _sample(
                     "Text styles",
                     Label("A clear headline", role="headline"),
                     RichText("Rich text keeps paragraph content native and selectable."),
@@ -260,6 +281,19 @@ class ComponentGallery(Composable):
         card.min_height = 104
         return card
 
+    @staticmethod
+    def _state_card(title, subtitle, **kwargs):
+        card = Card(
+            (Text(title, role="title"), Text(subtitle, role="caption")),
+            variant="outlined",
+            padding=14,
+            spacing=8,
+            **kwargs,
+        ).build()
+        card.weight = 1.0
+        card.min_height = 100
+        return card
+
     def _controls(self):
         return column(
             _section(
@@ -276,7 +310,21 @@ class ComponentGallery(Composable):
                     Checkbox("Enable notifications", checked=True),
                     Switch("Sync across devices", checked=True),
                 ),
-                _sample("Radio group", RadioGroup(("Daily", "Weekly", "Monthly"), value="Weekly")),
+                _sample(
+                    "Radio group · card style",
+                    RadioGroup(
+                        ("Daily", "Weekly", "Monthly"),
+                        value="Weekly",
+                        label="Billing frequency",
+                        helper_text="Choose one billing interval",
+                        descriptions={
+                            "Daily": "Flexible daily billing",
+                            "Weekly": "A balanced weekly plan",
+                            "Monthly": "One invoice each month",
+                        },
+                        card_style=True,
+                    ),
+                ),
                 _sample(
                     "Segmented control and dropdown",
                     SegmentedControl(("Day", "Week", "Month"), value="Week"),

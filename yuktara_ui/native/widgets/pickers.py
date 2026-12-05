@@ -280,6 +280,8 @@ class Calendar:
                 )
                 node.border_color = t.focus if focused else (t.on_primary if selected else t.primary) if today else None
                 node.border_width = 2 if focused else (1 if today else 0)
+                node.focus_ring_color = None if disabled else t.focus
+                node.focus_ring_width = 0 if disabled else 2
                 node.accessibility_focused = focused
                 node.on_key_down = None if disabled else (lambda event, value=day: self._day_key_down(event, value))
                 day_nodes.append(
@@ -324,6 +326,8 @@ class Calendar:
             accessibility_role="group",
             accessibility_label="Calendar",
         )
+        self._root.focus_ring_color = self.theme.focus
+        self._root.focus_ring_width = 2
         return self._root
 
 
@@ -600,6 +604,10 @@ class DatePicker:
             accessibility_expanded=self.is_open,
         )
         self._trigger.on_click = self._toggle
+        self._trigger.focus_ring_color = None if self.disabled else self.theme.focus
+        self._trigger.focus_ring_width = 0 if self.disabled else 2
+        self._trigger.accessibility_invalid = bool(self.error_text or self._validation_error)
+        self._trigger.accessibility_hint = self.error_text or self._validation_error or self.helper_text
         self._trigger.on_key_down = None if self.disabled else self._trigger_key_down
         children = []
         if self.label:

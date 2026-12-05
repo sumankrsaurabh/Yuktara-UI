@@ -69,6 +69,7 @@ class Dropdown:
             raise TypeError("theme must be a NativeTheme instance")
         self.is_open = False
         self._focused = False
+        self._hovered = False
         self._active_index = self.options.index(self.value) if self.value in self.options else 0
         self._root: LayoutNode | None = None
         self._header: LayoutNode | None = None
@@ -222,8 +223,8 @@ class Dropdown:
             active = index == self._active_index
             selected = option == self.value
             node.background = (
-                self.theme.primary_soft if active else
-                self.theme.surface_variant if selected else self.theme.surface
+                self.theme.surface_container if selected else
+                self.theme.primary_soft if active else self.theme.surface
             )
             node.accessibility_focused = active
             node.accessibility_selected = selected
@@ -272,8 +273,8 @@ class Dropdown:
                     vertical=_rules(self.theme).space(2),
                 ),
                 background=(
-                    self.theme.primary_soft if index == self._active_index else
-                    self.theme.surface_variant if selected else self.theme.surface
+                    self.theme.surface_container if selected else
+                    self.theme.primary_soft if index == self._active_index else self.theme.surface
                 ),
                 radius=self.theme.radius_small,
                 width=width,
@@ -365,8 +366,15 @@ class Dropdown:
         )
         self._header.accessibility_role_description = "Option selector"
         self._header.accessibility_actions = ("collapse", "expand", "set_value")
-        self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
+        self._header.border_color = (
+            self.theme.disabled_text if self.disabled else
+            self.theme.danger if self.error_text else self.theme.outline_variant
+        )
         self._header.border_width = 1
+        self._header.focus_ring_color = None if self.disabled else self.theme.focus
+        self._header.focus_ring_width = 2
+        self._header.accessibility_hint = self.error_text or self.helper_text
+        self._header.accessibility_invalid = self.error_text is not None
         self._header.accessibility_expanded = False
         self._header.on_key_down = None if self.disabled else self._key_down
         self._header.on_focus = self._focus
@@ -420,13 +428,19 @@ class Dropdown:
     def _blur(self, _event=None) -> None:
         self._focused = False
         if self._header is not None:
-            self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
-            self._header.border_width = 1
+            self._header.border_color = (
+                self.theme.disabled_text if self.disabled else
+                self.theme.danger if self.error_text else
+                self.theme.outline if self._hovered else self.theme.outline_variant
+            )
+            self._header.border_width = 2 if self.error_text and not self.disabled else 1
 
     def _pointer_enter(self, _event=None) -> None:
+        self._hovered = True
         if self._header is not None and not self.disabled and not self._focused:
             self._header.border_color = self.theme.danger if self.error_text else self.theme.outline
 
     def _pointer_leave(self, _event=None) -> None:
+        self._hovered = False
         if self._header is not None and not self.disabled and not self._focused:
             self._header.border_color = self.theme.danger if self.error_text else self.theme.outline_variant
