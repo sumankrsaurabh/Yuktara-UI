@@ -41,8 +41,6 @@ class MainDispatcher:
         if self._closed or not self._is_active():
             raise RuntimeError("main/UI dispatcher is not active")
         key = object()
-        with self._lock:
-            self._pending_keys.add(key)
 
         def deliver() -> None:
             with self._lock:
@@ -51,7 +49,15 @@ class MainDispatcher:
             if not closed and self._is_active():
                 callback()
 
-        self._scheduler.schedule(key, deliver)
+        with self._lock:
+            if self._closed or not self._is_active():
+                raise RuntimeError("main/UI dispatcher is not active")
+            self._pending_keys.add(key)
+            try:
+                self._scheduler.schedule(key, deliver)
+            except Exception:
+                self._pending_keys.discard(key)
+                raise
 
     def close(self) -> None:
         with self._lock:
@@ -138,7 +144,11 @@ class RuntimeDispatchers:
                         raise error
                     self.main.dispatch(raise_error)
             else:
-                self.main.dispatch(lambda result=result: on_result(result))
+                try:
+                    self.main.dispatch(lambda result=result: on_result(result))
+                except RuntimeError:
+                    # Runtime shutdown raced with task completion; discard stale UI work.
+                    return
 
         future.add_done_callback(completed)
         return future
