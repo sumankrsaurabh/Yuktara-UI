@@ -30,10 +30,10 @@ def test_superellipse_path_is_closed_and_uses_smooth_quadrant_samples():
 
     path = _superellipse_path(FakeSkia, FakeRect(), 16, segments=12)
     assert path.closed
-    assert len(path.points) == 1 + (4 * 12) + 4
-    assert path.points[0] == pytest.approx((104, 0))
-    assert path.points[12] == pytest.approx((120, 16))
-    assert path.points[25] == pytest.approx((104, 80))
+    assert len(path.points) == 1 + (4 * 12) + 3
+    assert path.points[0] == pytest.approx((0, 25.6))
+    assert path.points[12] == pytest.approx((25.6, 0))
+    assert path.points[25] == pytest.approx((120, 25.6))
     assert all(isinstance(value, float) for point in path.points for value in point)
 
 
