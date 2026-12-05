@@ -223,8 +223,8 @@ class Dropdown:
             active = index == self._active_index
             selected = option == self.value
             node.background = (
-                self.theme.primary_soft if active else
-                self.theme.surface_container if selected else self.theme.surface
+                self.theme.surface_container if selected else
+                self.theme.primary_soft if active else self.theme.surface
             )
             node.accessibility_focused = active
             node.accessibility_selected = selected
@@ -273,8 +273,8 @@ class Dropdown:
                     vertical=_rules(self.theme).space(2),
                 ),
                 background=(
-                    self.theme.primary_soft if index == self._active_index else
-                    self.theme.surface_variant if selected else self.theme.surface
+                    self.theme.surface_container if selected else
+                    self.theme.primary_soft if index == self._active_index else self.theme.surface
                 ),
                 radius=self.theme.radius_small,
                 width=width,
@@ -371,7 +371,7 @@ class Dropdown:
             self.theme.danger if self.error_text else self.theme.outline_variant
         )
         self._header.border_width = 1
-        self._header.focus_ring_color = self.theme.focus
+        self._header.focus_ring_color = None if self.disabled else self.theme.focus
         self._header.focus_ring_width = 2
         self._header.accessibility_hint = self.error_text or self.helper_text
         self._header.accessibility_invalid = self.error_text is not None
