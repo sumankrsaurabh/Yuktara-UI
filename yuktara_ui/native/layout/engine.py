@@ -137,7 +137,13 @@ class LayoutEngine:
 
     def _measure_text(self, node, constraints, resolved_width, resolved_height) -> Size:
         if self.text_measurer is None:
-            content = node.intrinsic_size
+            # Explicit line-height is a layout contract even when the optional
+            # Skia/HarfBuzz measurer is unavailable (e.g. lightweight tests).
+            # Preserve intrinsic width while honoring the declared line box.
+            content = Size(
+                node.intrinsic_size.width,
+                node.text_line_height or node.intrinsic_size.height,
+            )
         else:
             from ..typography import FontConfig
             config_for = getattr(self.text_measurer, "config_for", None)
