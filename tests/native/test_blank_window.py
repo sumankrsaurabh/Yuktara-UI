@@ -53,6 +53,7 @@ def test_text_composable_builds_a_heading_node():
 
 def test_component_gallery_covers_every_catalog_page():
     root = ComponentGallery().build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
     nodes = []
     pending = [root]
     while pending:
@@ -94,6 +95,7 @@ def test_gallery_fits_responsive_windows(width, height, variant):
 def test_gallery_navigation_changes_the_selected_page():
     gallery = ComponentGallery()
     root = gallery.build()
+    LayoutEngine().layout(root, Rect(0, 0, 1180, 820))
     pending = [root]
     nodes = []
     while pending:
