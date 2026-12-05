@@ -11,6 +11,7 @@ from typing import Callable
 from yuktara_ui import *  # noqa: F401,F403
 from yuktara_ui import __all__ as _native_all
 from yuktara_ui import composable as _composable
+from yuktara_ui.native.layout import LayoutNode as _LayoutNode
 from yuktara_ui.native.widgets.buttons import Button as _ButtonWidget
 from yuktara_ui.native.widgets.containers import column as _column
 from yuktara_ui.native.widgets.containers import row as _row
@@ -79,7 +80,17 @@ def screen(function=None, *, key: str | None = None):
     callable can be passed directly to run_app(), just like @composable.
     """
     def decorate(fn):
-        wrapped = _composable(fn)
+        def build_screen(*args, **kwargs):
+            node = fn(*args, **kwargs)
+            if not isinstance(node, _LayoutNode):
+                raise TypeError(
+                    f"Screen {fn.__name__} must return a LayoutNode; "
+                    "write 'return Column(...)' in the screen function."
+                )
+            return node
+
+        update_wrapper(build_screen, fn)
+        wrapped = _composable(build_screen)
         update_wrapper(wrapped, fn)
         if key is not None:
             def keyed_screen(*args, **kwargs):
