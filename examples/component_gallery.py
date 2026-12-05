@@ -169,6 +169,12 @@ class _DialogPreview:
         callback(())
 
 
+def _category_scroll(items):
+    view = ScrollView(row(*items, spacing=4, wrap=True), height=84).build()
+    view.key = "gallery-category-scroll"
+    return view
+
+
 class ComponentGallery(Composable):
     """Browse live examples of Yuktara UI's native components."""
 
@@ -740,7 +746,7 @@ class ComponentGallery(Composable):
             self._numbered_specimen(31, "Bottom navigation",
                 NavigationDrawer((NavigationItem("Home", icon="house"),
                                   NavigationItem("Search", icon="search"),
-                                  NavigationItem("Library", icon="library"),
+                                  NavigationItem("Library", icon="folder"),
                                   NavigationItem("Profile", icon="user")), selected="Home")),
             self._numbered_specimen(32, "Wizard steps",
                 ProgressSteps(("Account", "Review", "Finish"), current=1)),
@@ -1050,6 +1056,7 @@ class ComponentGallery(Composable):
                 ),
                 height=320,
             ).build()
+            view.key = "gallery-content-scroll"
             view.height = None
             view.weight = 1.0
             view.flex_basis = 0
@@ -1078,7 +1085,9 @@ class ComponentGallery(Composable):
             return column(
                 *header,
                 page_scroll(),
+                width="100%",
                 height="100%",
+                flex=1,
                 padding=16 if compact else 28,
                 spacing=12 if compact else 14,
             )
@@ -1092,10 +1101,7 @@ class ComponentGallery(Composable):
                 spacing=8,
                 cross_align=Alignment.CENTER,
             ),
-            ScrollView(
-                row(*compact_items, spacing=4, wrap=True),
-                height=84,
-            ),
+            _category_scroll(compact_items),
             Divider(),
             page_content(compact=True),
             width="100%",
