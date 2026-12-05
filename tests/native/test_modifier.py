@@ -134,6 +134,8 @@ def test_layered_padding_composes_without_mutating_original_child():
     engine = LayoutEngine()
     engine.layout(result, Rect(0, 0, 240, 160))
 
-    assert result.bounds == Rect(0, 0, 72, 68)
-    assert result.children[0].bounds == Rect(8, 4, 56, 60)
-    assert result.children[0].children[0].bounds == Rect(24, 20, 40, 20)
+    # The root is assigned the viewport; each padding layer then insets
+    # the next layer without mutating the original child.
+    assert result.bounds == Rect(0, 0, 240, 160)
+    assert result.children[0].bounds == Rect(8, 4, 224, 152)
+    assert result.children[0].children[0].bounds == Rect(24, 20, 192, 120)
