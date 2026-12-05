@@ -298,3 +298,59 @@ Run its regression suite with:
 ```bash
 pytest tests/native/test_adaptive_preview.py
 ```
+
+
+## Dynamic sizing and layered spacing
+
+The preferred sizing order is content/intrinsic size, then available parent
+space, then explicit constraints. Fixed dimensions are an opt-in, not the
+default for content-bearing controls.
+
+The native **Modifier** API supports these contracts:
+
+| Intent | Modifier |
+|---|---|
+| Fill available parent width or height | **.fill_max_width()**, **.fill_max_height()** |
+| Fill both parent content dimensions | **.fill_max_size()** |
+| Proportional space in a row or column | **.weight(1)** or **.weight(2, basis="25%")** |
+| Relative dimension | **.width("50%")**, **.height("100%")** |
+| Bound a fluid dimension | **.min_width(240).max_width(720)** |
+| Independent edge insets | **.padding(top=8, right=16, bottom=8, left=16)** |
+| Nested inset layers | **.padding(16).padding(horizontal=12, vertical=8)** |
+
+A numeric argument to the legacy fill_max_width(weight) and
+fill_max_size(weight) methods continues to mean flex weight for compatibility.
+New code should use weight(value) when proportional allocation is intended;
+no-argument fill methods express parent-relative sizing. Percentages resolve
+against a finite parent content extent. When the parent axis is unbounded, the
+engine falls back to intrinsic sizing rather than manufacturing an infinite
+size.
+
+### Spacing composition
+
+Treat each spacing layer as a separate geometric inset. For nested surfaces,
+if the child corner radius is known, derive the parent radius as:
+
+**R_parent = R_child + min(insets)**
+
+If the parent radius is known and the child radius must be derived:
+
+**R_child = max(R_parent - min(insets), R_min)**
+
+Use the smallest edge inset because it is the edge with the least geometric
+room. Clip the child to the parent surface. Do not add the same inset twice
+when a component already owns its internal padding.
+
+The 4px grid is a snapping preference for design tokens, not a reason to round
+measured text, fractional percentage allocations, or every runtime coordinate
+prematurely. Keep layout in logical units; snap final painted edges at the
+active display scale.
+
+### Adaptive quality checks
+
+Validate each meaningful screen at compact, medium, expanded and extra-large
+widths, plus short and tall height classes. Include at least one narrow
+resizable desktop window, one high-DPI scale, long localized strings, and
+larger text metrics. Check for clipping, overlap, inaccessible targets,
+unnecessary horizontal scrolling, and content columns that become too wide.
+Prefer reflow, wrapping, and pane changes over shrinking controls or text.
