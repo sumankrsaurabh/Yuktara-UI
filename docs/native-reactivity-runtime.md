@@ -31,11 +31,13 @@ with scheduler.batch():
 ```
 
 A standalone scheduler is synchronous by default. `NativeRuntime.start()` binds
-its scheduler to the thread that owns the native window. State changes on that
+its scheduler to the thread that owns the native window. State values are protected by per-state locks. State changes on that
 thread rebuild synchronously, including state read directly by `@composable`
 functions, and trigger layout and paint before returning. Worker-thread state
-changes queue work until the host calls `runtime.process_pending()` on the UI
-thread. `bind_state(..., apply=...)` callbacks are marshalled through the same
+changes are safe to publish; their scopes are invalidated and recomposed only
+when the owning UI thread calls `runtime.process_pending()`. Each composition
+scope is pinned to the thread that first composed it, and dirty scopes belonging
+to another window/thread are never drained by this runtime. `bind_state(..., apply=...)` callbacks are marshalled through the same
 scheduler. Calling `flush()` from a non-owner thread raises `RuntimeError`. If
 a scheduled callback raises, later callbacks from the drained batch remain
 queued for the next flush.
