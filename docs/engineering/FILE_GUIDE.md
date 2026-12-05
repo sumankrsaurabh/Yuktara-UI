@@ -271,3 +271,53 @@ The repository also includes font files and Lucide SVG icons under `yuktara_ui/n
 ## Important maintenance rule
 
 This file guide is an index, not permission to move files. The public API, imports, packaging configuration, runtime loading paths and tests must be updated together when a file is moved.
+
+## Runtime assets — complete inventory
+
+- `yuktara_ui/native/assets/fonts/OFL.txt` — Font license. Keep this with the font files.
+- `yuktara_ui/native/assets/fonts/README.md` — Explains the bundled asset family and its use.
+- `yuktara_ui/native/assets/fonts/YuktaraUISans-Bold.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISans-BoldItalic.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISans-Italic.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISans-Light.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISans-Medium.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISans-Regular.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISans-SemiBold.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISansDisplay-Bold.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISansDisplay-Medium.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISansDisplay-Regular.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/fonts/YuktaraUISansDisplay-SemiBold.otf` — Bundled OpenType font file used by the text renderer.
+- `yuktara_ui/native/assets/icons/lucide/activity.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/arrow-left.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/bell.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/calendar-days.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/check.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/chevron-down.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/chevron-left.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/chevron-right.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/chevron-up.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/circle-check.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/circle-x.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/circle.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/ellipsis.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/file-text.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/folder.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/house.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/info.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/layout-grid.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/LICENSE` — Upstream icon license. Keep this with the icon assets.
+- `yuktara_ui/native/assets/icons/lucide/menu.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/minus.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/NOTICE` — Upstream attribution notice for the icon assets.
+- `yuktara_ui/native/assets/icons/lucide/plus.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/refresh-cw.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/save.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/search.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/settings.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/trash.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/triangle-alert.svg` — Bundled Lucide vector icon available to the icon loader.
+- `yuktara_ui/native/assets/icons/lucide/x.svg` — Bundled Lucide vector icon available to the icon loader.
+
+## Coverage
+
+This inventory was generated from the GitHub repository tree on 5 December 2026. It includes source, tests, docs, examples, project configuration, workflows and runtime assets. Re-run the inventory when files are added or removed.
