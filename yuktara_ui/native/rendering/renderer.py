@@ -8,6 +8,7 @@ from math import cos, isfinite, pi, sin
 from typing import Any
 
 from ..core.typography import FontConfig, FontResolver
+from ..design_math import pixel_snap
 from ..._generated_design_tokens import TOKEN_COLOR_LIGHT_FOREGROUND
 from .backend import RendererCapabilities
 
@@ -147,6 +148,21 @@ class SkiaRenderer:
         self._svg_cache: OrderedDict[str, Any] = OrderedDict()
         self._max_cached_images = max_cached_images
         self._create_surface()
+
+    def _snap_rect(self, x: float, y: float, width: float, height: float):
+        """Snap rectangle edges to physical pixels without accumulating width error."""
+        sx = self.size.scale
+        sy = self.size.scale_y or self.size.scale
+        left = pixel_snap(x, sx)
+        top = pixel_snap(y, sy)
+        right = pixel_snap(x + width, sx)
+        bottom = pixel_snap(y + height, sy)
+        return left, top, max(0.0, right - left), max(0.0, bottom - top)
+
+    def _snap_point(self, x: float, y: float):
+        return pixel_snap(x, self.size.scale), pixel_snap(
+            y, self.size.scale_y or self.size.scale
+        )
 
     def _module(self):
         if self._skia is None:
@@ -288,6 +304,8 @@ class SkiaRenderer:
             raise ValueError("Rectangle dimensions and radius cannot be negative.")
         if width == 0 or height == 0:
             return
+        x, y, width, height = self._snap_rect(x, y, width, height)
+        radius = pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
         skia = self._module()
         paint = skia.Paint(AntiAlias=True, Color=color)
         rect = skia.Rect.MakeXYWH(x, y, width, height)
@@ -619,6 +637,7 @@ class SkiaRenderer:
             return
         x = _finite_number(x, "x")
         baseline_y = _finite_number(baseline_y, "baseline_y")
+        x, baseline_y = self._snap_point(x, baseline_y)
         skia = self._module()
         config = font or FontConfig()
         paint = skia.Paint(AntiAlias=True, Color=color)
@@ -796,6 +815,7 @@ class SkiaRenderer:
         y = _finite_number(y, "y")
         width = _finite_number(width, "width")
         height = _finite_number(height, "height")
+        x, y, width, height = self._snap_rect(x, y, width, height)
         skia = self._module()
         self._canvas.clipRect(skia.Rect.MakeXYWH(x, y, width, height))
 
@@ -812,6 +832,8 @@ class SkiaRenderer:
         if width == 0 or height == 0:
             self._canvas.clipRect(self._module().Rect.MakeEmpty())
             return
+        x, y, width, height = self._snap_rect(x, y, width, height)
+        radius = pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
         skia = self._module()
         rect = skia.Rect.MakeXYWH(x, y, width, height)
         clamped_radius = min(radius, width / 2.0, height / 2.0)
