@@ -95,12 +95,12 @@ class NativeTheme:
     scrim: int = tokens.TOKEN_COLOR_LIGHT_SCRIM
 
     # Soft rounded-rectangle scale; pills remain for capsule controls.
-    radius_extra_small: float = tokens.TOKEN_SHAPE_SM
-    radius_small: float = tokens.TOKEN_SHAPE_MD
-    radius_medium: float = tokens.TOKEN_SHAPE_LG
-    radius_large: float = tokens.TOKEN_SHAPE_XL
+    radius_extra_small: float = tokens.TOKEN_SHAPE_XS
+    radius_small: float = tokens.TOKEN_SHAPE_SM
+    radius_medium: float = tokens.TOKEN_SHAPE_MD
+    radius_large: float = tokens.TOKEN_SHAPE_LG
     radius_extra_large: float = tokens.TOKEN_SHAPE_XL
-    radius_2xl: float = tokens.TOKEN_SHAPE_XL
+    radius_2xl: float = tokens.TOKEN_SHAPE_XXL
     radius_pill: float = tokens.TOKEN_SHAPE_FULL
 
     # 4-point spacing scale
