@@ -384,6 +384,7 @@ class ListDetailPane:
                 on_click=None if action is None else (lambda _event=None, fn=action: fn()),
             )
             _attach_activate_key(node, action)
+            node.focus_ring_color = None
             if action is not None:
                 node.focus_ring_color = t.focus
                 node.focus_ring_width = 2.0
