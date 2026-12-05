@@ -61,7 +61,7 @@ from yuktara import *
 
 @screen
 def App():
-    Column(
+    return Column(
         Text("Hello, World!", title),
     )
 
