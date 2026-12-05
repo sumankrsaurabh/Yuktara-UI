@@ -7,6 +7,7 @@ from typing import Callable
 from ..design_rules import LayoutRules
 from ..layout import Insets, LayoutNode
 from ..core.theme import NativeTheme
+from ..visual_effects import GlassStyle, ShadowStyle
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,46 @@ class Modifier:
 
     def clip(self, radius: float = 0.0) -> Modifier:
         return self._then(lambda n, _t: _set(n, text_clip=True, radius=float(radius)))
+
+    def opacity(self, value: float) -> Modifier:
+        """Composite this node and its descendants with a shared alpha."""
+        return self._then(lambda n, _t: _set(n, opacity=float(value)))
+
+    def alpha(self, value: float) -> Modifier:
+        """Alias for opacity(), using the conventional alpha terminology."""
+        return self.opacity(value)
+
+    def shadow(
+        self, elevation: int | ShadowStyle = 1, *, color: object | None = None,
+    ) -> Modifier:
+        """Add a two-layer ambient/key shadow using the shared elevation model."""
+        style = elevation if isinstance(elevation, ShadowStyle) else ShadowStyle(
+            elevation=elevation, color=0xFF000000 if color is None else color,
+        )
+        if color is not None and isinstance(elevation, ShadowStyle):
+            raise ValueError("Pass color either in ShadowStyle or as a keyword, not both")
+        return self._then(lambda n, _t: _set(
+            n, shadow_elevation=style.elevation, shadow_color=style.color,
+        ))
+
+    def blur(self, sigma: float) -> Modifier:
+        """Blur the already-painted scene behind this node (backdrop blur)."""
+        return self._then(lambda n, _t: _set(backdrop_blur=float(sigma), clip_children=True))
+
+    def glass(self, style: GlassStyle | None = None, **kwargs) -> Modifier:
+        """Create a frosted-glass surface; blur gracefully degrades to tint/border."""
+        if style is not None and kwargs:
+            raise ValueError("Pass either a GlassStyle or glass keyword arguments")
+        resolved = style or GlassStyle(**kwargs)
+        return self._then(lambda n, _t: _set(
+            n,
+            backdrop_blur=resolved.blur,
+            background=resolved.tint,
+            border_color=resolved.border_color,
+            border_width=resolved.border_width,
+            radius=max(float(n.radius), resolved.radius),
+            clip_children=True,
+        ))
 
     # --- Interaction & Semantics ---
     def clickable(
