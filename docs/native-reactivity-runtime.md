@@ -40,6 +40,38 @@ scheduler. Calling `flush()` from a non-owner thread raises `RuntimeError`. If
 a scheduled callback raises, later callbacks from the drained batch remain
 queued for the next flush.
 
+## Main/UI and background dispatchers
+
+Yuktara follows the Compose threading model: the thread that starts the native
+runtime owns the window and is the **main/UI thread**. Composition,
+recomposition, state-driven tree reconciliation, layout, input dispatch,
+animation advancement and Skia drawing run on that thread. The UI thread is
+not a second application thread; it is the application's main thread.
+
+Expensive work is opt-in and runs on bounded worker pools. Use the runtime
+dispatchers to keep disk/network work on `io` and CPU-heavy work on
+`default`, then deliver the result to the main/UI thread:
+
+```python
+runtime.start()
+
+runtime.dispatchers.launch(
+    lambda: load_records_from_disk(),
+    dispatcher="io",
+    on_result=lambda records: records_state.__setattr__("value", records),
+    on_error=lambda error: show_error(str(error)),
+)
+```
+
+`runtime.dispatchers.main.dispatch(callback)` runs immediately when already
+on the main/UI thread and queues callbacks posted from workers. The SDL3 host
+drains queued callbacks through `process_pending()` before its next frame.
+Workers must return data; they must not mutate `LayoutNode`, renderer,
+dispatcher, overlay, or animation objects. State results are applied on the
+main/UI thread in the example above. The `io` pool is bounded at 8 workers;
+the `default` pool is bounded by `min(32, CPU count)`. Worker pools are
+closed with the runtime and recreated on a supported restart.
+
 ## Component lifecycle and retained-tree reconciliation
 
 A `Component` owns its builder, current `LayoutNode` and state subscriptions.
