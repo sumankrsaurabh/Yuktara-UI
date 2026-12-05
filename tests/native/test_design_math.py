@@ -60,3 +60,34 @@ def test_baseline_and_validation():
         control(36)
     with pytest.raises(ValueError):
         corner_extent(-1, 20, 20)
+
+@pytest.mark.parametrize(
+    ("value", "stroke", "scale", "expected"),
+    [
+        (2.2, 1, 1, 2.5),
+        (2.2, 2, 1, 2.0),
+        (2.2, 1, 2, 2.0),
+        (2.2, 0.5, 1, 2.0),
+    ],
+)
+def test_stroke_center_alignment_uses_physical_pixel_parity(value, stroke, scale, expected):
+    from yuktara_ui.native.design_math import pixel_snap_stroke
+
+    assert pixel_snap_stroke(value, stroke, scale) == pytest.approx(expected)
+
+
+def test_rectangle_snapping_aligns_edges_independently():
+    from yuktara_ui.native.design_math import pixel_snap_rect
+
+    assert pixel_snap_rect(0.24, 0.26, 10.24, 20.24, 2) == pytest.approx(
+        (0.0, 0.5, 10.5, 20.0)
+    )
+
+
+def test_pixel_geometry_rejects_invalid_dimensions():
+    from yuktara_ui.native.design_math import pixel_snap_rect, pixel_snap_stroke
+
+    with pytest.raises(ValueError):
+        pixel_snap_stroke(1, 0)
+    with pytest.raises(ValueError):
+        pixel_snap_rect(0, 0, -1, 10)

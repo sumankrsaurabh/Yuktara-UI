@@ -10,6 +10,19 @@ All values are logical pixels until the renderer maps them to device pixels.
 - Logical snapping: `snap(v) = U × round(v / U)`.
 - Device snapping: `pixel_snap(v, s) = round(v × s) / s`.
 
+## Device-pixel geometry
+
+For display scale s, snap logical coordinates with
+`pixel_snap(v, s) = round(v × s) / s`. Snap rectangle edges independently
+and derive dimensions from the snapped edges, rather than rounding x/y/width/
+height independently; this prevents one-pixel gaps from accumulated rounding.
+
+For a stroke of logical width w, compute its physical width
+`wₚ = w × s`. When wₚ is integral, align the stroke center to a half-pixel
+for odd physical widths and a whole pixel for even physical widths. Fractional
+physical widths use ordinary coordinate snapping. This keeps crisp 1 px
+strokes at 1× and 2× scales without distorting non-integral strokes.
+
 ## Control metrics
 
 Canonical heights are 32, 40 and 48 px. For a height H:
