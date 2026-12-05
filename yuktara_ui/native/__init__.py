@@ -57,6 +57,7 @@ __all__ += ["SemanticNode", "build_accessibility_tree", *_widget_exports]
 
 from .theme import NativeTheme
 from .design_math import pixel_snap_stroke, pixel_snap_rect
+from .colorspace import TonalPalette, generate_tonal_palette
 from .colors import (
     Appearance,
     BrandPalette,
@@ -65,6 +66,7 @@ from .colors import (
     ColorTheme,
     OKLCH,
     oklch_scale,
+    tonal_palette,
     CONTRAST_LARGE_UI,
     CONTRAST_TEXT,
     ContrastResult,
@@ -87,7 +89,7 @@ from .layout import (Alignment, Constraints, Insets, MainAxisAlignment, Point,
 from .modifier import Modifier
 __all__ += [
     "NativeTheme", "pixel_snap_stroke", "pixel_snap_rect", "Appearance", "BrandPalette", "Color", "ColorScheme", "ColorTheme",
-    "OKLCH", "oklch_scale",
+    "OKLCH", "oklch_scale", "tonal_palette", "TonalPalette", "generate_tonal_palette",
     "CONTRAST_LARGE_UI", "CONTRAST_TEXT", "ContrastResult", "Intent",
     "IntentColors", "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors",
     "apply_state_layer", "audit_contrast", "colors_for_scheme", "contrast_failures",
@@ -157,15 +159,3 @@ __all__ += ["PageSize", "PageMargins", "PageBreak", "DocumentParagraph",
 
 from .layout.surface_geometry import normalize_corner_radii, resolve_nested_radius
 __all__ += ["normalize_corner_radii", "resolve_nested_radius"]
-
-from .design_math import (
-    U, N, SIGMA, CONTROL_HEIGHTS, CARD_RADII, SPACING_STEPS,
-    SM, MD, LG, snap, pixel_snap, space, font_size, line_height,
-    tracking_em, control, corner_extent, inner_radius, baseline,
-)
-__all__ += [
-    "U", "N", "SIGMA", "CONTROL_HEIGHTS", "CARD_RADII", "SPACING_STEPS",
-    "SM", "MD", "LG", "snap", "pixel_snap", "space", "font_size",
-    "line_height", "tracking_em", "control", "corner_extent",
-    "inner_radius", "baseline",
-]
