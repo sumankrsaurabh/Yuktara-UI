@@ -678,7 +678,7 @@ class ComponentGallery(Composable):
             self._numbered_specimen(4, "Floating action button",
                 FloatingActionButton("Create", icon="plus")),
             self._numbered_specimen(5, "Danger button",
-                Alert("This action cannot be undone.", title="Delete project", variant="error")),
+                Alert("This action cannot be undone.", title="Delete project", variant="danger")),
             self._numbered_specimen(6, "Text link",
                 Text("Learn more  →", role="body")),
             self._numbered_specimen(7, "Number field with unit",
