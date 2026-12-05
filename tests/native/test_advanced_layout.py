@@ -85,8 +85,15 @@ def test_column_wraps_into_additional_columns():
     assert children[2].bounds == Rect(28, 0, 20, 40)
 
 
-def test_default_non_wrapping_stretch_behavior_is_preserved():
+def test_explicit_cross_axis_dimension_takes_precedence_over_stretch():
     child = box(40, 10)
+    root = column(child)
+    LayoutEngine().layout(root, Rect(0, 0, 100, 80))
+    assert child.bounds == Rect(0, 0, 40, 10)
+
+
+def test_unconstrained_cross_axis_dimension_stretches_to_parent():
+    child = LayoutNode("box", intrinsic_size=Size(40, 10))
     root = column(child)
     LayoutEngine().layout(root, Rect(0, 0, 100, 80))
     assert child.bounds == Rect(0, 0, 100, 10)
