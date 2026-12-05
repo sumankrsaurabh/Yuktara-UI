@@ -192,6 +192,7 @@ class ListTile:
             else (72 if self.subtitle is not None else 56)
         )
         tile_row.min_height = max(t.minimum_touch_target, tile_height)
+        tile_row.focus_ring_color = None
         if clickable:
             tile_row.focus_ring_color = t.focus
             tile_row.focus_ring_width = 2.0
