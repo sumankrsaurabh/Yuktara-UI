@@ -271,7 +271,7 @@ def test_skia_rasterizes_real_dropdown_active_and_selected_options(palette, sche
     options = root.children[1:]
     rendered = _render(root, theme, size=(160, 180))
 
-    expected_roles = ("surface", "primary_soft", "surface")
+    expected_roles = ("surface", "surface_container", "surface")
     for option, color_role in zip(options, expected_roles):
         expected = getattr(theme, color_role)
         assert option.background == expected
