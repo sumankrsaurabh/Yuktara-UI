@@ -67,3 +67,44 @@ def test_clickable_sets_enabled_callback_and_disabled_semantics():
     assert disabled.on_click is None
     assert disabled.accessibility_role == "link"
     assert disabled.accessibility_disabled is True
+
+def test_fill_max_width_defaults_to_parent_percentage_and_keeps_legacy_weight():
+    fluid = Modifier().fill_max_width().apply(LayoutNode("box"))
+    assert fluid.width == "100%"
+    assert fluid.weight == 0
+
+    legacy = Modifier().fill_max_width(2).apply(LayoutNode("box"))
+    assert legacy.width is None
+    assert legacy.weight == 2
+
+
+def test_percentage_sizing_resolves_against_parent_content_box():
+    child = Modifier().width("50%").min_width(72).max_width(120).apply(
+        LayoutNode("box", intrinsic_size=__import__("yuktara_ui.native", fromlist=["Size"]).Size(20, 10))
+    )
+    root = LayoutNode.row(child)
+    from yuktara_ui.native import LayoutEngine, Rect
+    LayoutEngine().layout(root, Rect(0, 0, 200, 40))
+    assert child.bounds.width == 100
+
+
+def test_padding_supports_independent_edges_and_nested_layers():
+    node = LayoutNode("box")
+    result = Modifier().padding(top=4, right=8, bottom=12, left=16).padding(
+        horizontal=2, vertical=3
+    ).apply(node)
+
+    assert result.padding == Insets.symmetric(horizontal=2, vertical=3)
+    assert result.children[0].padding == Insets(4, 8, 12, 16)
+    assert result.children[0].children == [node]
+
+
+def test_fill_max_size_and_explicit_weight_are_separate_apis():
+    filled = Modifier().fill_max_size().apply(LayoutNode("box"))
+    assert filled.width == "100%"
+    assert filled.height == "100%"
+    assert filled.weight == 0
+
+    weighted = Modifier().weight(2, basis="25%").apply(LayoutNode("box"))
+    assert weighted.weight == 2
+    assert weighted.flex_basis == "25%"
