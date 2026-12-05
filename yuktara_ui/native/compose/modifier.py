@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Callable
 
 from ..design_rules import LayoutRules
 from ..layout import Insets, LayoutNode
 from ..core.theme import NativeTheme
+from ..visual_effects import GlassStyle, ShadowStyle
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,50 @@ class Modifier:
     def clip(self, radius: float = 0.0) -> Modifier:
         return self._then(lambda n, _t: _set(n, text_clip=True, radius=float(radius)))
 
+    def opacity(self, value: float) -> Modifier:
+        """Composite this node and its descendants with a shared alpha."""
+        value = _effect_number(value, "opacity")
+        if value > 1.0:
+            raise ValueError("opacity must be between 0 and 1")
+        return self._then(lambda n, _t: _set(n, opacity=value))
+
+    def alpha(self, value: float) -> Modifier:
+        """Alias for opacity(), using the conventional alpha terminology."""
+        return self.opacity(value)
+
+    def shadow(
+        self, elevation: int | ShadowStyle = 1, *, color: object | None = None,
+    ) -> Modifier:
+        """Add a two-layer ambient/key shadow using the shared elevation model."""
+        style = elevation if isinstance(elevation, ShadowStyle) else ShadowStyle(
+            elevation=elevation, color=0xFF000000 if color is None else color,
+        )
+        if color is not None and isinstance(elevation, ShadowStyle):
+            raise ValueError("Pass color either in ShadowStyle or as a keyword, not both")
+        return self._then(lambda n, _t: _set(
+            n, shadow_elevation=style.elevation, shadow_color=style.color,
+        ))
+
+    def blur(self, sigma: float) -> Modifier:
+        """Blur the already-painted scene behind this node (backdrop blur)."""
+        sigma = _effect_number(sigma, "blur sigma")
+        return self._then(lambda n, _t: _set(backdrop_blur=sigma, clip_children=True))
+
+    def glass(self, style: GlassStyle | None = None, **kwargs) -> Modifier:
+        """Create a frosted-glass surface; blur gracefully degrades to tint/border."""
+        if style is not None and kwargs:
+            raise ValueError("Pass either a GlassStyle or glass keyword arguments")
+        resolved = style or GlassStyle(**kwargs)
+        return self._then(lambda n, _t: _set(
+            n,
+            backdrop_blur=resolved.blur,
+            background=resolved.tint,
+            border_color=resolved.border_color,
+            border_width=resolved.border_width,
+            radius=resolved.radius,
+            clip_children=True,
+        ))
+
     # --- Interaction & Semantics ---
     def clickable(
         self,
@@ -111,12 +157,28 @@ class Modifier:
         return self._then(apply)
 
     def apply(self, node: LayoutNode, theme: NativeTheme | None = None) -> LayoutNode:
+        if not isinstance(node, LayoutNode):
+            raise TypeError("Modifier.apply expects a LayoutNode; use Modifier.wrap for widgets")
         resolved_theme = theme or NativeTheme()
         current = node
         # Apply modifiers in chain order; later draw modifiers wrap earlier padding.
         for step in self._steps:
             current = step(current, resolved_theme)
         return current
+
+    def wrap(self, content: object, theme: NativeTheme | None = None) -> LayoutNode:
+        """Build a widget and apply this modifier chain in one operation."""
+        from ..widgets._base import _node
+        return self.apply(_node(content), theme)
+
+
+def _effect_number(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite number")
+    result = float(value)
+    if not isfinite(result) or result < 0.0:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return result
 
 
 def _set(node: LayoutNode, **attrs) -> LayoutNode:
