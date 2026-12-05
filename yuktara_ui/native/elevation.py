@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
-
 from .. import _generated_design_tokens as tokens
 
 
