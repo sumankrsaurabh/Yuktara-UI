@@ -359,25 +359,37 @@
     }
   },
   "shape": {
-    "none": {
-      "$type": "dimension",
-      "$value": "0px"
-    },
-    "sm": {
+    "xs": {
       "$type": "dimension",
       "$value": "4px"
     },
-    "md": {
+    "sm": {
       "$type": "dimension",
       "$value": "8px"
     },
-    "lg": {
+    "md": {
       "$type": "dimension",
       "$value": "12px"
     },
-    "xl": {
+    "lg": {
       "$type": "dimension",
       "$value": "16px"
+    },
+    "lg_plus": {
+      "$type": "dimension",
+      "$value": "20px"
+    },
+    "xl": {
+      "$type": "dimension",
+      "$value": "28px"
+    },
+    "xl_plus": {
+      "$type": "dimension",
+      "$value": "32px"
+    },
+    "xxl": {
+      "$type": "dimension",
+      "$value": "48px"
     },
     "full": {
       "$type": "dimension",
