@@ -73,16 +73,8 @@ class LayoutTreePainter:
                 and node.background_bounds.height > 0
                 else r
             )
-            if node.shadow_elevation > 0 and r.width > 0 and r.height > 0:
-                draw_shadow = getattr(self.renderer, "draw_shadow_rect", None)
-                if callable(draw_shadow):
-                    draw_shadow(
-                        background_bounds.x, background_bounds.y,
-                        background_bounds.width, background_bounds.height,
-                        level=node.shadow_elevation,
-                        radius=node.radius,
-                        shadow_color=apply_opacity(node.shadow_color, opacity),
-                    )
+            # Capture/blur the scene first. The component's own shadow must
+            # remain crisp and must not be fed back into its backdrop sample.
             if node.backdrop_blur > 0 and r.width > 0 and r.height > 0:
                 blur_backdrop = getattr(self.renderer, "draw_backdrop_blur", None)
                 if callable(blur_backdrop):
@@ -93,6 +85,16 @@ class LayoutTreePainter:
                         background_bounds.height,
                         sigma=node.backdrop_blur,
                         radius=node.radius,
+                    )
+            if node.shadow_elevation > 0 and r.width > 0 and r.height > 0:
+                draw_shadow = getattr(self.renderer, "draw_shadow_rect", None)
+                if callable(draw_shadow):
+                    draw_shadow(
+                        background_bounds.x, background_bounds.y,
+                        background_bounds.width, background_bounds.height,
+                        level=node.shadow_elevation,
+                        radius=node.radius,
+                        shadow_color=apply_opacity(node.shadow_color, opacity),
                     )
             if node.background is not None and r.width > 0 and r.height > 0:
                 self.renderer.draw_rect(
