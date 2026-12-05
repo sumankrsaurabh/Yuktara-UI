@@ -270,6 +270,58 @@ class SkiaRenderer:
     def clear(self, color: int = 0xFFFFFFFF) -> None:
         self._canvas.clear(color)
 
+    def draw_shadow_rect(
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        *,
+        level: int,
+        radius: float = 0.0,
+        shadow_color: int = 0xFF000000,
+    ) -> None:
+        """Paint the shared two-layer elevation shadow behind a superellipse."""
+        from ..elevation import Elevation
+
+        x = _finite_number(x, "x")
+        y = _finite_number(y, "y")
+        width = _finite_number(width, "width")
+        height = _finite_number(height, "height")
+        radius = _finite_number(radius, "radius")
+        if width < 0 or height < 0 or radius < 0:
+            raise ValueError("Shadow geometry cannot be negative.")
+        if width == 0 or height == 0:
+            return
+        spec = Elevation.from_level(level)
+        if not spec.layers:
+            return
+        skia = self._module()
+        rect = skia.Rect.MakeXYWH(x, y, width, height)
+        clamped_radius = min(radius, width / 2.0, height / 2.0)
+        path = _superellipse_path(skia, rect, clamped_radius) if clamped_radius else None
+        base_alpha = (int(shadow_color) >> 24) & 0xFF
+        rgb = int(shadow_color) & 0x00FFFFFF
+        for layer in spec.layers:
+            alpha = round(base_alpha * layer.alpha)
+            if alpha <= 0:
+                continue
+            paint = skia.Paint(AntiAlias=True, Color=(alpha << 24) | rgb)
+            blur = skia.MaskFilter.MakeBlur(
+                skia.BlurStyle.kNormal_BlurStyle, layer.sigma
+            )
+            paint.setMaskFilter(blur)
+            self._canvas.save()
+            try:
+                if layer.offset_y:
+                    self._canvas.translate(0.0, layer.offset_y)
+                if path is not None:
+                    self._canvas.drawPath(path, paint)
+                else:
+                    self._canvas.drawRect(rect, paint)
+            finally:
+                self._canvas.restore()
+
     def draw_rect(
         self,
         x: float,
