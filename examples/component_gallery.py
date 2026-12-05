@@ -918,10 +918,11 @@ class ComponentGallery(Composable):
             Text(PAGE_DESCRIPTIONS[page], role="caption"),
             scroll_view,
             height="100%",
-            flex=1,
             padding=28,
             spacing=14,
         )
+        content.weight = 1.0
+        content.flex_basis = 0
         return row(
             sidebar,
             Divider(vertical=True),
