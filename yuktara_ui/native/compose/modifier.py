@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Callable
 
 from ..design_rules import LayoutRules
@@ -74,7 +75,10 @@ class Modifier:
 
     def opacity(self, value: float) -> Modifier:
         """Composite this node and its descendants with a shared alpha."""
-        return self._then(lambda n, _t: _set(n, opacity=float(value)))
+        value = _effect_number(value, "opacity")
+        if value > 1.0:
+            raise ValueError("opacity must be between 0 and 1")
+        return self._then(lambda n, _t: _set(n, opacity=value))
 
     def alpha(self, value: float) -> Modifier:
         """Alias for opacity(), using the conventional alpha terminology."""
@@ -95,7 +99,8 @@ class Modifier:
 
     def blur(self, sigma: float) -> Modifier:
         """Blur the already-painted scene behind this node (backdrop blur)."""
-        return self._then(lambda n, _t: _set(backdrop_blur=float(sigma), clip_children=True))
+        sigma = _effect_number(sigma, "blur sigma")
+        return self._then(lambda n, _t: _set(backdrop_blur=sigma, clip_children=True))
 
     def glass(self, style: GlassStyle | None = None, **kwargs) -> Modifier:
         """Create a frosted-glass surface; blur gracefully degrades to tint/border."""
@@ -158,6 +163,15 @@ class Modifier:
         for step in self._steps:
             current = step(current, resolved_theme)
         return current
+
+
+def _effect_number(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite number")
+    result = float(value)
+    if not isfinite(result) or result < 0.0:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return result
 
 
 def _set(node: LayoutNode, **attrs) -> LayoutNode:
