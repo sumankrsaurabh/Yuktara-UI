@@ -6,7 +6,7 @@ uses the Björn Ottosson OKLab matrices and chroma reduction for sRGB gamut mapp
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import cos, pi, sin
+from math import atan2, cos, degrees, isfinite, pi, sin
 
 
 def _linear_to_srgb(value: float) -> float:
@@ -42,6 +42,8 @@ class OKLCH:
     alpha: float = 1.0
 
     def __post_init__(self) -> None:
+        if any(not isfinite(value) for value in (self.lightness, self.chroma, self.hue, self.alpha)):
+            raise ValueError("OKLCH components must be finite")
         if not 0.0 <= self.lightness <= 1.0:
             raise ValueError("lightness must be in 0..1")
         if not 0.0 <= self.chroma <= 0.5:
@@ -88,17 +90,61 @@ class OKLCH:
         a = 1.9779984951*l_ - 2.4285922050*m_ + 0.4505937099*s_
         bb = 0.0259040371*l_ + 0.7827717662*m_ - 0.8086757660*s_
         chroma = (a*a + bb*bb) ** 0.5
-        hue = (0.0 if chroma < 1e-9 else __import__("math").degrees(__import__("math").atan2(bb, a))) % 360
+        hue = (0.0 if chroma < 1e-9 else degrees(atan2(bb, a))) % 360
         return cls(L, chroma, hue, alpha / 255)
 
 
 def oklch_scale(hue: float, chroma: float, lightness: tuple[float, ...]) -> tuple[str, ...]:
     """Build a perceptually ordered sRGB-safe palette from OKLCH coordinates."""
-    if any(not 0.0 <= value <= 1.0 for value in lightness):
-        raise ValueError("palette lightness values must be in 0..1")
+    if not isfinite(hue) or not isfinite(chroma):
+        raise ValueError("hue and chroma must be finite")
+    if not 0.0 <= chroma <= 0.5:
+        raise ValueError("chroma must be in 0..0.5")
+    if any(not isfinite(value) or not 0.0 <= value <= 1.0 for value in lightness):
+        raise ValueError("palette lightness values must be finite and in 0..1")
     if tuple(sorted(lightness)) != lightness:
         raise ValueError("palette lightness values must be ascending")
     return tuple(OKLCH(L, chroma, hue).to_hex() for L in lightness)
 
 
-__all__ = ["OKLCH", "oklch_scale"]
+@dataclass(frozen=True, slots=True)
+class TonalPalette:
+    """A reusable OKLCH hue/chroma pair that derives tones 0..100 on demand."""
+
+    hue: float
+    chroma: float
+
+    def __post_init__(self) -> None:
+        if not isfinite(self.hue) or not isfinite(self.chroma):
+            raise ValueError("palette hue and chroma must be finite")
+        if not 0.0 <= self.chroma <= 0.5:
+            raise ValueError("palette chroma must be in 0..0.5")
+
+    def tone(self, tone: int) -> str:
+        """Return an sRGB-gamut-mapped hex color for a perceptual tone 0..100."""
+        if isinstance(tone, bool) or not isinstance(tone, int) or not 0 <= tone <= 100:
+            raise ValueError("tone must be an integer in 0..100")
+        return OKLCH(tone / 100.0, self.chroma, self.hue).to_hex()
+
+    def scale(self, tones: tuple[int, ...] = tuple(range(0, 101, 10))) -> dict[int, str]:
+        """Generate a tone-keyed palette; input tones must be unique and ascending."""
+        if not tones or any(
+            isinstance(tone, bool) or not isinstance(tone, int) or not 0 <= tone <= 100
+            for tone in tones
+        ):
+            raise ValueError("tones must be non-empty integers in 0..100")
+        if tuple(sorted(set(tones))) != tones:
+            raise ValueError("tones must be unique and ascending")
+        return {tone: self.tone(tone) for tone in tones}
+
+
+def generate_tonal_palette(
+    hue: float,
+    chroma: float,
+    tones: tuple[int, ...] = tuple(range(0, 101, 10)),
+) -> dict[int, str]:
+    """Generate an sRGB-safe OKLCH tonal palette with deterministic tone keys."""
+    return TonalPalette(hue, chroma).scale(tones)
+
+
+__all__ = ["OKLCH", "TonalPalette", "generate_tonal_palette", "oklch_scale"]
