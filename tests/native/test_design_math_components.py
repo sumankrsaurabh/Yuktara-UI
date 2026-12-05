@@ -20,7 +20,7 @@ def test_button_uses_canonical_control_metrics(size, height, font, radius, pad_x
     assert node.font_size == font
     assert node.padding.left == pad_x
     assert node.padding.top == pad_y
-    assert node.min_height == max(height, 44)
+    assert node.min_height == max(height, 48)
 
 
 def test_text_field_uses_medium_control_metrics_by_default():
