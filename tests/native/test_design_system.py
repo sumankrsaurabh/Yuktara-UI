@@ -531,7 +531,7 @@ def test_skia_renderer_draws_rounded_radial_gradient():
     assert calls[0][1][2] == list(colors)
     assert calls[1][0] == "superellipse"
     assert calls[1][1][0] == pytest.approx((97.2, 20))
-    assert len(calls[1][1]) > 40
+    assert len(calls[1][1]) == 40
     assert calls[1][2] == calls[0][1]
 
 
