@@ -36,9 +36,10 @@ def _attach_button_interactions(
     inactive: bool,
     on_key: Callable,
 ) -> None:
-    node.focus_ring_color = theme.focus
     if inactive:
+        node.focus_ring_color = None
         return
+    node.focus_ring_color = theme.focus
 
     def argb_color(value: int) -> Color:
         return Color(
@@ -346,7 +347,7 @@ class IconButton:
             accessibility_label=self.label,
             accessibility_disabled=self.disabled,
         )
-        node.focus_ring_color = theme.focus
+        node.focus_ring_color = None if self.disabled else theme.focus
         if not self.disabled:
             def on_key(event) -> bool:
                 key = getattr(event, "key", None)
