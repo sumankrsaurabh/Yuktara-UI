@@ -458,6 +458,19 @@ def test_skia_renderer_draws_rounded_radial_gradient():
         def MakeXYWH(*args):
             return args
 
+    class Path:
+        def __init__(self):
+            self.points = []
+
+        def moveTo(self, x, y):
+            self.points.append((x, y))
+
+        def lineTo(self, x, y):
+            self.points.append((x, y))
+
+        def close(self):
+            pass
+
     class Point:
         def __init__(self, x, y):
             self.x, self.y = x, y
@@ -470,8 +483,8 @@ def test_skia_renderer_draws_rounded_radial_gradient():
             return result
 
     class Canvas:
-        def drawRoundRect(self, rect, rx, ry, paint):
-            calls.append(("round_rect", rect, rx, ry, paint.shader))
+        def drawPath(self, path, paint):
+            calls.append(("superellipse", path.points, paint.shader))
 
     class FakeSkia:
         class TileMode:
