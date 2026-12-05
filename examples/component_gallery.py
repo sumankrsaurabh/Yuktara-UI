@@ -894,17 +894,19 @@ class ComponentGallery(Composable):
             padding=14,
         )
 
-        scroll_view = ScrollView(
-            column(
-                self._page(page),
-                spacing=16,
-                padding=4,
-            ),
-            height=320,
-        ).build()
-        scroll_view.height = None
-        scroll_view.weight = 1.0
-        scroll_view.flex_basis = 0
+        def page_scroll():
+            view = ScrollView(
+                column(
+                    self._page(page),
+                    spacing=16,
+                    padding=4,
+                ),
+                height=320,
+            ).build()
+            view.height = None
+            view.weight = 1.0
+            view.flex_basis = 0
+            return view
 
         def page_content(*, compact: bool):
             header = [
@@ -928,7 +930,7 @@ class ComponentGallery(Composable):
             ]
             return column(
                 *header,
-                scroll_view,
+                page_scroll(),
                 height="100%",
                 padding=16 if compact else 28,
                 spacing=12 if compact else 14,
