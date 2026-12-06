@@ -53,6 +53,41 @@ class Path:
             raise TypeError("Path commands must be a tuple")
 
 
+
+@dataclass(frozen=True, slots=True)
+class LinearGradient:
+    """Portable multi-stop linear gradient for rectangular surfaces."""
+    colors: tuple[int, ...]
+    vertical: bool = False
+
+    def __post_init__(self):
+        if not isinstance(self.colors, tuple) or len(self.colors) < 2:
+            raise ValueError("LinearGradient requires at least two ARGB colors")
+        if any(isinstance(color, bool) or not isinstance(color, int) or not 0 <= color <= 0xFFFFFFFF for color in self.colors):
+            raise ValueError("Gradient colors must be 32-bit ARGB integers")
+        if not isinstance(self.vertical, bool):
+            raise TypeError("vertical must be a boolean")
+
+
+@dataclass(frozen=True, slots=True)
+class RadialGradient:
+    """Portable radial gradient centered in logical canvas coordinates."""
+    colors: tuple[int, ...]
+    center_x: float
+    center_y: float
+    radius: float
+
+    def __post_init__(self):
+        if not isinstance(self.colors, tuple) or len(self.colors) < 2:
+            raise ValueError("RadialGradient requires at least two ARGB colors")
+        if any(isinstance(color, bool) or not isinstance(color, int) or not 0 <= color <= 0xFFFFFFFF for color in self.colors):
+            raise ValueError("Gradient colors must be 32-bit ARGB integers")
+        _number(self.center_x, "center_x")
+        _number(self.center_y, "center_y")
+        _number(self.radius, "radius", nonnegative=True)
+        if self.radius == 0:
+            raise ValueError("RadialGradient radius must be positive")
+
 @dataclass(frozen=True, slots=True)
 class Paint:
     """Portable fill/stroke style for custom vector drawing."""
@@ -112,6 +147,22 @@ class CanvasContext:
         else:
             self.__renderer.draw_stroke_rect(x, y, width, height, paint.color,
                                              stroke_width=paint.stroke_width, radius=radius)
+
+    def draw_linear_gradient_rect(self, x, y, width, height, gradient: LinearGradient, *, radius=0):
+        if not isinstance(gradient, LinearGradient):
+            raise TypeError("gradient must be a LinearGradient")
+        self.__renderer.draw_linear_gradient_rect(
+            x, y, width, height, gradient.colors,
+            vertical=gradient.vertical, radius=radius,
+        )
+
+    def draw_radial_gradient_rect(self, x, y, width, height, gradient: RadialGradient, *, radius=0):
+        if not isinstance(gradient, RadialGradient):
+            raise TypeError("gradient must be a RadialGradient")
+        self.__renderer.draw_radial_gradient_rect(
+            x, y, width, height, gradient.center_x, gradient.center_y,
+            gradient.radius, gradient.colors, radius=radius,
+        )
 
     def draw_line(self, x1, y1, x2, y2, paint: Paint):
         self._check_paint(paint)
@@ -190,4 +241,4 @@ class CustomPaint:
         return node
 
 
-__all__ = ["CanvasContext", "CustomPaint", "Paint", "Path"]
+__all__ = ["CanvasContext", "CustomPaint", "LinearGradient", "Paint", "Path", "RadialGradient"]
