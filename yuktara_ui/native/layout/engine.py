@@ -577,6 +577,8 @@ class LayoutEngine:
     def _arrange_aligned(self, child, area, align):
         size = child.measured_size
         align = child.align_self or align
+        horizontal = child.align_horizontal or align
+        vertical = child.align_vertical or align
         min_width, max_width, min_height, max_height = self._child_limits(child, area)
         if align == Alignment.STRETCH:
             # Fill only unconstrained axes. Explicit pixel/percentage sizes are
@@ -592,11 +594,15 @@ class LayoutEngine:
         else:
             width = _clamp(min(size.width, area.width), min_width, max_width)
             height = _clamp(min(size.height, area.height), min_height, max_height)
-        x = area.x if align in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
-            area.x + (area.width - width) / 2 if align == Alignment.CENTER else area.right - width
+        if horizontal == Alignment.STRETCH:
+            width = _clamp(area.width if child.width is None else size.width, min_width, max_width)
+        if vertical == Alignment.STRETCH:
+            height = _clamp(area.height if child.height is None else size.height, min_height, max_height)
+        x = area.x if horizontal in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
+            area.x + (area.width - width) / 2 if horizontal == Alignment.CENTER else area.right - width
         )
-        y = area.y if align in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
-            area.y + (area.height - height) / 2 if align == Alignment.CENTER else area.bottom - height
+        y = area.y if vertical in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
+            area.y + (area.height - height) / 2 if vertical == Alignment.CENTER else area.bottom - height
         )
         self.arrange(child, Rect(x, y, width, height))
 
