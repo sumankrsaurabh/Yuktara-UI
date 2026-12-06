@@ -29,6 +29,12 @@ class FakeRenderer:
     def draw_linear_gradient_rect(self, *args, **kwargs):
         self.calls.append(("linear_gradient", args, kwargs))
 
+    def draw_gradient_path(self, *args, **kwargs):
+        self.calls.append(("gradient_path", args, kwargs))
+
+    def clip_path(self, *args):
+        self.calls.append(("clip_path", args, {}))
+
     def draw_radial_gradient_rect(self, *args, **kwargs):
         self.calls.append(("radial_gradient", args, kwargs))
 
@@ -202,3 +208,30 @@ def test_clipped_rect_scope_restores_after_exception():
             raise ValueError("stop")
 
     assert [call[0] for call in renderer.calls] == ["save", "clip", "restore"]
+
+
+def test_linear_gradient_supports_explicit_vector_endpoints():
+    gradient = LinearGradient((0xFF000000, 0xFFFFFFFF), start=(10, 20), end=(90, 60))
+    renderer = FakeRenderer()
+    CanvasContext(renderer, None).draw_linear_gradient_rect(0, 0, 100, 50, gradient)
+    assert renderer.calls[0][2]["start"] == (10, 20)
+    assert renderer.calls[0][2]["end"] == (90, 60)
+
+
+def test_gradient_path_and_scoped_path_clip_dispatch():
+    renderer = FakeRenderer()
+    canvas = CanvasContext(renderer, None)
+    path = Path().move_to(0, 0).line_to(30, 0).line_to(15, 20).close()
+    canvas.draw_gradient_path(path, LinearGradient((0xFF000000, 0xFFFFFFFF)))
+    with canvas.clipped_path(path):
+        canvas.draw_circle(10, 10, 2, Paint())
+    assert [call[0] for call in renderer.calls] == [
+        "gradient_path", "save", "clip_path", "circle", "restore"
+    ]
+
+
+def test_linear_gradient_requires_distinct_endpoint_pair():
+    with pytest.raises(ValueError):
+        LinearGradient((0xFF000000, 0xFFFFFFFF), start=(1, 1), end=(1, 1))
+    with pytest.raises(ValueError):
+        LinearGradient((0xFF000000, 0xFFFFFFFF), start=(0, 0))
