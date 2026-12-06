@@ -224,6 +224,9 @@ class Tabs:
             )
             node._tab_group_roving = True
             if not item.disabled:
+                # Keep the former per-tab callback callable for direct integrations.
+                # InputDispatcher skips roving tab children and routes keys to tablist.
+                node.on_key_down = self._tablist_key
                 node.focus_ring_color = self.theme.focus
                 node.focus_ring_width = 2
 
