@@ -26,6 +26,8 @@ This index groups the project references and feature guides by topic.
 
 ## Layout, rendering and runtime
 
+- [Universal design foundation](universal-design-foundation.md) — public custom graphics API, design primitives and specialized visual-surface roadmap.
+
 - [Layout engine](native-layout-engine.md) — measurement, arrangement and
   geometry.
 - [Advanced layout](native-advanced-layout.md) — constraints, wrapping,
