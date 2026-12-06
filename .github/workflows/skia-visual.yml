@@ -46,6 +46,17 @@ jobs:
       - name: Render full-page native component catalogue
         run: python scripts/render_component_catalogue.py --output artifacts/yuktara-ui-component-catalogue.png
 
+      - name: Render refreshed V2 gallery at desktop and compact sizes
+        run: python scripts/render_component_gallery_v2.py --output-dir artifacts/gallery-v2
+
+      - name: Upload refreshed V2 gallery screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuktara-ui-component-gallery-v2
+          path: artifacts/gallery-v2/*.png
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload component catalogue PNG
         uses: actions/upload-artifact@v4
         with:
