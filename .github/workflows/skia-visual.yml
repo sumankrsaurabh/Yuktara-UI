@@ -47,6 +47,7 @@ jobs:
       - name: Render full-page native component catalogue
         run: python scripts/render_component_catalogue.py --output artifacts/yuktara-ui-component-catalogue.png
 
+      # Keep both desktop and compact viewport snapshots for review of stacked UI work.
       - name: Render refreshed V2 gallery at desktop and compact sizes
         run: python scripts/render_component_gallery_v2.py --output-dir artifacts/gallery-v2
 
