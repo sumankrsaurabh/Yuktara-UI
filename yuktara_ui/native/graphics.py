@@ -6,9 +6,10 @@ objects remain private to the renderer adapter.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from contextlib import contextmanager
+from dataclasses import dataclass
 from math import isfinite
-from typing import Callable, Iterable
+from typing import Callable, Iterator
 
 from .layout import LayoutNode, Size
 
@@ -116,10 +117,63 @@ class CanvasContext:
         self.bounds = bounds
 
     def save(self):
+        """Save the renderer state. Pair with restore(), or prefer saved()."""
         return self.__renderer.save()
 
     def restore(self):
+        """Restore the most recently saved renderer state."""
         return self.__renderer.restore()
+
+    @contextmanager
+    def saved(self) -> Iterator["CanvasContext"]:
+        """Restore drawing state even when the drawing block raises.
+
+        Use this around transforms, clipping and temporary compositing state.
+        """
+        self.save()
+        try:
+            yield self
+        finally:
+            self.restore()
+
+    @contextmanager
+    def transformed(
+        self, *, x: float = 0, y: float = 0,
+        scale: float | tuple[float, float] = 1,
+        rotation: float = 0,
+        pivot_x: float = 0, pivot_y: float = 0,
+    ) -> Iterator["CanvasContext"]:
+        """Apply a local transform for one block, then restore the prior state.
+
+        Transform order is translate, rotate, then scale. A scalar scale applies
+        uniformly; a pair supplies independent x/y scales.
+        """
+        tx, ty = _number(x, "x"), _number(y, "y")
+        if isinstance(scale, tuple):
+            if len(scale) != 2:
+                raise ValueError("scale tuple must contain exactly two values")
+            sx, sy = (_number(scale[0], "x scale"), _number(scale[1], "y scale"))
+        else:
+            sx = sy = _number(scale, "scale")
+        if sx == 0 or sy == 0:
+            raise ValueError("Canvas scale cannot be zero")
+        angle = _number(rotation, "rotation")
+        px, py = _number(pivot_x, "pivot_x"), _number(pivot_y, "pivot_y")
+        with self.saved():
+            if tx or ty:
+                self.translate(tx, ty)
+            if angle:
+                self.rotate(angle, pivot_x=px, pivot_y=py)
+            if sx != 1 or sy != 1:
+                self.scale(sx, sy)
+            yield self
+
+    @contextmanager
+    def clipped_rect(self, x, y, width, height) -> Iterator["CanvasContext"]:
+        """Clip drawing to a rectangle for one block without leaking the clip."""
+        with self.saved():
+            self.clip_rect(x, y, width, height)
+            yield self
 
     def clip_rect(self, x, y, width, height):
         self.__renderer.clip_rect(x, y, width, height)
