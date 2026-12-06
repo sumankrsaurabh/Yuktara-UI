@@ -720,7 +720,7 @@ class SkiaRenderer:
         self._canvas.translate(_finite_number(x, "x"), _finite_number(y, "y"))
 
     def scale(self, x: float, y: float | None = None) -> None:
-        """Scale the current drawing transform; zero and negative scales are rejected."""
+        """Scale the current drawing transform; zero scales are rejected."""
         sx = _finite_number(x, "x scale")
         sy = sx if y is None else _finite_number(y, "y scale")
         if sx == 0 or sy == 0:
