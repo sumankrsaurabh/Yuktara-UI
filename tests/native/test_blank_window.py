@@ -68,7 +68,7 @@ def test_component_gallery_covers_every_catalog_page():
     assert any(node.kind == "scroll" for node in nodes)
 
 
-@pytest.mark.parametrize("width,height,variant", [(390, 844, 0), (820, 461, 1), (1067, 600, 1), (1366, 768, 1)])
+@pytest.mark.parametrize("width,height,variant", [(390, 844, 0), (820, 461, 0), (904, 600, 0), (905, 600, 1), (1067, 600, 1), (1366, 768, 1)])
 def test_gallery_fits_responsive_windows(width, height, variant):
     root = ComponentGallery().build()
     LayoutEngine().layout(root, Rect(0, 0, width, height))
