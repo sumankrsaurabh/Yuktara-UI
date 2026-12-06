@@ -45,6 +45,7 @@ from .data_views import Table, TreeItem, TreeView
 from .dropdown import Dropdown
 from .display import Avatar, Box, Center, Divider, Icon, Image, Label, RichText, Text
 from .icon_font import FontIcon, MaterialIcon
+from ..core.font_installer import install_material_symbol_fonts
 from .extended import (
     BottomSheet,
     CircularProgressIndicator,
@@ -131,6 +132,7 @@ __all__ = [
     "Icon",
     "FontIcon",
     "MaterialIcon",
+    "install_material_symbol_fonts",
     "Image",
     "BottomSheet",
     "CircularProgressIndicator",
