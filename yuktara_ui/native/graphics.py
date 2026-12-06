@@ -60,6 +60,8 @@ class LinearGradient:
     """Portable multi-stop linear gradient for rectangular surfaces."""
     colors: tuple[int, ...]
     vertical: bool = False
+    start: tuple[float, float] | None = None
+    end: tuple[float, float] | None = None
 
     def __post_init__(self):
         if not isinstance(self.colors, tuple) or len(self.colors) < 2:
@@ -68,6 +70,17 @@ class LinearGradient:
             raise ValueError("Gradient colors must be 32-bit ARGB integers")
         if not isinstance(self.vertical, bool):
             raise TypeError("vertical must be a boolean")
+        for name in ("start", "end"):
+            point = getattr(self, name)
+            if point is not None:
+                if not isinstance(point, tuple) or len(point) != 2:
+                    raise ValueError(f"{name} must be a pair of coordinates")
+                _number(point[0], f"{name}.x")
+                _number(point[1], f"{name}.y")
+        if (self.start is None) != (self.end is None):
+            raise ValueError("start and end must be supplied together")
+        if self.start == self.end and self.start is not None:
+            raise ValueError("LinearGradient start and end must differ")
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,8 +220,29 @@ class CanvasContext:
             raise TypeError("gradient must be a LinearGradient")
         self.__renderer.draw_linear_gradient_rect(
             x, y, width, height, gradient.colors,
-            vertical=gradient.vertical, radius=radius,
+            vertical=gradient.vertical, start=gradient.start, end=gradient.end, radius=radius,
         )
+
+    def draw_gradient_path(self, path: Path, gradient: LinearGradient):
+        if not isinstance(path, Path) or not isinstance(gradient, LinearGradient):
+            raise TypeError("draw_gradient_path requires a Path and LinearGradient")
+        self.__renderer.draw_gradient_path(
+            path.commands, gradient.colors, start=gradient.start, end=gradient.end,
+            vertical=gradient.vertical,
+        )
+
+    def clip_path(self, path: Path):
+        if not isinstance(path, Path):
+            raise TypeError("path must be a Path")
+        if path.commands:
+            self.__renderer.clip_path(path.commands)
+
+    @contextmanager
+    def clipped_path(self, path: Path) -> Iterator["CanvasContext"]:
+        """Clip drawing to a vector path for one exception-safe block."""
+        with self.saved():
+            self.clip_path(path)
+            yield self
 
     def draw_radial_gradient_rect(self, x, y, width, height, gradient: RadialGradient, *, radius=0):
         if not isinstance(gradient, RadialGradient):
