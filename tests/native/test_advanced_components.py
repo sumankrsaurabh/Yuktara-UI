@@ -590,11 +590,12 @@ def test_scaffold_wraps_content_and_fab_without_mutating_caller_nodes():
 
     content = LayoutNode.box(width=120, height=80)
     fab = LayoutNode.box(width=56, height=56)
+    original_content_state = (content.weight, content.position, content.width, content.height)
+    original_fab_state = (fab.weight, fab.position, fab.width, fab.height)
     root = Scaffold(content, floating_action_button=fab).build()
 
-    assert content.weight is None
-    assert content.position == "relative"
-    assert fab.position == "relative"
+    assert (content.weight, content.position, content.width, content.height) == original_content_state
+    assert (fab.weight, fab.position, fab.width, fab.height) == original_fab_state
     assert root.kind == "column"
     stack = root.children[0]
     assert stack.kind == "stack"
