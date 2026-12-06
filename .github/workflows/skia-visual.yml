@@ -51,6 +51,7 @@ jobs:
       # The gallery renderer asserts actual hero paint coverage, not only node size.
       # CustomPaint callbacks use component-local coordinates after translation and clipping.
       # Verify renderer state is restored after translated custom-painter callbacks.
+      # RendererBackend requires translate for component-local CustomPaint surfaces.
       - name: Render refreshed V2 gallery at desktop and compact sizes
         run: python scripts/render_component_gallery_v2.py --output-dir artifacts/gallery-v2
 
