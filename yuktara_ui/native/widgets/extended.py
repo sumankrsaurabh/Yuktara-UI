@@ -155,12 +155,16 @@ class RangeSlider:
             on_pointer_up=None if self.disabled else self._pointer_up,
             on_pointer_leave=None if self.disabled else self._pointer_up,
             on_key_down=None if self.disabled else self._key_down,
-            blocks_touch_scroll=True, focus_ring_color=self.theme.focus,
+            blocks_touch_scroll=not self.disabled,
+            focus_ring_color=None if self.disabled else self.theme.focus,
+            focus_ring_width=0 if self.disabled else 2,
             accessibility_role="slider", accessibility_label=self.label,
             accessibility_value=f"{self.start:g}–{self.end:g}",
             accessibility_disabled=self.disabled, accessibility_orientation="horizontal",
             accessibility_range_min=self.minimum, accessibility_range_max=self.maximum,
-            accessibility_actions=("decrement", "increment", "set_value"),
+            accessibility_actions=(
+                () if self.disabled else ("decrement", "increment", "set_value")
+            ),
         )
         node.paint_callback = self._paint
         self._node = node
