@@ -1133,6 +1133,24 @@ def test_slider_uses_shared_keyboard_focus_ring():
     assert slider.focus_ring_width == 2
 
 
+def test_disabled_date_picker_disables_entire_trigger_group():
+    from datetime import date
+
+    picker = DatePicker(value=date(2026, 12, 3), disabled=True)
+    root = picker.build()
+    trigger = root.children[0]
+    field, icon = trigger.children
+
+    assert trigger.accessibility_disabled is True
+    assert trigger.on_click is None
+    assert trigger.on_key_down is None
+    assert trigger.focus_ring_color is None
+    assert trigger.focus_ring_width == 0
+    assert field.accessibility_disabled is True
+    assert icon.accessibility_disabled is True
+    assert icon.on_click is None
+
+
 def test_date_picker_and_calendar_share_focus_and_validation_semantics():
     from datetime import date
 
