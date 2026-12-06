@@ -297,6 +297,51 @@ class Positioned:
         return node
 
 
+
+@dataclass
+class Align:
+    """Align one child independently on the horizontal and vertical axes."""
+    child: object
+    horizontal: Alignment = Alignment.CENTER
+    vertical: Alignment = Alignment.CENTER
+    width: float | str | None = None
+    height: float | str | None = None
+    key: str | None = None
+
+    def __post_init__(self):
+        if self.child is None:
+            raise ValueError("Align requires a child")
+        if not isinstance(self.horizontal, Alignment) or not isinstance(self.vertical, Alignment):
+            raise TypeError("Align horizontal and vertical must be Alignment values")
+
+    def build(self) -> LayoutNode:
+        node = LayoutNode.box(_node(self.child), width=self.width, height=self.height, key=self.key)
+        node.align_horizontal = self.horizontal
+        node.align_vertical = self.vertical
+        return node
+
+
+@dataclass
+class SizedBox:
+    """Give a child an explicit or constrained size without changing its content."""
+    child: object | None = None
+    width: float | str | None = None
+    height: float | str | None = None
+    min_width: float | str | None = None
+    max_width: float | str | None = None
+    min_height: float | str | None = None
+    max_height: float | str | None = None
+    key: str | None = None
+
+    def build(self) -> LayoutNode:
+        return LayoutNode.box(
+            *([] if self.child is None else [_node(self.child)]),
+            width=self.width, height=self.height,
+            min_width=self.min_width, max_width=self.max_width,
+            min_height=self.min_height, max_height=self.max_height,
+            key=self.key,
+        )
+
 @dataclass
 class Container:
     """A styled box that applies margin, padding, constraints and semantics."""
