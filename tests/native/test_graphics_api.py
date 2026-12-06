@@ -23,6 +23,18 @@ class FakeRenderer:
     def draw_text(self, *args, **kwargs):
         self.calls.append(("text", args, kwargs))
 
+    def draw_path(self, *args, **kwargs):
+        self.calls.append(("path", args, kwargs))
+
+    def translate(self, *args):
+        self.calls.append(("translate", args, {}))
+
+    def scale(self, *args):
+        self.calls.append(("scale", args, {}))
+
+    def rotate(self, *args, **kwargs):
+        self.calls.append(("rotate", args, kwargs))
+
     def draw_image(self, *args, **kwargs):
         self.calls.append(("image", args, kwargs))
 
@@ -104,3 +116,19 @@ def test_canvas_context_draws_strokes_and_lines_through_backend_contract():
     assert renderer.calls[0][2]["stroke_width"] == 2
     assert renderer.calls[1][0] == "line"
     assert renderer.calls[1][2]["stroke_width"] == 3
+
+
+def test_canvas_context_routes_paths_and_transforms_through_renderer_contract():
+    renderer = FakeRenderer()
+    canvas = CanvasContext(renderer, None)
+    path = Path().move_to(0, 0).line_to(10, 0).line_to(10, 10).close()
+    canvas.draw_path(path, Paint(color=0xFF123456))
+    canvas.translate(2, 3)
+    canvas.scale(2)
+    canvas.rotate(45, pivot_x=5, pivot_y=5)
+
+    assert renderer.calls[0][0] == "path"
+    assert renderer.calls[0][1][0] == path.commands
+    assert renderer.calls[1] == ("translate", (2.0, 3.0), {})
+    assert renderer.calls[2] == ("scale", (2.0, 2.0), {})
+    assert renderer.calls[3][0] == "rotate"
