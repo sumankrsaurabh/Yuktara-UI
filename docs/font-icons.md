@@ -7,8 +7,29 @@ per-icon image asset is involved.
 
 ## Material Symbols
 
-Install a Google Material Symbols font on the target machine, or ship the
-licensed font file with your application and pass its path:
+Material Symbols are installed automatically on first use. Yuktara downloads the
+requested official Google Fonts variable TTF into a user-scoped cache; no
+administrator permission or system-wide font installation is required. The
+three styles (Outlined, Rounded and Sharp) are fetched only when first used.
+After the first successful download, rendering is fully offline.
+
+```python
+from yuktara_ui import MaterialIcon
+
+home = MaterialIcon("home")  # installs Outlined on first render
+rounded_search = MaterialIcon("search", style="rounded")
+sharp_settings = MaterialIcon("settings", style="sharp")
+```
+
+To preinstall all three styles during app setup:
+
+```python
+from yuktara_ui import install_material_symbol_fonts
+
+install_material_symbol_fonts()
+```
+
+Applications can still supply a local font path to pin their own font version:
 
 ```python
 from yuktara_ui import MaterialIcon, row
@@ -24,10 +45,11 @@ toolbar = row(
 ```
 
 The default font family names are `Material Symbols Outlined`,
-`Material Symbols Rounded` and `Material Symbols Sharp`. If the font is
-installed and registered with the operating system, `font_path` can be
-omitted. Explicit paths are recommended for portable applications because
-they remove host font-installation assumptions.
+`Material Symbols Rounded` and `Material Symbols Sharp`. Set
+`YUKTARA_UI_FONT_CACHE` to override the cache directory. If the machine is
+offline and no cached font exists, Yuktara falls back to a matching system
+font if available. Downloads are bounded to 16 MiB and validated as
+TrueType/OpenType before atomic placement.
 
 The current built-in name map covers common navigation, action, status and
 file icons. Unknown names raise a clear `ValueError`; they do not silently
