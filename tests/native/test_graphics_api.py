@@ -3,6 +3,7 @@ import pytest
 from yuktara_ui import CustomPaint, LinearGradient, Paint, Path, RadialGradient
 from yuktara_ui.native.graphics import CanvasContext
 from yuktara_ui.native.layout import Rect
+from yuktara_ui.native.layout import Rect
 
 
 class FakeRenderer:
@@ -105,10 +106,15 @@ def test_custom_paint_builds_layout_node_and_invokes_public_context():
     assert node.width == 120
     assert node.height == 80
     assert node.accessibility_label == "Decorative preview"
+    node.bounds = Rect(35, 45, 120, 80)
     node.paint_callback(renderer, node)
 
-    assert seen == [node.bounds]
-    assert [call[0] for call in renderer.calls] == ["rect", "save", "clip", "restore"]
+    assert seen == [Rect(0, 0, 120, 80)]
+    assert [call[0] for call in renderer.calls] == [
+        "save", "translate", "clip", "rect", "save", "clip", "restore", "restore"
+    ]
+    assert renderer.calls[1][1] == (35, 45)
+    assert renderer.calls[2][1] == (0, 0, 120, 80)
     assert not hasattr(CanvasContext(renderer, node.bounds), "renderer")
 
 
@@ -236,3 +242,21 @@ def test_linear_gradient_requires_distinct_endpoint_pair():
         LinearGradient((0xFF000000, 0xFFFFFFFF), start=(1, 1), end=(1, 1))
     with pytest.raises(ValueError):
         LinearGradient((0xFF000000, 0xFFFFFFFF), start=(0, 0))
+
+
+
+def test_custom_paint_restores_renderer_state_when_painter_raises():
+    renderer = FakeRenderer()
+
+    def fail(_canvas):
+        raise RuntimeError("paint failed")
+
+    node = CustomPaint(painter=fail, width=40, height=30).build()
+    node.bounds = Rect(12, 18, 40, 30)
+
+    with pytest.raises(RuntimeError, match="paint failed"):
+        node.paint_callback(renderer, node)
+
+    assert [call[0] for call in renderer.calls] == [
+        "save", "translate", "clip", "restore"
+    ]
