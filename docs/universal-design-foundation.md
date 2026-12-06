@@ -9,7 +9,7 @@ The first public custom-graphics slice is now implemented on this branch:
 - `yuktara_ui.native.graphics.Path`: immutable move/line/quadratic/cubic/close path builder.
 - `Paint`: validated ARGB fill/stroke model.
 - `LinearGradient` and `RadialGradient`: validated multi-stop gradient models, dispatched through native Skia gradient primitives.
-- `CanvasContext`: application-facing drawing facade for shapes, paths, text, images, clipping and local transforms.
+- `CanvasContext`: application-facing drawing facade for shapes, paths, text, images, clipping and local transforms; `saved()`, `transformed()` and `clipped_rect()` provide exception-safe drawing scopes.
 - `CustomPaint`: retained layout component that invokes an application painter with the safe drawing facade.
 - The types are re-exported through `yuktara_ui.native` and the compatibility top-level `yuktara_ui` namespace.
 
@@ -87,7 +87,7 @@ def Visual():
 
 The current drawing context exposes a backend-neutral subset; extend it without leaking backend objects:
 
-- `save()` / `restore()`, scoped transforms and clipping.
+- `save()` / `restore()` plus exception-safe `saved()`, `transformed()` and `clipped_rect()` scopes.
 - `draw_path()`, `draw_line()`, `draw_shape()`, `draw_text()`, `draw_image()`.
 - `fill()` / `stroke()` with typed paint and gradient values.
 - Logical bounds, pixel scale and theme access.
