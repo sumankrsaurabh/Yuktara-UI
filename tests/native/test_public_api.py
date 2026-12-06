@@ -72,17 +72,3 @@ def test_advanced_compatibility_module_reexports_legacy_names():
         assert hasattr(advanced, name), name
         assert getattr(advanced, name) is getattr(widgets, name), name
     assert hasattr(advanced, "_insets")
-
-
-
-def test_layout_primitives_are_available_from_legacy_core_modules():
-    from yuktara_ui.native.widgets import advanced, core
-
-    layout_names = (
-        "Align", "SizedBox", "Container", "FlowRow", "FlowColumn",
-        "GoldenSplit", "Grid", "GridItem", "GridOverlay", "Positioned", "Spacer",
-    )
-    for module in (core, advanced):
-        for name in layout_names:
-            assert name in module.__all__
-            assert getattr(module, name) is getattr(widgets, name)

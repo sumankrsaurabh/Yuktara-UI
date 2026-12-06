@@ -774,7 +774,14 @@ class LayoutEngine:
             # A grid item occupies its allocated cell, including every track
             # covered by a span. Grid placement is the sizing contract here;
             # child dimensions still influence intrinsic track measurement.
-            self._arrange_aligned(child, cell, Alignment.STRETCH)
+            # Grid tracks own the item's outer geometry. Explicit child width/
+            # height values are content hints here, not constraints on the cell;
+            # this preserves the established span semantics. GridItem wraps its
+            # content in a stretch-aligned box when cell-filling is desired.
+            min_width, max_width, min_height, max_height = self._child_limits(child, area)
+            width = _clamp(cell.width, min_width, max_width)
+            height = _clamp(cell.height, min_height, max_height)
+            self.arrange(child, Rect(cell.x, cell.y, width, height))
 
     def layout(self, root: LayoutNode, bounds: Rect) -> LayoutResult:
         self.measure(root, Constraints(bounds.width, bounds.width, bounds.height, bounds.height))

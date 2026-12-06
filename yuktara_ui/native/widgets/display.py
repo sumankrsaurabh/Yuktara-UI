@@ -6,7 +6,7 @@ from math import isfinite
 
 from ..design_rules import LayoutRules, PHI, snap_to_grid
 from ... import _generated_design_tokens as tokens
-from ..layout import Alignment, LayoutNode, Size
+from ..layout import Alignment, Insets, LayoutNode, Size
 from ..theme import NativeTheme
 from ..composition_local import LocalTheme
 from ._base import _node, _text_node
