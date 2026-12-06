@@ -17,7 +17,18 @@ from ._lucide import lucide_icon_node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
+    if not isinstance(theme, NativeTheme):
+        raise TypeError("theme must be a NativeTheme instance")
     return getattr(theme, "rules", LayoutRules())
+
+
+def _positive_number(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite positive number")
+    result = float(value)
+    if not isfinite(result) or result <= 0:
+        raise ValueError(f"{name} must be a finite positive number")
+    return result
 
 
 def _state_layer_argb(base: int, content: int, state: str) -> int:

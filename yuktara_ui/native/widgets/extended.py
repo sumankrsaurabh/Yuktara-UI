@@ -191,6 +191,8 @@ class Stepper:
                 setattr(self, name, _number(value, f"Stepper {name}"))
         if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
             raise ValueError("Stepper minimum must not exceed maximum")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("Stepper label must be a non-empty string")
         if (self.minimum is not None and self.value < self.minimum) or (
             self.maximum is not None and self.value > self.maximum
         ):
@@ -308,6 +310,10 @@ class SearchBar:
     def __post_init__(self):
         if not isinstance(self.value, str) or not isinstance(self.placeholder, str):
             raise TypeError("SearchBar value and placeholder must be strings")
+        if self.on_change is not None and not callable(self.on_change):
+            raise TypeError("SearchBar on_change must be callable")
+        if self.on_submit is not None and not callable(self.on_submit):
+            raise TypeError("SearchBar on_submit must be callable")
         self.width = _number(self.width, "SearchBar width")
         if self.width <= 0:
             raise ValueError("SearchBar width must be positive")
@@ -424,6 +430,8 @@ class CircularProgressIndicator:
             self.value = _number(self.value, "CircularProgressIndicator value")
             if not 0 <= self.value <= 1:
                 raise ValueError("Circular progress value must be in [0, 1]")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("CircularProgressIndicator label must be a non-empty string")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("CircularProgressIndicator theme must be a NativeTheme instance")
 

@@ -612,6 +612,8 @@ def test_data_table_wraps_cells_and_validates_selection_contract():
     from yuktara_ui.native import DataTable, NativeTheme
 
     cell = LayoutNode.box(width=80, height=24)
+    original_weight = cell.weight
+    original_width = cell.width
     table = DataTable(
         columns=("Name",),
         rows=((cell,),),
@@ -620,9 +622,10 @@ def test_data_table_wraps_cells_and_validates_selection_contract():
         theme=NativeTheme(),
     ).build()
 
-    assert cell.weight is None
-    assert cell.width == 80
+    assert cell.weight == original_weight
+    assert cell.width == original_width == 80
     assert table.children[1].children[0].weight == 1.0
+    assert table.children[1].children[0].children[0] is cell
 
     with pytest.raises(ValueError, match="selected_row"):
         DataTable(columns=("Name",), rows=(("Ada",),), selected_row=1)
