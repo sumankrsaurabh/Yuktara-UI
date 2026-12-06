@@ -44,6 +44,7 @@ from .data_display import (
 from .data_views import Table, TreeItem, TreeView
 from .dropdown import Dropdown
 from .display import Avatar, Box, Center, Divider, Icon, Image, Label, RichText, Text
+from .icon_font import FontIcon, MaterialIcon
 from .extended import (
     BottomSheet,
     CircularProgressIndicator,
@@ -128,6 +129,8 @@ __all__ = [
     "Divider",
     "Avatar",
     "Icon",
+    "FontIcon",
+    "MaterialIcon",
     "Image",
     "BottomSheet",
     "CircularProgressIndicator",
