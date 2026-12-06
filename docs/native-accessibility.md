@@ -51,10 +51,11 @@ responsible for mapping each action to the matching widget callback or runtime
 operation.
 
 Progress bars and sliders publish numeric range metadata automatically.
-Sliders also publish horizontal orientation and increment/decrement/set-value
-actions. Text fields publish their read-only state. Dropdowns publish their
-option-selector role description and expand/collapse/set-value actions. Radio
-groups and segmented controls publish their layout orientation.
+Enabled sliders publish horizontal orientation and increment/decrement/set-value
+actions; disabled sliders expose no mutation actions. Text fields publish their
+read-only state. Dropdowns publish their option-selector role description and
+expand/collapse/set-value actions while enabled; disabled dropdowns expose no
+mutation actions. Radio groups and segmented controls publish their layout orientation.
 
 ## Hidden content, identifiers and overlays
 

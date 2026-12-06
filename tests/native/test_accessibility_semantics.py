@@ -186,3 +186,71 @@ def test_semantic_snapshot_excludes_content_behind_the_topmost_modal():
 
     assert len(snapshot.children) == 1
     assert snapshot.children[0].children[0].identifier == "active"
+
+
+
+def test_checkbox_and_switch_publish_activation_actions():
+    from yuktara_ui.native import Checkbox, Switch, build_accessibility_tree
+
+    def find_role(node, role):
+        if node.role == role:
+            return node
+        for child in node.children:
+            found = find_role(child, role)
+            if found is not None:
+                return found
+        return None
+
+    checkbox = build_accessibility_tree(Checkbox("Accept terms").build())
+    switch_tree = build_accessibility_tree(Switch("Notifications").build())
+    switch = find_role(switch_tree, "switch")
+
+    assert checkbox.role == "checkbox"
+    assert checkbox.actions == ("activate",)
+    assert switch is not None
+    assert switch.label == "Notifications"
+    assert switch.actions == ("activate",)
+
+
+def test_disabled_checkbox_and_switch_do_not_publish_activation_actions():
+    from yuktara_ui.native import Checkbox, Switch, build_accessibility_tree
+
+    def find_role(node, role):
+        if node.role == role:
+            return node
+        for child in node.children:
+            found = find_role(child, role)
+            if found is not None:
+                return found
+        return None
+
+    checkbox = build_accessibility_tree(Checkbox("Accept terms", disabled=True).build())
+    switch_tree = build_accessibility_tree(Switch("Notifications", disabled=True).build())
+    switch = find_role(switch_tree, "switch")
+
+    assert checkbox.disabled is True
+    assert checkbox.actions == ()
+    assert switch is not None
+    assert switch.disabled is True
+    assert switch.actions == ()
+
+
+def test_disabled_value_controls_publish_no_mutating_accessibility_actions():
+    from yuktara_ui.native import Dropdown, Slider, build_accessibility_tree
+
+    disabled_slider = build_accessibility_tree(
+        Slider(value=10, minimum=0, maximum=20, disabled=True).build()
+    )
+    assert disabled_slider.disabled is True
+    assert disabled_slider.actions == ()
+
+    disabled_dropdown = build_accessibility_tree(
+        Dropdown(("One", "Two"), disabled=True).build()
+    )
+    combobox = disabled_dropdown.children[0]
+    assert combobox.role == "combobox"
+    assert combobox.disabled is True
+    assert combobox.actions == ()
+
+    enabled_dropdown = build_accessibility_tree(Dropdown(("One", "Two")).build())
+    assert enabled_dropdown.children[0].actions == ("collapse", "expand", "set_value")
