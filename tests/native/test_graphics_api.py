@@ -158,3 +158,47 @@ def test_gradient_models_validate_and_dispatch_to_renderer():
         LinearGradient((0xFFFFFFFF,))
     with pytest.raises(ValueError):
         RadialGradient((0xFFFFFFFF, 0xFF000000), 0, 0, 0)
+
+
+def test_saved_scope_restores_after_exception():
+    renderer = FakeRenderer()
+    canvas = CanvasContext(renderer, None)
+
+    with pytest.raises(RuntimeError):
+        with canvas.saved():
+            canvas.translate(4, 5)
+            raise RuntimeError("painter failed")
+
+    assert [call[0] for call in renderer.calls] == ["save", "translate", "restore"]
+
+
+def test_transformed_scope_applies_order_and_restores():
+    renderer = FakeRenderer()
+    canvas = CanvasContext(renderer, None)
+
+    with canvas.transformed(x=8, y=9, scale=(2, 3), rotation=45, pivot_x=4, pivot_y=5):
+        canvas.draw_circle(0, 0, 2, Paint())
+
+    assert [call[0] for call in renderer.calls] == [
+        "save", "translate", "rotate", "scale", "circle", "restore"
+    ]
+    assert renderer.calls[1][1] == (8.0, 9.0)
+    assert renderer.calls[3][1] == (2.0, 3.0)
+
+
+def test_transformed_scope_validates_scale():
+    canvas = CanvasContext(FakeRenderer(), None)
+    with pytest.raises(ValueError):
+        with canvas.transformed(scale=(1, 0)):
+            pass
+
+
+def test_clipped_rect_scope_restores_after_exception():
+    renderer = FakeRenderer()
+    canvas = CanvasContext(renderer, None)
+
+    with pytest.raises(ValueError):
+        with canvas.clipped_rect(0, 0, 20, 20):
+            raise ValueError("stop")
+
+    assert [call[0] for call in renderer.calls] == ["save", "clip", "restore"]
