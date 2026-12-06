@@ -602,8 +602,9 @@ class DatePicker:
             accessibility_role="group",
             accessibility_label=self.label or self.placeholder,
             accessibility_expanded=self.is_open,
+            accessibility_disabled=self.disabled,
         )
-        self._trigger.on_click = self._toggle
+        self._trigger.on_click = None if self.disabled else self._toggle
         self._trigger.focus_ring_color = None if self.disabled else self.theme.focus
         self._trigger.focus_ring_width = 0 if self.disabled else 2
         self._trigger.accessibility_invalid = bool(self.error_text or self._validation_error)
