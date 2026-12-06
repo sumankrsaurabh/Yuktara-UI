@@ -50,3 +50,21 @@ def test_card_variant_examples_have_equal_space_and_content():
     assert max(card.bounds.width for card in cards) - min(
         card.bounds.width for card in cards
     ) < 1
+
+
+
+def test_component_gallery_uses_adopted_expanded_breakpoint_and_reflows():
+    gallery = ComponentGallery()
+    root = gallery.build()
+
+    assert root.kind == "adaptive"
+    assert [(width, height) for width, height, _child in root.adaptive_variants] == [
+        (0, 0),
+        (905, 0),
+    ]
+
+    engine = LayoutEngine()
+    for width in (320, 599, 600, 904, 905, 1240, 1600, 1920):
+        engine.layout(root, Rect(0, 0, width, 900))
+        assert root.bounds.width == width
+        assert root.bounds.height == 900

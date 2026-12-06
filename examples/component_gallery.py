@@ -1126,7 +1126,7 @@ class ComponentGallery(Composable):
         return AdaptiveLayout(
             variants=(
                 AdaptiveVariant(0, 0, compact_layout),
-                AdaptiveVariant(720, 0, expanded_layout),
+                AdaptiveVariant(905, 0, expanded_layout),
             ),
             theme=THEME,
         ).build()
