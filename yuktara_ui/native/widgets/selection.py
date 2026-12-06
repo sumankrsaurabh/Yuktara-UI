@@ -605,20 +605,46 @@ class SegmentedControl:
             raise TypeError("theme must be a NativeTheme instance")
         self._nodes: dict[str, LayoutNode] = {}
         self._built_root: LayoutNode | None = None
+        self._active_option = self.value
+        self._group_focused = False
+
+    def _sync_focus_state(self) -> None:
+        root = self._built_root
+        for option, node in self._nodes.items():
+            active = option == self._active_option
+            node.accessibility_focused = self._group_focused and active
+            node.focus_visible = bool(
+                self._group_focused and root is not None
+                and root.focus_visible and active
+            )
+        if root is not None:
+            root.accessibility_focused = False
+
+    def _on_focus(self, _event=None) -> None:
+        self._group_focused = True
+        self._sync_focus_state()
+
+    def _on_blur(self, _event=None) -> None:
+        self._group_focused = False
+        self._sync_focus_state()
 
     def _select(self, option: str) -> None:
-        if self.disabled or option == self.value:
+        if self.disabled or option not in self.options:
             return
-        self.value = option
-        for label, node in self._nodes.items():
-            selected = label == option
-            node.background = self.theme.surface if selected else self.theme.surface_container
-            node.text_color = self.theme.primary if selected else self.theme.foreground
-            node.accessibility_selected = selected
-        if self._built_root is not None:
-            self._built_root.accessibility_value = option
-        if self.on_change is not None:
-            self.on_change(option)
+        self._active_option = option
+        changed = option != self.value
+        if changed:
+            self.value = option
+            for label, node in self._nodes.items():
+                selected = label == option
+                node.background = self.theme.surface if selected else self.theme.surface_container
+                node.text_color = self.theme.primary if selected else self.theme.foreground
+                node.accessibility_selected = selected
+            if self._built_root is not None:
+                self._built_root.accessibility_value = option
+            if self.on_change is not None:
+                self.on_change(option)
+        self._sync_focus_state()
 
     def _key_down(self, event) -> bool:
         key = getattr(event, "key", None)
@@ -681,7 +707,8 @@ class SegmentedControl:
             node.focus_ring_color = self.theme.focus
             node.focus_ring_width = 2
             node.fit_background_to_content = True
-            node.on_key_down = None if self.disabled else self._key_down
+            node.on_key_down = None
+            node._radio_group_roving = True
             self._nodes[option] = node
             nodes.append(node)
         root = LayoutNode.row(
@@ -696,10 +723,14 @@ class SegmentedControl:
             accessibility_value=self.value or "",
             accessibility_disabled=self.disabled,
             accessibility_orientation="horizontal",
+            on_key_down=None if self.disabled else self._key_down,
+            on_focus=self._on_focus,
+            on_blur=self._on_blur,
         )
         root.focus_ring_color = self.theme.focus
-        root.focus_ring_width = 2
+        root.focus_ring_width = 0.0
         self._built_root = root
+        self._sync_focus_state()
         return root
 
 
