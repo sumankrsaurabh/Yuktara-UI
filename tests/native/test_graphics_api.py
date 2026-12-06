@@ -1,6 +1,6 @@
 import pytest
 
-from yuktara_ui import CustomPaint, Paint, Path
+from yuktara_ui import CustomPaint, LinearGradient, Paint, Path, RadialGradient
 from yuktara_ui.native.graphics import CanvasContext
 
 
@@ -25,6 +25,12 @@ class FakeRenderer:
 
     def draw_path(self, *args, **kwargs):
         self.calls.append(("path", args, kwargs))
+
+    def draw_linear_gradient_rect(self, *args, **kwargs):
+        self.calls.append(("linear_gradient", args, kwargs))
+
+    def draw_radial_gradient_rect(self, *args, **kwargs):
+        self.calls.append(("radial_gradient", args, kwargs))
 
     def translate(self, *args):
         self.calls.append(("translate", args, {}))
@@ -132,3 +138,23 @@ def test_canvas_context_routes_paths_and_transforms_through_renderer_contract():
     assert renderer.calls[1] == ("translate", (2.0, 3.0), {})
     assert renderer.calls[2] == ("scale", (2.0, 2.0), {})
     assert renderer.calls[3][0] == "rotate"
+
+
+def test_gradient_models_validate_and_dispatch_to_renderer():
+    renderer = FakeRenderer()
+    canvas = CanvasContext(renderer, None)
+    linear = LinearGradient((0xFF000000, 0xFFFFFFFF), vertical=True)
+    radial = RadialGradient((0xFF000000, 0x00FFFFFF), 40, 30, 25)
+
+    canvas.draw_linear_gradient_rect(0, 0, 100, 50, linear, radius=8)
+    canvas.draw_radial_gradient_rect(0, 0, 100, 50, radial, radius=8)
+
+    assert renderer.calls[0][0] == "linear_gradient"
+    assert renderer.calls[0][2]["vertical"] is True
+    assert renderer.calls[1][0] == "radial_gradient"
+    assert renderer.calls[1][1][5] == 25
+
+    with pytest.raises(ValueError):
+        LinearGradient((0xFFFFFFFF,))
+    with pytest.raises(ValueError):
+        RadialGradient((0xFFFFFFFF, 0xFF000000), 0, 0, 0)
