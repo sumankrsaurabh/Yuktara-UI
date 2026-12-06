@@ -58,6 +58,20 @@ def test_range_slider_validates_bounds_and_step():
     with pytest.raises(ValueError):
         RangeSlider(step=0)
 
+def test_disabled_range_slider_removes_actions_focus_and_touch_capture():
+    node = RangeSlider(disabled=True).build()
+
+    assert node.accessibility_disabled is True
+    assert node.accessibility_actions == ()
+    assert node.focus_ring_color is None
+    assert node.focus_ring_width == 0
+    assert node.on_pointer_down is None
+    assert node.on_pointer_move is None
+    assert node.on_pointer_up is None
+    assert node.on_key_down is None
+    assert node.blocks_touch_scroll is False
+
+
 
 def test_stepper_updates_value_and_respects_limits():
     values = []
