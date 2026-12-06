@@ -80,27 +80,52 @@ class Tabs:
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         self._root: LayoutNode | None = None
+        self._tablist: LayoutNode | None = None
+        self._group_focused = False
         self._tab_nodes: dict[str, LayoutNode] = {}
         self._panel_cache: dict[str, LayoutNode] = {}
 
     def _item(self, label: str) -> TabItem:
         return next(tab for tab in self.tabs if tab.label == label)
 
-    def _select(self, label: str, *, move_focus: bool = False) -> None:
+    def _select(self, label: str) -> None:
         item = self._item(label)
         if item.disabled or label == self.value:
             return
         self.value = label
-        self._sync(move_focus=move_focus)
+        self._sync()
         if self.on_change is not None:
             self.on_change(label)
 
     def _move(self, direction: int) -> None:
         enabled = [tab.label for tab in self.tabs if not tab.disabled]
         current = enabled.index(self.value)
-        self._select(enabled[(current + direction) % len(enabled)], move_focus=True)
+        self._select(enabled[(current + direction) % len(enabled)])
 
-    def _tab_key(self, event, label: str | None = None) -> bool:
+    def _sync_focus_state(self) -> None:
+        tablist = self._tablist
+        for item in self.tabs:
+            node = self._tab_nodes.get(item.label)
+            if node is None:
+                continue
+            active = item.label == self.value
+            node.accessibility_focused = self._group_focused and active
+            node.focus_visible = bool(
+                self._group_focused and tablist is not None
+                and tablist.focus_visible and active
+            )
+        if tablist is not None:
+            tablist.accessibility_focused = False
+
+    def _on_focus(self, _event=None) -> None:
+        self._group_focused = True
+        self._sync_focus_state()
+
+    def _on_blur(self, _event=None) -> None:
+        self._group_focused = False
+        self._sync_focus_state()
+
+    def _tablist_key(self, event) -> bool:
         key = getattr(event, "key", None)
         if key is None:
             return False
@@ -108,18 +133,17 @@ class Tabs:
         mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
         if not _unmodified(mod):
             return False
+        enabled = [tab.label for tab in self.tabs if not tab.disabled]
         if keycode == _KEY_LEFT:
             self._move(-1)
         elif keycode == _KEY_RIGHT:
             self._move(1)
         elif keycode == _KEY_HOME:
-            enabled = [tab.label for tab in self.tabs if not tab.disabled]
-            self._select(enabled[0], move_focus=True)
+            self._select(enabled[0])
         elif keycode == _KEY_END:
-            enabled = [tab.label for tab in self.tabs if not tab.disabled]
-            self._select(enabled[-1], move_focus=True)
-        elif keycode in _ACTIVATE_KEYS and label is not None:
-            self._select(label, move_focus=True)
+            self._select(enabled[-1])
+        elif keycode in _ACTIVATE_KEYS:
+            self._select(self.value)
         else:
             return False
         return True
@@ -149,7 +173,7 @@ class Tabs:
         self._panel_cache[current.label] = panel_box
         return panel_box
 
-    def _sync(self, *, move_focus: bool = False) -> None:
+    def _sync(self) -> None:
         for item in self.tabs:
             node = self._tab_nodes.get(item.label)
             if node is not None:
@@ -161,17 +185,10 @@ class Tabs:
                 )
                 node.font_weight = "semibold" if selected else "medium"
                 node.accessibility_selected = selected
-                if item.disabled:
-                    node.focus_ring_color = None
-                    node.focus_ring_width = 0
-                else:
-                    node.focus_ring_color = self.theme.focus
-                    node.focus_ring_width = 2
                 node.accessibility_disabled = item.disabled
-                if move_focus:
-                    node.accessibility_focused = selected
         if self._root is not None:
             self._root.children[1] = self._content_node()
+        self._sync_focus_state()
 
     def build(self) -> LayoutNode:
         r = _rules(self.theme)
@@ -205,8 +222,8 @@ class Tabs:
                     lambda _event, label=item.label: self._select(label)
                 ),
             )
+            node._tab_group_roving = True
             if not item.disabled:
-                node.on_key_down = lambda event, label=item.label: self._tab_key(event, label)
                 node.focus_ring_color = self.theme.focus
                 node.focus_ring_width = 2
 
@@ -229,6 +246,7 @@ class Tabs:
                 node.focus_ring_width = 0
             self._tab_nodes[item.label] = node
             nodes.append(node)
+        self._group_focused = False
         tablist = LayoutNode.row(
             *nodes,
             spacing=r.space(1),
@@ -236,9 +254,13 @@ class Tabs:
             accessibility_role="tablist",
             accessibility_label="Tabs",
             accessibility_orientation="horizontal",
+            on_key_down=self._tablist_key,
+            on_focus=self._on_focus,
+            on_blur=self._on_blur,
         )
         tablist.focus_ring_color = self.theme.focus
-        tablist.focus_ring_width = 2
+        tablist.focus_ring_width = 0
+        self._tablist = tablist
         self._root = LayoutNode.column(
             tablist,
             self._content_node(),
@@ -247,4 +269,5 @@ class Tabs:
             accessibility_role="group",
             accessibility_label="Tabbed content",
         )
+        self._sync_focus_state()
         return self._root
