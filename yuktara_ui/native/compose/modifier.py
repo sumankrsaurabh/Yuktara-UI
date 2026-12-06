@@ -7,6 +7,7 @@ from typing import Callable
 from ..design_rules import LayoutRules
 from ..layout import Insets, LayoutNode
 from ..core.theme import NativeTheme
+from ..visual_effects import GlassStyle, ShadowStyle
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,40 @@ class Modifier:
     def clip(self, radius: float = 0.0) -> Modifier:
         return self._then(lambda n, _t: _set(n, text_clip=True, radius=float(radius)))
 
+    # --- Visual effects ---
+    def opacity(self, value: float) -> Modifier:
+        amount = _effect_number(value, "opacity")
+        if amount > 1:
+            raise ValueError("opacity must be between 0 and 1")
+        return self._then(lambda n, _t: _set(n, opacity=amount))
+
+    def alpha(self, value: float) -> Modifier:
+        return self.opacity(value)
+
+    def shadow(self, elevation: int | ShadowStyle = 1, *, color: object | None = None) -> Modifier:
+        style = elevation if isinstance(elevation, ShadowStyle) else ShadowStyle(
+            elevation=elevation, color=0xFF000000 if color is None else color,
+        )
+        if color is not None and isinstance(elevation, ShadowStyle):
+            raise ValueError("Pass color in ShadowStyle or as color, not both")
+        return self._then(lambda n, _t: _set(
+            n, shadow_elevation=style.elevation, shadow_color=style.color,
+        ))
+
+    def blur(self, sigma: float) -> Modifier:
+        amount = _effect_number(sigma, "blur sigma")
+        return self._then(lambda n, _t: _set(n, backdrop_blur=amount, clip_children=True))
+
+    def glass(self, style: GlassStyle | None = None, **kwargs) -> Modifier:
+        if style is not None and kwargs:
+            raise ValueError("Pass either GlassStyle or glass keyword arguments")
+        resolved = style if style is not None else GlassStyle(**kwargs)
+        return self._then(lambda n, _t: _set(
+            n, backdrop_blur=resolved.blur, background=resolved.tint,
+            border_color=resolved.border_color, border_width=resolved.border_width,
+            radius=resolved.radius, clip_children=True,
+        ))
+
     # --- Interaction & Semantics ---
     def clickable(
         self,
@@ -160,6 +195,17 @@ class Modifier:
         return current
 
  
+
+def _effect_number(value: float, name: str) -> float:
+    from math import isfinite
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite number")
+    result = float(value)
+    if not isfinite(result) or result < 0:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return result
+
+
 def _dimension(value: float | str, name: str) -> float | str:
     if isinstance(value, bool):
         raise TypeError(f"{name} must be a non-negative number or percentage string")
