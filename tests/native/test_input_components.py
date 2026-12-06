@@ -547,6 +547,47 @@ def test_tabs_select_panel_and_keyboard_navigation():
     assert tabs.value == "General"
 
 
+def test_tabs_use_one_roving_focus_stop_and_start_from_selected_tab():
+    tabs = Tabs(
+        (
+            TabItem("One"),
+            TabItem("Two"),
+            TabItem("Unavailable", disabled=True),
+            TabItem("Three"),
+        ),
+        value="Two",
+    )
+    root = layout(column(TextField("before"), tabs.build(), TextField("after")))
+    dispatcher = InputDispatcher(root)
+    before, tabs_root, after = root.children
+    tablist = tabs_root.children[0]
+    one, two, unavailable, three = tablist.children
+
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is before
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is tablist
+    assert two.accessibility_focused is True
+    assert two.focus_visible is True
+    assert one.accessibility_focused is False
+
+    dispatcher.dispatch(key(KEY_RIGHT))
+    assert tabs.value == "Three"
+    assert dispatcher.focused is tablist
+    assert three.accessibility_focused is True
+    assert three.focus_visible is True
+    assert two.focus_visible is False
+    assert unavailable.accessibility_disabled is True
+
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is after
+    assert all(not node.accessibility_focused for node in tablist.children)
+
+    dispatcher.dispatch(key(9, MOD_SHIFT))
+    assert dispatcher.focused is tablist
+    assert three.focus_visible is True
+
+
 def test_tabs_support_widget_content_and_disabled_tabs():
     tabs = Tabs((TabItem("One", TextField("text")), TabItem("Two", "two", disabled=True)))
     root = tabs.build()
