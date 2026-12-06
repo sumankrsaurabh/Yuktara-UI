@@ -61,7 +61,7 @@ stack(
 )
 ```
 
-The overlay uses the same logical coordinate space as layout. Choose the column count and margin/gutter values for the screen class; do not force a desktop 12-column grid onto a narrow phone layout.
+The overlay uses the same logical coordinate space as layout. Column guides align to both edges of every track; margins and gutters are clamped to the viewport so debug lines remain visible on narrow windows. The overlay is excluded from pointer hit testing and the accessibility tree, so it cannot block the content beneath it. Choose the column count and margin/gutter values for the screen class; do not force a desktop 12-column grid onto a narrow phone layout.
 
 ## Alignment rules
 
@@ -73,3 +73,12 @@ The overlay uses the same logical coordinate space as layout. Choose the column 
 - Use responsive variants when the layout structure changes; do not shrink desktop columns until they become unusable.
 - Keep debug grid guides out of release screens.
 
+
+
+## Reusable grid and positioned content
+
+Wrap items in `GridItem` to assign a row/column and optional spans. Placement metadata is stored on a wrapper rather than mutating the source widget, so the same widget can be reused elsewhere.
+
+Use `Positioned` for edge-anchored overlays. Dimensions and offsets are validated when the layout node is built.
+
+`Divider(margin=12)` insets a horizontal divider from the left and right edges, or a vertical divider from the top and bottom edges. Divider thickness remains independent from the inset.
