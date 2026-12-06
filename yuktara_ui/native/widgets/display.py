@@ -378,17 +378,41 @@ class Divider:
     def __post_init__(self):
         if not isinstance(self.vertical, bool):
             raise TypeError("Divider vertical must be a boolean")
-        if not isfinite(self.thickness) or self.thickness <= 0:
-            raise ValueError("Divider thickness must be positive")
+        if isinstance(self.thickness, bool) or not isinstance(self.thickness, (int, float)):
+            raise TypeError("Divider thickness must be a number")
+        if not isfinite(float(self.thickness)) or self.thickness <= 0:
+            raise ValueError("Divider thickness must be finite and positive")
+        if self.margin is not None and (
+            isinstance(self.margin, bool)
+            or not isinstance(self.margin, (int, float))
+            or not isfinite(float(self.margin))
+            or self.margin < 0
+        ):
+            raise ValueError("Divider margin must be finite and non-negative")
         if not isinstance(self.theme, NativeTheme):
-            raise TypeError("theme must be a NativeTheme instance")
+            raise TypeError("Divider theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         stroke = self.color if self.color is not None else self.theme.outline_variant
-        return LayoutNode.box(
+        line = LayoutNode.box(
             width=self.thickness if self.vertical else None,
             height=None if self.vertical else self.thickness,
             background=stroke,
+            key=self.key,
+            accessibility_role="separator",
+            accessibility_orientation="vertical" if self.vertical else "horizontal",
+        )
+        inset = float(self.margin or 0.0)
+        if inset == 0.0:
+            return line
+        padding = (
+            Insets.symmetric(vertical=inset)
+            if self.vertical else Insets.symmetric(horizontal=inset)
+        )
+        return LayoutNode.box(
+            line,
+            padding=padding,
+            align=Alignment.STRETCH,
             key=self.key,
             accessibility_role="separator",
             accessibility_orientation="vertical" if self.vertical else "horizontal",

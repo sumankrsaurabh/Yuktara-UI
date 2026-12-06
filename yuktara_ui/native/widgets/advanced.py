@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from ._base import _insets  # noqa: F401
 from .adaptive import AdaptiveLayout, AdaptiveVariant, Responsive, ResponsiveVariant
-from .containers import Container, Grid, GridItem, Positioned
+from .containers import (
+    Align, Container, FlowColumn, FlowRow, GoldenSplit, Grid, GridItem,
+    GridOverlay, Positioned, SizedBox, Spacer,
+)
 from .data_display import ScrollView
 from .data_views import Table, TreeItem, TreeView
 from .display import Image
@@ -21,12 +24,17 @@ __all__ = [
     "AdaptiveLayout",
     "AdaptiveVariant",
     "AdaptiveWorkspace",
+    "Align",
     "Calendar",
     "Container",
     "DatePicker",
     "FilePicker",
+    "FlowColumn",
+    "FlowRow",
+    "GoldenSplit",
     "Grid",
     "GridItem",
+    "GridOverlay",
     "Image",
     "ListDetailItem",
     "ListDetailPane",
@@ -34,6 +42,8 @@ __all__ = [
     "NavigationItem",
     "NavigationScaffold",
     "Positioned",
+    "SizedBox",
+    "Spacer",
     "Responsive",
     "ResponsiveVariant",
     "ScrollView",

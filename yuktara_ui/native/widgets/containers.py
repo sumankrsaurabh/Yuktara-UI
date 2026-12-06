@@ -268,13 +268,31 @@ class GridItem:
     row_span: int = 1
     column_span: int = 1
 
+    def __post_init__(self):
+        if self.child is None:
+            raise ValueError("GridItem requires a child")
+        for name in ("row", "column"):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise ValueError(f"GridItem {name} must be a non-negative integer or None")
+        for name in ("row_span", "column_span"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"GridItem {name} must be a positive integer")
+
     def build(self) -> LayoutNode:
-        node = _node(self.child)
-        node.grid_row = self.row
-        node.grid_column = self.column
-        node.grid_row_span = self.row_span
-        node.grid_column_span = self.column_span
-        return node
+        # Keep placement metadata on a wrapper so source widgets can be reused
+        # without mutating their own retained layout node.
+        return LayoutNode.box(
+            _node(self.child),
+            align=Alignment.STRETCH,
+            grid_row=self.row,
+            grid_column=self.column,
+            grid_row_span=self.row_span,
+            grid_column_span=self.column_span,
+        )
 
 
 @dataclass
@@ -288,13 +306,24 @@ class Positioned:
     width: float | str | None = None
     height: float | str | None = None
 
+    def __post_init__(self):
+        if self.child is None:
+            raise ValueError("Positioned requires a child")
+
     def build(self) -> LayoutNode:
-        node = _node(self.child)
-        node.position = "absolute"
-        node.left, node.right = self.left, self.right
-        node.top, node.bottom = self.top, self.bottom
-        node.width, node.height = self.width, self.height
-        return node
+        # Construct with positional fields so LayoutNode validates dimensions
+        # and offsets before the layout engine resolves them.
+        return LayoutNode.box(
+            _node(self.child),
+            align=Alignment.STRETCH,
+            position="absolute",
+            left=self.left,
+            right=self.right,
+            top=self.top,
+            bottom=self.bottom,
+            width=self.width,
+            height=self.height,
+        )
 
 
 
@@ -389,12 +418,17 @@ class GridOverlay:
                 canvas.draw_line(0, y, bounds.width, y, guide)
                 y += self.baseline_step
 
-        return CustomPaint(
+        node = CustomPaint(
             painter=paint_guides,
             width=self.width,
             height=self.height,
             accessibility_label="Layout grid guides",
         ).build()
+        # Debug guides are decorative: don't steal pointer input or clutter
+        # the accessibility tree from the content beneath this layer.
+        node.hit_test_enabled = False
+        node.accessibility_hidden = True
+        return node
 
 
 @dataclass

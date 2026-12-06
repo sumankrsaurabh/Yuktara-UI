@@ -496,12 +496,20 @@ class LayoutEngine:
         if node.kind in {"box", "responsive", "adaptive"}:
             flow = [child for child in node.children if not _is_absolute(child)]
             if flow:
-                self._arrange_aligned(flow[0], content, node.align)
+                self._arrange_aligned(
+                    flow[0], content, node.align,
+                    horizontal=node.align_horizontal,
+                    vertical=node.align_vertical,
+                )
             self._arrange_absolute_children(node, content)
         elif node.kind == "stack":
             for child in node.children:
                 if not _is_absolute(child):
-                    self._arrange_aligned(child, content, node.align)
+                    self._arrange_aligned(
+                        child, content, node.align,
+                        horizontal=node.align_horizontal,
+                        vertical=node.align_vertical,
+                    )
             self._arrange_absolute_children(node, content)
         elif node.kind == "scroll":
             node.max_scroll_x = max(0.0, node.content_size.width - content.width) if node.scroll_axis in {"horizontal",
@@ -574,30 +582,24 @@ class LayoutEngine:
             max_height = min_height
         return min_width, max_width, min_height, max_height
 
-    def _arrange_aligned(self, child, area, align):
+    def _arrange_aligned(self, child, area, align, *, horizontal=None, vertical=None):
         size = child.measured_size
         align = child.align_self or align
-        horizontal = child.align_horizontal or align
-        vertical = child.align_vertical or align
+        horizontal = child.align_horizontal or horizontal or align
+        vertical = child.align_vertical or vertical or align
         min_width, max_width, min_height, max_height = self._child_limits(child, area)
-        if align == Alignment.STRETCH:
-            # Fill only unconstrained axes. Explicit pixel/percentage sizes are
-            # intentional constraints and must survive parent stretch.
-            width = _clamp(
-                area.width if child.width is None else size.width,
-                min_width, max_width,
-            )
-            height = _clamp(
-                area.height if child.height is None else size.height,
-                min_height, max_height,
-            )
-        else:
-            width = _clamp(min(size.width, area.width), min_width, max_width)
-            height = _clamp(min(size.height, area.height), min_height, max_height)
-        if horizontal == Alignment.STRETCH:
-            width = _clamp(area.width if child.width is None else size.width, min_width, max_width)
-        if vertical == Alignment.STRETCH:
-            height = _clamp(area.height if child.height is None else size.height, min_height, max_height)
+        # Resolve axes independently. Explicit dimensions remain constraints;
+        # an unconstrained STRETCH axis consumes the available content extent.
+        width = _clamp(
+            area.width if horizontal == Alignment.STRETCH and child.width is None
+            else min(size.width, area.width),
+            min_width, max_width,
+        )
+        height = _clamp(
+            area.height if vertical == Alignment.STRETCH and child.height is None
+            else min(size.height, area.height),
+            min_height, max_height,
+        )
         x = area.x if horizontal in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
             area.x + (area.width - width) / 2 if horizontal == Alignment.CENTER else area.right - width
         )
@@ -772,10 +774,7 @@ class LayoutEngine:
             # A grid item occupies its allocated cell, including every track
             # covered by a span. Grid placement is the sizing contract here;
             # child dimensions still influence intrinsic track measurement.
-            min_width, max_width, min_height, max_height = self._child_limits(child, area)
-            width = _clamp(cell.width, min_width, max_width)
-            height = _clamp(cell.height, min_height, max_height)
-            self.arrange(child, Rect(cell.x, cell.y, width, height))
+            self._arrange_aligned(child, cell, Alignment.STRETCH)
 
     def layout(self, root: LayoutNode, bounds: Rect) -> LayoutResult:
         self.measure(root, Constraints(bounds.width, bounds.width, bounds.height, bounds.height))
@@ -816,7 +815,7 @@ def hit_test(
             hit = visit(child, child_clip)
             if hit is not None:
                 return hit
-        return node if node.bounds.contains(point) else None
+        return node if node.hit_test_enabled and node.bounds.contains(point) else None
 
     target = visit(root)
     if minimum_target <= 0:
@@ -864,7 +863,7 @@ def hit_test(
                 for name in ("on_click", "on_pointer_down", "on_key_down")
             )
         )
-        if not interactive or node.accessibility_disabled:
+        if not node.hit_test_enabled or not interactive or node.accessibility_disabled:
             return
         width = max(node.bounds.width, minimum_target)
         height = max(node.bounds.height, minimum_target)

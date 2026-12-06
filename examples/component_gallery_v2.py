@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from examples.component_gallery import (
     ComponentGallery as _GalleryComponents,
-    PAGES as _LEGACY_PAGES,
-    PAGE_DESCRIPTIONS as _DESCRIPTIONS,
     THEME,
     _category_scroll,
+    _sample,
+    _section,
 )
 from yuktara_ui import (
     AdaptiveLayout,
@@ -20,6 +20,8 @@ from yuktara_ui import (
     Badge,
     Button,
     Divider,
+    DatePicker,
+    Calendar,
     CustomPaint,
     LinearGradient,
     RadialGradient,
@@ -66,8 +68,8 @@ _PAGE_BUILDERS = {
     "Overview": "_overview",
     "Surfaces": "_surfaces",
     "Actions": "_actions",
-    "Inputs": "_controls",
-    "Selection": "_controls",
+    "Inputs": "_inputs",
+    "Selection": "_selection",
     "Layout": "_layout",
     "Data": "_data",
     "Feedback": "_patterns",
@@ -84,11 +86,15 @@ class ComponentGalleryV2(_GalleryComponents):
         builder = getattr(self, _PAGE_BUILDERS[category])
         content = builder()
         if category == "Inputs":
-            # Keep the input page focused on text-entry widgets.
-            return content.children[0]
-        if category == "Selection":
-            # The existing controls page already contains the full selection set.
-            return content.children[1]
+            return column(
+                content,
+                _section(
+                    "Date and calendar controls",
+                    _sample("Date picker", DatePicker(placeholder="Choose a date")),
+                    _sample("Calendar", Calendar()),
+                ),
+                spacing=20,
+            )
         return content
 
     def render(self):

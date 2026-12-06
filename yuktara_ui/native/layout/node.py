@@ -167,6 +167,7 @@ class LayoutNode:
     shadow_color: object = 0xFF000000
     align_horizontal: Optional[Alignment] = None
     align_vertical: Optional[Alignment] = None
+    hit_test_enabled: bool = True
 
     def __post_init__(self):
         for name in ("align_horizontal", "align_vertical"):
@@ -328,6 +329,8 @@ class LayoutNode:
             raise ValueError("baseline must be finite and non-negative")
         if not isinstance(self.clip_children, bool):
             raise TypeError("clip_children must be a bool")
+        if not isinstance(self.hit_test_enabled, bool):
+            raise TypeError("hit_test_enabled must be a bool")
         if not isinstance(self.flex_wrap, bool):
             raise TypeError("flex_wrap must be a bool")
         if self.key is not None and not isinstance(self.key, str):
