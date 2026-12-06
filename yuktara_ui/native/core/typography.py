@@ -168,6 +168,20 @@ class FontResolver:
     @staticmethod
     def _bundled_font_path(family: str, config: FontConfig) -> str | None:
         """Find the matching bundled/opt-in Yuktara UI Sans face for this style."""
+        material_families = {
+            "Material Symbols Outlined",
+            "Material Symbols Rounded",
+            "Material Symbols Sharp",
+        }
+        if family in material_families:
+            from .font_installer import ensure_material_symbol_font
+            try:
+                return ensure_material_symbol_font(family)
+            except RuntimeError:
+                # Keep the resolver's normal family lookup as a fallback when
+                # offline; applications can install fonts explicitly later.
+                return None
+
         if family not in {"Yuktara UI Sans", "Yuktara UI Sans Display"}:
             return None
         stem = (
