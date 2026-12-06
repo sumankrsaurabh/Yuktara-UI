@@ -190,3 +190,22 @@ def test_vertical_divider_explicit_extent_and_margin_are_composed():
     line = divider.children[0]
     assert line.bounds.height == 36
     assert line.bounds.y == divider.bounds.y + 8
+
+
+
+def test_component_gallery_hero_keeps_fixed_height_on_compact_and_desktop():
+    from examples.component_gallery_v2 import ComponentGalleryV2
+
+    for width, height in ((430, 932), (1440, 1000)):
+        root = ComponentGalleryV2().build()
+        LayoutEngine().layout(root, Rect(0, 0, width, height))
+        pending = [root]
+        hero = None
+        while pending:
+            node = pending.pop()
+            if node.accessibility_label == "Purple, blue and teal gradient gallery banner":
+                hero = node
+                break
+            pending.extend(node.children)
+        assert hero is not None
+        assert hero.bounds.height == 188
