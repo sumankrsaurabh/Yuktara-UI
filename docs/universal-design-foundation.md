@@ -2,6 +2,18 @@
 
 **Status:** Engineering programme; the capabilities below are targets unless explicitly marked current.
 
+## Implementation status
+
+The first public custom-graphics slice is now implemented on this branch:
+
+- `yuktara_ui.native.graphics.Path`: immutable move/line/quadratic/cubic/close path builder.
+- `Paint`: validated ARGB fill/stroke model.
+- `CanvasContext`: application-facing drawing facade for shapes, paths, text, images, clipping and local transforms.
+- `CustomPaint`: retained layout component that invokes an application painter with the safe drawing facade.
+- The types are re-exported through `yuktara_ui.native` and the compatibility top-level `yuktara_ui` namespace.
+
+This is an initial vector/custom-paint contract, not the complete graphics programme. Gradient paints, explicit transform scopes, path clipping, dash/cap/join configuration, animation integration, interaction mapping and specialized graph/chart surfaces remain follow-up work. The branch must pass CI and visual/native checks before this API is considered validated.
+
 ## Goal
 
 Yuktara UI must be able to reproduce materially different product interfaces without requiring application teams to modify the renderer or write backend-specific drawing code. The supported design space includes conventional business applications, mobile-inspired desktop interfaces, dashboards, editors, node graphs, diagramming tools, creative applications, media surfaces and data-heavy workspaces.
