@@ -497,6 +497,12 @@ def test_slider_keyboard_arrows_home_end_and_disabled():
     locked = Slider(20, disabled=True).build()
     assert locked.on_pointer_down is None
     assert locked.on_key_down is None
+    assert locked.accessibility_actions == ()
+    assert locked.focus_ring_color is None
+    assert locked.focus_ring_width == 0
+    assert locked.on_focus is None
+    assert locked.on_blur is None
+    assert locked.blocks_touch_scroll is False
 
 
 def test_slider_paints_track_fill_and_thumb():
