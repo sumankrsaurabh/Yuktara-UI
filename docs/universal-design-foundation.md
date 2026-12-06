@@ -31,7 +31,7 @@ The repository already provides substantial building blocks:
 - Shared semantic design tokens, light/dark/high-contrast themes and reusable native widgets.
 - A `paint_callback` hook on layout nodes for specialized drawing.
 
-These features are a foundation, not proof that the entire design surface is complete. In particular, low-level renderer methods are not yet a stable, ergonomic, documented application-facing graphics API.
+These features are a foundation, not proof that the entire design surface is complete. The initial public custom-graphics API now exists, but it is deliberately narrower than the complete target contract described below.
 
 ## Target architecture
 
@@ -65,7 +65,7 @@ A design should be buildable by composing these primitives; application code sho
 
 Create a supported public drawing API rather than asking application developers to reach into `renderer.canvas` or depend on private Skia objects.
 
-Proposed API shape (illustrative until implemented):
+Current API shape (initial implementation):
 
 ```python
 from yuktara_ui import *
@@ -77,12 +77,12 @@ def Visual():
         CustomPaint(
             painter=draw_visual,
             height=320,
-            on_pointer_event=handle_visual_event,
+            accessibility_label="Custom vector illustration",
         ),
     )
 ```
 
-The drawing context should expose a backend-neutral subset:
+The current drawing context exposes a backend-neutral subset; extend it without leaking backend objects:
 
 - `save()` / `restore()`, scoped transforms and clipping.
 - `draw_path()`, `draw_line()`, `draw_shape()`, `draw_text()`, `draw_image()`.
