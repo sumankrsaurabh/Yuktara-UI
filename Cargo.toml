@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/yuktara-core"]
+members = [
+    "crates/yuktara-core",
+    "crates/yuktara-layout",
+]
 
 [workspace.package]
 version = "0.1.0"
