@@ -90,20 +90,20 @@ class CanvasContext:
         self.__renderer.clip_rect(x, y, width, height)
 
     def translate(self, x: float, y: float):
-        self.__renderer._canvas.translate(_number(x, "x"), _number(y, "y"))
+        self.__renderer.translate(_number(x, "x"), _number(y, "y"))
 
     def scale(self, x: float, y: float | None = None):
         sx = _number(x, "x scale")
         sy = sx if y is None else _number(y, "y scale")
         if sx == 0 or sy == 0:
             raise ValueError("Canvas scale cannot be zero")
-        self.__renderer._canvas.scale(sx, sy)
+        self.__renderer.scale(sx, sy)
 
     def rotate(self, degrees: float, *, pivot_x: float = 0, pivot_y: float = 0):
         angle = _number(degrees, "degrees")
         px = _number(pivot_x, "pivot_x")
         py = _number(pivot_y, "pivot_y")
-        self.__renderer._canvas.rotate(angle, px, py)
+        self.__renderer.rotate(angle, pivot_x=px, pivot_y=py)
 
     def draw_rect(self, x, y, width, height, paint: Paint, *, radius: float = 0):
         self._check_paint(paint)
@@ -129,37 +129,11 @@ class CanvasContext:
             raise TypeError("path must be a Path")
         if not path.commands:
             return
-        skia = self.__renderer._module()
-        native = skia.Path()
-        has_current = False
-        for command in path.commands:
-            op, *values = command
-            if op == "move":
-                native.moveTo(*values)
-                has_current = True
-            elif op == "line":
-                if not has_current:
-                    raise ValueError("A path must begin with move_to before line_to")
-                native.lineTo(*values)
-            elif op == "quad":
-                if not has_current:
-                    raise ValueError("A path must begin with move_to before quad_to")
-                native.quadTo(*values)
-            elif op == "cubic":
-                if not has_current:
-                    raise ValueError("A path must begin with move_to before cubic_to")
-                native.cubicTo(*values)
-            elif op == "close":
-                native.close()
-            else:
-                raise ValueError(f"Unknown path command: {op}")
-        native_paint = skia.Paint(AntiAlias=paint.anti_alias, Color=paint.color)
-        native_paint.setStyle(
-            skia.Paint.kFill_Style if paint.style == "fill" else skia.Paint.kStroke_Style
-        )
-        if paint.style == "stroke":
-            native_paint.setStrokeWidth(paint.stroke_width)
-        self.__renderer._canvas.drawPath(native, native_paint)
+        draw_path = getattr(self.__renderer, "draw_path", None)
+        if not callable(draw_path):
+            raise NotImplementedError("The active renderer does not support custom vector paths")
+        draw_path(path.commands, color=paint.color, style=paint.style,
+                  stroke_width=paint.stroke_width, anti_alias=paint.anti_alias)
 
     def draw_text(self, text: str, x: float, baseline_y: float, *, color=0xFF202124, font=None):
         self.__renderer.draw_text(text, x, baseline_y, color=color, font=font)
