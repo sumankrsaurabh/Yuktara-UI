@@ -173,5 +173,5 @@ __all__ += ["normalize_corner_radii", "resolve_nested_radius"]
 from .compose.dispatchers import MainDispatcher, BackgroundDispatcher, RuntimeDispatchers
 __all__ += ["MainDispatcher", "BackgroundDispatcher", "RuntimeDispatchers"]
 
-from .graphics import CanvasContext, CustomPaint, Paint, Path
-__all__ += ["CanvasContext", "CustomPaint", "Paint", "Path"]
+from .graphics import CanvasContext, CustomPaint, LinearGradient, Paint, Path, RadialGradient
+__all__ += ["CanvasContext", "CustomPaint", "LinearGradient", "Paint", "Path", "RadialGradient"]
