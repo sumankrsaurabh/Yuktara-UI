@@ -123,7 +123,9 @@ rendering under a virtual X11 display.
 Browse the [documentation index](docs/README.md) for project architecture,
 development records, feature guides, platform notes and release history.
 See the [native technology stack map](docs/native-technology-stack.md) for the
-recommended libraries and their integration status.
+recommended libraries and their integration status. The [universal design and
+rendering foundation](docs/universal-design-foundation.md) defines the path to
+custom graphics, reusable graph/chart/diagram surfaces and broader design freedom.
 
 ## Runtime dependencies and limitations
 
