@@ -163,6 +163,8 @@ class LayoutNode:
     backdrop_blur: float = 0.0
     text_letter_spacing: float = 0.0
     background_min_height: float = 0.0
+    shadow_elevation: int = 0
+    shadow_color: object = 0xFF000000
 
     def __post_init__(self):
         if not isinstance(self.kind, str):
@@ -177,6 +179,8 @@ class LayoutNode:
             or self.background_min_height < 0
         ):
             raise ValueError("background_min_height must be a finite non-negative number")
+        if (isinstance(self.shadow_elevation, bool) or not isinstance(self.shadow_elevation, int) or not 0 <= self.shadow_elevation <= 5):
+            raise ValueError("shadow_elevation must be an integer in 0..5")
 
         self.children = list(self.children)
         for child in self.children:

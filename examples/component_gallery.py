@@ -102,6 +102,8 @@ from yuktara_ui import (
     run_app,
     stack,
 )
+from yuktara_ui.native.compose.modifier import Modifier
+from yuktara_ui.native.visual_effects import GlassStyle, ShadowStyle
 
 PAGES = ("Surfaces", "Actions", "Inputs", "Selection", "Layout", "Structure", "Data", "Feedback", "Navigation", "Overlays", "More")
 
@@ -893,6 +895,61 @@ class ComponentGallery(Composable):
         )
         return column(
             _section("SURFACES", _sample("Card variants", variants), _sample("Interaction states", states)),
+            _section(
+                "NEW VISUAL EFFECT API",
+                _sample(
+                    "Surface(elevation_level=3)",
+                    Surface(
+                        (
+                            Text("Raised surface", role="title"),
+                            Text("Elevation is rendered by the shared Skia shadow pipeline.", role="body"),
+                        ),
+                        variant="high",
+                        elevation_level=3,
+                    ).build(),
+                    description="The Surface component uses the same retained-node elevation field as Modifier.shadow().",
+                ),
+                _sample(
+                    "Modifier.shadow(ShadowStyle(...))",
+                    Modifier().shadow(
+                        ShadowStyle(elevation=4, color="#40304768")
+                    ).apply(
+                        Surface(
+                            (
+                                Text("Layered shadow", role="title"),
+                                Text("Two-layer elevation with continuous rounded corners.", role="body"),
+                            ),
+                            variant="base",
+                            radius=20,
+                            padding=20,
+                        ).build()
+                    ),
+                    description="Real Modifier chain applied to a built native Surface node.",
+                ),
+                _sample(
+                    "Modifier.glass(GlassStyle(...))",
+                    Modifier().glass(
+                        GlassStyle(
+                            blur=14,
+                            tint="#D9FFFFFF",
+                            border_color="#80FFFFFF",
+                            border_width=1,
+                            radius=20,
+                        )
+                    ).shadow(2).apply(
+                        Surface(
+                            (
+                                Text("Natural glass", role="title"),
+                                Text("Backdrop blur, translucent tint, border and shadow.", role="body"),
+                            ),
+                            variant="base",
+                            radius=20,
+                            padding=20,
+                        ).build()
+                    ),
+                    description="The actual GlassStyle and Modifier.glass() API, painted over the preceding catalogue content.",
+                ),
+            ),
             _section(
                 "TEXT STYLES",
                 _sample(
