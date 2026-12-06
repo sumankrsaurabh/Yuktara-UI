@@ -151,7 +151,9 @@ def _node(widget):
 
 
 def _sample(name: str, *widgets, description: str | None = None):
-    children = [Text(name, role="title")]
+    # Specimen titles are intentionally compact; long titles must fit small
+    # cards without colliding with the card's trailing content or viewport edge.
+    children = [Text(name, role="title", size=18, wrap=True)]
     if description:
         children.append(Text(description, role="caption"))
     children.extend(_node(widget) for widget in widgets)

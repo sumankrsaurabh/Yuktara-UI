@@ -274,3 +274,15 @@ def test_gallery_section_headings_fit_compact_content_width():
     assert target.bounds.width > 0
     assert target.text_wrap is True
     assert target.font_size == 20
+
+
+
+def test_gallery_specimen_titles_use_compact_wrapping_style():
+    from examples.component_gallery import _sample
+    from yuktara_ui import Text
+
+    specimen = _sample("Card interaction states", Text("Example"))
+    title = specimen.children[0]
+    assert title.text == "Card interaction states"
+    assert title.font_size == 18
+    assert title.text_wrap is True
