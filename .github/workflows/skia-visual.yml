@@ -1,8 +1,9 @@
 name: Skia visual regression
 
 on:
+  # Include the stacked component-gallery base used by the universal foundation PR.
   pull_request:
-    branches: [main, master, feat/card-radio-ux]
+    branches: [main, master, feat/card-radio-ux, feat/component-gallery-refresh]
   push:
     branches: [main, master, redesign/unified-component-system]
   workflow_dispatch:
@@ -45,6 +46,22 @@ jobs:
 
       - name: Render full-page native component catalogue
         run: python scripts/render_component_catalogue.py --output artifacts/yuktara-ui-component-catalogue.png
+
+      # Keep both desktop and compact viewport snapshots for review of stacked UI work.
+      # The gallery renderer asserts actual hero paint coverage, not only node size.
+      # CustomPaint callbacks use component-local coordinates after translation and clipping.
+      # Verify renderer state is restored after translated custom-painter callbacks.
+      # RendererBackend requires translate for component-local CustomPaint surfaces.
+      - name: Render refreshed V2 gallery at desktop and compact sizes
+        run: python scripts/render_component_gallery_v2.py --output-dir artifacts/gallery-v2
+
+      - name: Upload refreshed V2 gallery screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuktara-ui-component-gallery-v2
+          path: artifacts/gallery-v2/*.png
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload component catalogue PNG
         uses: actions/upload-artifact@v4

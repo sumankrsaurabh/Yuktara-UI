@@ -102,7 +102,7 @@ Run the interactive native component gallery to explore the library's
 controls, layouts, data views, navigation, product patterns, and surfaces:
 
 ```bash
-python -m examples.component_gallery
+python -m examples.component_gallery_v2
 ```
 
 ## Development checks

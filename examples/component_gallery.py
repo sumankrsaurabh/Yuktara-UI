@@ -191,6 +191,8 @@ class ComponentGallery(Composable):
                 )
             ),
             spacing=12,
+            wrap=True,
+            wrap_spacing=12,
         )
         return column(
             _section(
@@ -218,6 +220,8 @@ class ComponentGallery(Composable):
                             )
                         ),
                         spacing=12,
+                        wrap=True,
+                        wrap_spacing=12,
                     ),
                 ),
                 _sample(
