@@ -12,7 +12,7 @@ from ..layout import LayoutNode, Size
 _MATERIAL_CODEPOINTS = {
     "home": 0xE88A, "search": 0xE8B6, "settings": 0xE8B8, "menu": 0xE5D2,
     "close": 0xE5CD, "check": 0xE5CA, "add": 0xE145, "remove": 0xE15B,
-    "delete": 0xE872, "edit": 0xE3C9, "favorite": 0xE87E, "star": 0xE838,
+    "delete": 0xE872, "edit": 0xE3C9, "favorite": 0xE87D, "favorite_border": 0xE87E, "star": 0xE838,
     "account_circle": 0xE853, "person": 0xE7FD, "notifications": 0xE7F4,
     "calendar_today": 0xE935, "schedule": 0xE8B5, "arrow_back": 0xE5C4,
     "arrow_forward": 0xE5C8, "chevron_left": 0xE5CB, "chevron_right": 0xE5CC,
@@ -22,9 +22,9 @@ _MATERIAL_CODEPOINTS = {
     "download": 0xE2C4, "upload": 0xE2C6, "share": 0xE80D, "copy": 0xE14D,
     "folder": 0xE2C7, "description": 0xE873, "image": 0xE3F4,
     "language": 0xE894, "lock": 0xE897, "lock_open": 0xE898,
-    "mail": 0xE0BE, "send": 0xE163, "refresh": 0xE5D5, "tune": 0xE8B8,
+    "mail": 0xE0BE, "send": 0xE163, "refresh": 0xE5D5, "tune": 0xE429,
     "filter_list": 0xE152, "grid_view": 0xE9B0, "view_list": 0xE8EF,
-    "dashboard": 0xF1B2, "shopping_cart": 0xE8CC, "payments": 0xEF63,
+    "dashboard": 0xE871, "shopping_cart": 0xE8CC, "payments": 0xEF63,
     "logout": 0xE9BA,
 }
 
