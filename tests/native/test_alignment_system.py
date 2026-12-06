@@ -151,6 +151,18 @@ def test_grid_overlay_guides_match_track_and_gutter_edges():
     calls = []
 
     class RecordingRenderer:
+        def save(self):
+            pass
+
+        def restore(self):
+            pass
+
+        def translate(self, _x, _y):
+            pass
+
+        def clip_rect(self, _x, _y, _width, _height):
+            pass
+
         def draw_line(self, x1, y1, x2, y2, color, *, stroke_width=1):
             calls.append((x1, y1, x2, y2, color, stroke_width))
 
@@ -166,6 +178,18 @@ def test_grid_overlay_keeps_guides_inside_narrow_viewport():
     calls = []
 
     class RecordingRenderer:
+        def save(self):
+            pass
+
+        def restore(self):
+            pass
+
+        def translate(self, _x, _y):
+            pass
+
+        def clip_rect(self, _x, _y, _width, _height):
+            pass
+
         def draw_line(self, x1, y1, x2, y2, color, *, stroke_width=1):
             calls.append((x1, y1, x2, y2))
 

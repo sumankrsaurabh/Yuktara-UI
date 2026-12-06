@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Callable, Iterator
 
-from .layout import LayoutNode, Size
+from .layout import LayoutNode, Rect, Size
 
 
 def _number(value, name: str, *, nonnegative: bool = False) -> float:
@@ -291,7 +291,9 @@ class CustomPaint:
     """Layout component for application-owned vector drawing.
 
     The painter is called after the node background and before its children.
-    Always use save()/restore() around local transforms and clips.
+    Its coordinate origin is the top-left of this component; the renderer
+    translates and clips the painter to the component bounds automatically.
+    Use save()/restore() or the scoped CanvasContext helpers for local effects.
     """
     painter: Callable[[CanvasContext], None]
     width: float | str | None = None
@@ -321,9 +323,22 @@ class CustomPaint:
             background=self.background,
             key=self.key,
         )
-        node.paint_callback = lambda renderer, arranged: self.painter(
-            CanvasContext(renderer, arranged.bounds)
-        )
+        def paint_local(renderer, arranged):
+            bounds = arranged.bounds
+            renderer.save()
+            try:
+                renderer.translate(bounds.x, bounds.y)
+                renderer.clip_rect(0, 0, bounds.width, bounds.height)
+                self.painter(
+                    CanvasContext(
+                        renderer,
+                        Rect(0, 0, bounds.width, bounds.height),
+                    )
+                )
+            finally:
+                renderer.restore()
+
+        node.paint_callback = paint_local
         node.accessibility_role = "image"
         node.accessibility_label = self.accessibility_label or "Custom graphic"
         return node

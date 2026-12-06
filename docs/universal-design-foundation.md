@@ -9,7 +9,7 @@ The first public custom-graphics slice is now implemented on this branch:
 - `yuktara_ui.native.graphics.Path`: immutable move/line/quadratic/cubic/close path builder.
 - `Paint`: validated ARGB fill/stroke model.
 - `LinearGradient` and `RadialGradient`: validated multi-stop gradient models, dispatched through native Skia gradient primitives.
-- `CanvasContext`: application-facing drawing facade for shapes, paths, text, images, clipping and local transforms; `saved()`, `transformed()` and `clipped_rect()` provide exception-safe drawing scopes.
+- `CanvasContext`: application-facing drawing facade for shapes, paths, text, images, clipping and local transforms. `CustomPaint` supplies component-local coordinates with an automatic origin translation and viewport clip; `saved()`, `transformed()` and `clipped_rect()` provide exception-safe drawing scopes.
 
 ### Vector gradients and path clipping
 
@@ -45,7 +45,7 @@ Linear gradients accept optional explicit `start` and `end` coordinates. If omit
 - `GridOverlay`: optional native drawing layer for column, gutter, margin and baseline inspection during development.
 - The types are re-exported through `yuktara_ui.native` and the compatibility top-level `yuktara_ui` namespace.
 
-This is an initial vector/custom-paint contract, not the complete graphics programme. Gradient paints, explicit transform scopes, path clipping, dash/cap/join configuration, animation integration, interaction mapping and specialized graph/chart surfaces remain follow-up work. The branch must pass CI and visual/native checks before this API is considered validated.
+This is an initial vector/custom-paint contract, not the complete graphics programme. Gradient paints, explicit transform scopes and path clipping are implemented. Advanced stroke dash/cap/join configuration, animation integration, transform-aware custom-object interaction mapping and specialized graph/chart surfaces remain follow-up work. The branch must pass CI and visual/native checks before this API is considered validated.
 
 ## Goal
 

@@ -2,6 +2,7 @@ import pytest
 
 from yuktara_ui import CustomPaint, LinearGradient, Paint, Path, RadialGradient
 from yuktara_ui.native.graphics import CanvasContext
+from yuktara_ui.native.layout import Rect
 
 
 class FakeRenderer:
