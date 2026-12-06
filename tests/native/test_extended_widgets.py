@@ -86,6 +86,31 @@ def test_stepper_updates_value_and_respects_limits():
     assert values == [2, 1]
 
 
+def test_stepper_restores_keyboard_activation_when_boundary_button_enables():
+    from yuktara_ui.native.widgets._keycodes import _KEY_RETURN
+
+    stepper = Stepper(value=0, minimum=0, maximum=2)
+    root = stepper.build()
+    decrement, _value, increment = root.children
+
+    assert decrement.accessibility_disabled is True
+    assert decrement.on_key_down is None
+
+    increment.on_click()
+    assert stepper.value == 1
+    assert decrement.accessibility_disabled is False
+    assert decrement.focus_ring_color == stepper.theme.focus
+    assert decrement.on_key_down is not None
+
+    handled = decrement.on_key_down(
+        SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RETURN, mod=0))
+    )
+    assert handled is True
+    assert stepper.value == 0
+    assert decrement.accessibility_disabled is True
+    assert decrement.on_key_down is None
+
+
 def test_search_bar_clears_value_and_notifies():
     values = []
     search = SearchBar(value="query", on_change=values.append)
