@@ -2,8 +2,8 @@
 
 Yuktara UI supports local font glyphs as an alternative to vector/SVG icons.
 The renderer uses Skia text drawing and the same font resolver as the native
-text system. Icons are rendered offline; no web view, network request or
-per-icon image asset is involved.
+text system. Material Symbols are fetched once on first use, cached locally,
+and rendered offline thereafter; no web view or per-icon image asset is used.
 
 ## Material Symbols
 
