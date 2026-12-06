@@ -10,6 +10,35 @@ The first public custom-graphics slice is now implemented on this branch:
 - `Paint`: validated ARGB fill/stroke model.
 - `LinearGradient` and `RadialGradient`: validated multi-stop gradient models, dispatched through native Skia gradient primitives.
 - `CanvasContext`: application-facing drawing facade for shapes, paths, text, images, clipping and local transforms; `saved()`, `transformed()` and `clipped_rect()` provide exception-safe drawing scopes.
+
+### Vector gradients and path clipping
+
+The custom drawing facade supports vector-path fills and scoped vector clipping:
+
+```python
+from yuktara_ui import LinearGradient, Path
+
+shape = (
+    Path().move_to(20, 0)
+    .line_to(180, 20)
+    .line_to(140, 120)
+    .line_to(0, 80)
+    .close()
+)
+
+gradient = LinearGradient(
+    (0xFF18263D, 0xFF6B9BD2),
+    start=(0, 0),
+    end=(180, 120),
+)
+
+with canvas.clipped_path(shape):
+    canvas.draw_gradient_path(shape, gradient)
+    draw_detail_layers(canvas)
+```
+
+Linear gradients accept optional explicit `start` and `end` coordinates. If omitted, they use the rectangle or path bounds and the existing `vertical` setting. The renderer uses Skia shaders and intersects path clips with the current clip; `clipped_path()` restores the prior clip automatically when the block exits, including exceptional exits.
+
 - `CustomPaint`: retained layout component that invokes an application painter with the safe drawing facade.
 - The types are re-exported through `yuktara_ui.native` and the compatibility top-level `yuktara_ui` namespace.
 
