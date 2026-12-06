@@ -15,15 +15,15 @@ from urllib.request import Request, urlopen
 _FONT_FILES = {
     "Material Symbols Outlined": (
         "MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf",
-        "https://raw.githubusercontent.com/google/fonts/main/ofl/materialsymbolsoutlined/MaterialSymbolsOutlined%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf",
+        "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsOutlined%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf",
     ),
     "Material Symbols Rounded": (
         "MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf",
-        "https://raw.githubusercontent.com/google/fonts/main/ofl/materialsymbolsrounded/MaterialSymbolsRounded%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf",
+        "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsRounded%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf",
     ),
     "Material Symbols Sharp": (
         "MaterialSymbolsSharp[FILL,GRAD,opsz,wght].ttf",
-        "https://raw.githubusercontent.com/google/fonts/main/ofl/materialsymbolssharp/MaterialSymbolsSharp%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf",
+        "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsSharp%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf",
     ),
 }
 _MAX_FONT_BYTES = 16 * 1024 * 1024
@@ -62,7 +62,7 @@ def ensure_material_symbol_font(family: str, *, timeout: float = 20.0) -> str | 
     destination = font_cache_dir() / filename
     if destination.is_file():
         try:
-            if _valid_sfnt(destination.read_bytes()[:16]):
+            with destination.open("rb") as cached_file:\n                if _valid_sfnt(cached_file.read(16)):
                 return str(destination)
             destination.unlink()
         except OSError:
