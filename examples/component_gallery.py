@@ -172,7 +172,12 @@ class _DialogPreview:
 
 
 def _category_scroll(items):
-    view = ScrollView(row(*items, spacing=4, wrap=True), height=84).build()
+    view = ScrollView(
+        row(*items, spacing=4, wrap=False),
+        height=48,
+        step=160,
+        axis="horizontal",
+    ).build()
     view.key = "gallery-category-scroll"
     return view
 

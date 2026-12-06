@@ -74,6 +74,9 @@ def test_render_backend_protocol_describes_backend_neutral_painter_contract():
         def restore(self):
             pass
 
+        def translate(self, x, y):
+            pass
+
         def clip_rect(self, x, y, width, height):
             pass
 

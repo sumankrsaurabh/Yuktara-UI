@@ -236,3 +236,15 @@ def test_component_gallery_hero_keeps_fixed_height_on_compact_and_desktop():
             pending.extend(node.children)
         assert hero is not None
         assert hero.bounds.height == 188
+
+
+
+def test_gallery_category_navigation_is_a_single_horizontal_scroller():
+    from examples.component_gallery import _category_scroll
+
+    navigation = _category_scroll([])
+    assert navigation.kind == "scroll"
+    assert navigation.scroll_axis == "horizontal"
+    assert navigation.height == 48
+    assert navigation.children[0].kind == "row"
+    assert navigation.children[0].flex_wrap is False
