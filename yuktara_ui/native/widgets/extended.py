@@ -10,7 +10,7 @@ from typing import Callable
 from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
 from ._base import _node, _text_node
-from ._keycodes import _KEY_DOWN, _KEY_LEFT, _KEY_RIGHT, _KEY_UP, _unmodified
+from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_LEFT, _KEY_RIGHT, _KEY_UP, _unmodified
 from ._lucide import lucide_icon_node
 from .buttons import Button, IconButton, _paint_icon
 from .text_input import TextField
@@ -226,6 +226,7 @@ class Stepper:
             if node is None:
                 continue
             node.accessibility_disabled = is_disabled
+            node.accessibility_actions = () if is_disabled else ("activate",)
             node.on_click = (
                 None if is_disabled else
                 (lambda _event=None, direction=icon: self._change(
@@ -238,12 +239,28 @@ class Stepper:
             )
             if is_disabled:
                 node.background = self.theme.surface
+                node.focus_ring_color = None
+                node.focus_ring_width = 0
                 node.on_pointer_enter = None
                 node.on_pointer_down = None
                 node.on_pointer_up = None
                 node.on_pointer_leave = None
                 node.on_key_down = None
             else:
+                node.focus_ring_color = self.theme.focus
+                node.focus_ring_width = 2
+
+                def activate_key(event, target=node):
+                    key = getattr(event, "key", None)
+                    code = getattr(key, "keycode", key)
+                    mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+                    if code in _ACTIVATE_KEYS and _unmodified(mod):
+                        if target.on_click is not None:
+                            target.on_click(event)
+                        return True
+                    return False
+
+                node.on_key_down = activate_key
                 node.on_pointer_enter = lambda _event=None, target=node: setattr(
                     target, "background", self.theme.primary_soft
                 )
