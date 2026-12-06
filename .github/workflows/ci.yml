@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main, master]
+  # Include the stacked component-gallery base used by the universal foundation PR.
   pull_request:
     branches: [main, master, feat/component-gallery-refresh]
   workflow_dispatch:
