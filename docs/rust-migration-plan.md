@@ -79,3 +79,56 @@ Start with a winit spike because it is a Rust-native low-level window/input foun
 ## Current status
 
 Only G0 has started on rust/migration-foundation. The initial core geometry crate is intentionally small and dependency-free. No renderer, window host, or feature parity is claimed yet.
+
+
+## Multi-platform product strategy
+
+Yuktara UI is designed as one shared Rust framework with platform-specific host and rendering adapters. Platform targets are first-class architectural requirements, but release support is staged.
+
+### Target matrix
+
+| Target | Initial strategy | Important platform work |
+|---|---|---|
+| Windows | Native desktop host | Window lifecycle, DPI, input, IME, clipboard, accessibility, packaging |
+| Linux | Native desktop host | Wayland and X11, fractional scaling, input methods, accessibility, packaging |
+| macOS | Native desktop host | Retina backing scale, keyboard conventions, IME, accessibility, app packaging |
+| Android | Native Rust library hosted by Android app shell | JNI/Kotlin bridge, Activity lifecycle, touch, density, IME, permissions, Android accessibility, APK/AAB |
+| iOS | Native Rust library hosted by iOS app shell | Swift/Objective-C bridge, UIKit lifecycle, touch, safe areas, keyboard, accessibility, signing |
+| Web | Rust compiled to WebAssembly | Browser canvas/WebGPU or WebGL adapter, DOM integration for accessibility and text input, pointer/touch/keyboard, browser lifecycle |
+
+### Shared core versus platform adapters
+
+Keep the component model, layout semantics, state/recomposition, themes, animation model, text model, accessibility semantics, and renderer scene representation platform-independent wherever possible.
+
+Implement narrow platform adapters for:
+- Window/surface lifecycle and resize.
+- Display density, scale, refresh-rate and safe-area information.
+- Pointer, touch, stylus, keyboard, gamepad and focus.
+- Clipboard, drag-and-drop, file dialogs and permissions.
+- Text input, input method editor (IME), selection and accessibility bridges.
+- GPU surface creation, presentation and context/device loss.
+- App lifecycle, backgrounding, suspension and restoration.
+
+A platform adapter may expose capabilities. Components must adapt to capabilities rather than assume every platform supports desktop hover, window resizing, filesystem access, or unrestricted background execution.
+
+### Rendering strategy
+
+Do not promise one identical low-level GPU backend on every target. Define a Yuktara renderer interface and portable scene/display-list format. Desktop and Android can evaluate wgpu/Vulkan/Metal/DX12 paths; Apple platforms may use Metal; web can use WebGPU with a WebGL2 fallback where justified. Keep a CPU/software fallback for tests and unsupported devices. Select the concrete backend after prototype and compatibility testing.
+
+### Android and iOS integration
+
+The Rust engine should be embeddable as a native library. Android applications may use a small Kotlin host for Activity, permissions, lifecycle, input and platform services. iOS applications may use a small Swift host for UIKit lifecycle, signing, permissions and platform services. These shells are platform integration layers, not separate UI frameworks; the shared Yuktara component and layout implementation remains Rust.
+
+### Web integration
+
+Compile the shared Rust core to WASM. Browser-specific glue may be TypeScript/JavaScript for canvas/surface creation, DOM accessibility, clipboard, file pickers and IME. This does not introduce a browser engine into desktop or mobile native apps. The web target must be treated as a browser-hosted platform, not as a native desktop renderer running unchanged.
+
+### Release sequencing
+
+1. First production milestone: Windows, Linux and macOS.
+2. Next: Android prototype and device-input/accessibility validation.
+3. Then: Web/WASM prototype and browser compatibility.
+4. Then: iOS prototype and App Store packaging/signing validation.
+5. Embedded targets only after a concrete device/use case justifies them.
+
+The core architecture must not block any of these targets. However, no platform is considered supported until it has CI builds, automated tests, physical-device/browser validation, accessibility verification, packaging, and documented limitations.
