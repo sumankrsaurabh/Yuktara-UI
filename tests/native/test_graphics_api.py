@@ -152,7 +152,7 @@ def test_gradient_models_validate_and_dispatch_to_renderer():
     assert renderer.calls[0][0] == "linear_gradient"
     assert renderer.calls[0][2]["vertical"] is True
     assert renderer.calls[1][0] == "radial_gradient"
-    assert renderer.calls[1][1][5] == 25
+    assert renderer.calls[1][1][6] == 25
 
     with pytest.raises(ValueError):
         LinearGradient((0xFFFFFFFF,))
