@@ -2,7 +2,8 @@ import pytest
 
 from yuktara_ui.native import (
     Align, Alignment, Divider, Grid, GridItem, GridOverlay, LayoutEngine,
-    Positioned, Rect, SizedBox, Size, column, stack,
+    LayoutRules, LocalTheme, NativeTheme, Positioned, Rect, SizedBox, Size,
+    column, row, stack,
 )
 from yuktara_ui.native.layout import LayoutNode
 from yuktara_ui.native.layout.engine import hit_test
@@ -116,3 +117,58 @@ def test_gallery_uses_separate_input_and_selection_components():
     assert _PAGE_BUILDERS["Selection"] == "_selection"
     assert gallery._build_page("Inputs").kind == "column"
     assert gallery._build_page("Selection").kind == "column"
+
+
+
+def test_row_and_column_inherit_composition_local_spacing_rules():
+    theme = NativeTheme(rules=LayoutRules(grid_unit=11))
+    expected = theme.rules.space(2)
+    with LocalTheme.provides(theme):
+        horizontal = row(LayoutNode.box())
+        vertical = column(LayoutNode.box())
+
+    assert horizontal.spacing == expected
+    assert vertical.spacing == expected
+
+
+def test_row_and_column_reject_invalid_explicit_themes():
+    with pytest.raises(TypeError, match="NativeTheme"):
+        row(LayoutNode.box(), theme=object())
+    with pytest.raises(TypeError, match="NativeTheme"):
+        column(LayoutNode.box(), theme=object())
+
+
+def test_align_rejects_baseline_alignment_outside_a_text_row():
+    with pytest.raises(ValueError, match="row"):
+        Align(LayoutNode.box(), horizontal=Alignment.BASELINE)
+    with pytest.raises(ValueError, match="row"):
+        Align(LayoutNode.box(), vertical=Alignment.BASELINE)
+
+
+def test_grid_overlay_guides_match_track_and_gutter_edges():
+    overlay = GridOverlay(columns=3, gutter=10, margin=20, baseline_step=50).build()
+    overlay.bounds = Rect(0, 0, 300, 100)
+    calls = []
+
+    class RecordingRenderer:
+        def draw_line(self, x1, y1, x2, y2, color, *, stroke_width=1):
+            calls.append((x1, y1, x2, y2, color, stroke_width))
+
+    overlay.paint_callback(RecordingRenderer(), overlay)
+    vertical = sorted({call[0] for call in calls if call[0] == call[2] and call[1] == 0 and call[3] == 100})
+    assert vertical == pytest.approx([20, 100, 110, 190, 200, 280])
+    assert any(call[1] == call[3] == 50 for call in calls)
+
+
+def test_grid_overlay_keeps_guides_inside_narrow_viewport():
+    overlay = GridOverlay(columns=12, gutter=24, margin=24).build()
+    overlay.bounds = Rect(0, 0, 20, 80)
+    calls = []
+
+    class RecordingRenderer:
+        def draw_line(self, x1, y1, x2, y2, color, *, stroke_width=1):
+            calls.append((x1, y1, x2, y2))
+
+    overlay.paint_callback(RecordingRenderer(), overlay)
+    assert calls
+    assert all(0 <= min(x1, x2) <= max(x1, x2) <= 20 for x1, _, x2, _ in calls)

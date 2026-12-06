@@ -14,6 +14,8 @@ from ._base import _insets, _node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
+    if not isinstance(theme, NativeTheme):
+        raise TypeError("theme must be a NativeTheme instance")
     return getattr(theme, "rules", LayoutRules())
 
 
@@ -43,9 +45,10 @@ def row(
     key: str | None = None,
 ) -> LayoutNode:
     """Horizontal flex container snapped to theme spatial rules."""
+    resolved_theme = LocalTheme.current if theme is None else theme
+    rules = _rules(resolved_theme)
     resolved_spacing = (
-        _rules(theme or NativeTheme()).space(2)
-        if spacing is None
+        rules.space(2) if spacing is None
         else _nonnegative_number(spacing, "row spacing")
     )
     if flex_wrap is not None:
@@ -89,9 +92,10 @@ def column(
     key: str | None = None,
 ) -> LayoutNode:
     """Vertical flex container snapped to theme spatial rules."""
+    resolved_theme = LocalTheme.current if theme is None else theme
+    rules = _rules(resolved_theme)
     resolved_spacing = (
-        _rules(theme or NativeTheme()).space(2)
-        if spacing is None
+        rules.space(2) if spacing is None
         else _nonnegative_number(spacing, "column spacing")
     )
     if flex_wrap is not None:
@@ -342,6 +346,11 @@ class Align:
             raise ValueError("Align requires a child")
         if not isinstance(self.horizontal, Alignment) or not isinstance(self.vertical, Alignment):
             raise TypeError("Align horizontal and vertical must be Alignment values")
+        if self.horizontal == Alignment.BASELINE or self.vertical == Alignment.BASELINE:
+            raise ValueError(
+                "Align does not support BASELINE; use row(cross_align=Alignment.BASELINE) "
+                "for text baseline alignment"
+            )
 
     def build(self) -> LayoutNode:
         node = LayoutNode.box(_node(self.child), width=self.width, height=self.height, key=self.key)
@@ -403,16 +412,23 @@ class GridOverlay:
 
         def paint_guides(canvas):
             bounds = canvas.bounds
-            usable = max(0.0, bounds.width - self.margin * 2 - self.gutter * (self.columns - 1))
-            track = usable / self.columns if self.columns else 0.0
+            # Keep every guide inside its viewport, even when a desktop grid
+            # preset is temporarily previewed in a very narrow window.
+            margin = min(self.margin, bounds.width / 2)
+            inner_width = max(0.0, bounds.width - margin * 2)
+            gutter = (
+                min(self.gutter, inner_width / (self.columns - 1))
+                if self.columns > 1 else 0.0
+            )
+            track = max(0.0, inner_width - gutter * (self.columns - 1)) / self.columns
             guide = Paint(color=self.color, style="stroke", stroke_width=1)
-            for index in range(self.columns + 1):
-                x = self.margin + index * (track + self.gutter)
-                if index < self.columns:
-                    canvas.draw_line(x, 0, x, bounds.height, guide)
-                if index > 0:
-                    edge = x - self.gutter
-                    canvas.draw_line(edge, 0, edge, bounds.height, guide)
+            vertical_edges = set()
+            for index in range(self.columns):
+                start = margin + index * (track + gutter)
+                vertical_edges.add(start)
+                vertical_edges.add(start + track)
+            for x in sorted(vertical_edges):
+                canvas.draw_line(x, 0, x, bounds.height, guide)
             y = self.baseline_step
             while y < bounds.height:
                 canvas.draw_line(0, y, bounds.width, y, guide)

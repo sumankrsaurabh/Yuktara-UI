@@ -18,7 +18,7 @@ Align(
 )
 ```
 
-Each axis accepts `START`, `CENTER`, `END`, or `STRETCH`. `BASELINE` remains available for text-oriented horizontal rows. Explicit child dimensions and min/max constraints remain authoritative when stretching.
+Each axis accepts `START`, `CENTER`, `END`, or `STRETCH`. Baseline alignment belongs on a text-oriented horizontal row (`row(cross_align=Alignment.BASELINE)`), not on a single-child `Align`. Explicit child dimensions and min/max constraints remain authoritative when stretching.
 
 ## Predictable component dimensions
 
@@ -30,7 +30,7 @@ from yuktara_ui import Button, SizedBox
 SizedBox(Button("Continue", on_click=submit), width=220, min_height=44)
 ```
 
-Use `Container` when padding, margin, borders, backgrounds or corner radii are also required. Use `Spacer` for flexible space in a row or column. Prefer the shared control-height tokens in `yuktara_ui.native.design_math` for standard interactive controls instead of inventing a new height per screen.
+Use `Container` when padding, margin, borders, backgrounds or corner radii are also required. Use `Spacer` for flexible space in a row or column. When no theme is passed, `row` and `column` inherit the active composition-local theme so spacing follows the current design system. Prefer the shared control-height tokens in `yuktara_ui.native.design_math` for standard interactive controls instead of inventing a new height per screen.
 
 ## Responsive column grid
 
