@@ -115,6 +115,60 @@ def test_escape_cancels_preedit_and_restores_original_selection():
     assert clipboard.cleared == 1
 
 
+def test_pointer_interaction_cancels_native_preedit():
+    class TextInputService:
+        def __init__(self):
+            self.cleared = 0
+
+        def clear_composition(self):
+            self.cleared += 1
+
+    service = TextInputService()
+    field = TextField("abc", text_input=service)
+    node = field.build()
+    field._focus()
+    field.anchor, field.cursor = 1, 2
+    field._text_editing(
+        InputEvent(EventType.TEXT_EDITING, text="に", text_start=1, text_length=0)
+    )
+
+    field._pointer_down(SimpleNamespace(pointer=SimpleNamespace(x=8, y=8)))
+
+    assert service.cleared == 1
+    assert field.value == "abc"
+    assert field._composition_text == ""
+    assert node.text == "abc"
+    assert node.text_composition is None
+
+
+def test_keyboard_navigation_cancels_native_preedit():
+    class TextInputService:
+        def __init__(self):
+            self.cleared = 0
+
+        def clear_composition(self):
+            self.cleared += 1
+
+    service = TextInputService()
+    field = TextField("abc", text_input=service)
+    node = field.build()
+    field._focus()
+    field._text_editing(
+        InputEvent(EventType.TEXT_EDITING, text="に", text_start=1, text_length=0)
+    )
+
+    handled = field._key_down(
+        SimpleNamespace(key=SimpleNamespace(keycode=(1 << 30) | 80, modifiers=0))
+    )
+
+    assert handled is True
+    assert service.cleared == 1
+    assert field.value == "abc"
+    assert field._composition_text == ""
+    assert node.text == "abc"
+    assert node.text_composition is None
+
+
 def test_text_field_updates_native_ime_area_from_measured_caret():
     class Clipboard:
         def __init__(self):
