@@ -165,8 +165,15 @@ class LayoutNode:
     background_min_height: float = 0.0
     shadow_elevation: int = 0
     shadow_color: object = 0xFF000000
+    align_horizontal: Optional[Alignment] = None
+    align_vertical: Optional[Alignment] = None
 
     def __post_init__(self):
+        for name in ("align_horizontal", "align_vertical"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, Alignment):
+                raise TypeError(f"{name} must be an Alignment or None")
+
         if not isinstance(self.kind, str):
             raise TypeError("kind must be a string")
         self.kind = self.kind.lower()
