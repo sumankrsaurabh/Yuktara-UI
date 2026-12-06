@@ -120,6 +120,7 @@ class Checkbox:
             accessibility_checked=self.checked,
             accessibility_disabled=self.disabled,
             accessibility_hint="Toggle checkbox",
+            accessibility_actions=(("activate",) if not self.disabled else ()),
             on_click=None if self.disabled else self._toggle,
         )
         node.focus_ring_color = None if self.disabled else self.theme.focus
@@ -318,6 +319,7 @@ class Switch:
             accessibility_label=self.label,
             accessibility_checked=self.checked,
             accessibility_disabled=self.disabled,
+            accessibility_actions=(("activate",) if not self.disabled else ()),
         )
         track.focus_ring_color = None if self.disabled else t.focus
         track.focus_ring_width = 2
@@ -555,7 +557,9 @@ class Slider:
             accessibility_range_min=self.minimum,
             accessibility_range_max=self.maximum,
             accessibility_range_value=self.value,
-            accessibility_actions=("decrement", "increment", "set_value"),
+            accessibility_actions=(
+                () if self.disabled else ("decrement", "increment", "set_value")
+            ),
             blocks_touch_scroll=True,
             on_pointer_down=None if self.disabled else self._pointer_down,
             on_pointer_move=None if self.disabled else self._pointer_move,
