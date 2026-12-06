@@ -783,7 +783,17 @@ def hit_test(
     *,
     minimum_target: float = 0.0,
 ) -> LayoutNode | None:
-    """Return the deepest topmost hit, optionally expanding interactive targets."""
+    """Return the deepest topmost hit, optionally expanding interactive targets.
+
+    Exact interactive hits always win. If the exact hit is only a decorative or
+    structural node, nearby expanded interactive targets are considered before
+    falling back to that structural node.
+    """
+    if isinstance(minimum_target, bool) or not isinstance(minimum_target, (int, float)):
+        raise TypeError("minimum_target must be a finite non-negative number")
+    minimum_target = float(minimum_target)
+    if not isfinite(minimum_target) or minimum_target < 0:
+        raise ValueError("minimum_target must be a finite non-negative number")
     point = Point(x, y)
 
     def visit(node, clip=None):
@@ -803,8 +813,23 @@ def hit_test(
         return node if node.bounds.contains(point) else None
 
     target = visit(root)
-    if target is not None or minimum_target <= 0:
+    if minimum_target <= 0:
         return target
+    if target is not None:
+        role = (target.accessibility_role or "").lower()
+        exact_interactive = (
+            role in {
+                "button", "checkbox", "switch", "radio", "slider", "textbox",
+                "combobox", "tab", "radio-group", "radiogroup", "segment",
+                "menuitem", "link", "option", "listitem",
+            }
+            or any(
+                callable(getattr(target, name, None))
+                for name in ("on_click", "on_pointer_down", "on_key_down")
+            )
+        )
+        if exact_interactive and not target.accessibility_disabled:
+            return target
 
     candidates = []
 
@@ -851,7 +876,7 @@ def hit_test(
 
     collect(root)
     if not candidates:
-        return None
+        return target
     return min(candidates, key=lambda candidate: candidate[:2])[2]
 
 
