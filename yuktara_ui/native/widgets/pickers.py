@@ -688,6 +688,10 @@ class FilePicker:
             raise ValueError("FilePicker mode must be open, save or folder")
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("FilePicker label must not be empty")
+        if self.default_location is not None and (
+            not isinstance(self.default_location, str) or not self.default_location.strip()
+        ):
+            raise ValueError("default_location must be a non-empty string or None")
         if isinstance(self.filters, (str, bytes)):
             raise TypeError("filters must be (display_name, extension_pattern) pairs")
         normalized_filters = tuple(
@@ -721,9 +725,17 @@ class FilePicker:
             if self.on_error is not None:
                 self.on_error()
             return
-        paths = tuple(paths)
+        if isinstance(paths, str):
+            paths = (paths,)
+        else:
+            try:
+                paths = tuple(paths)
+            except TypeError as exc:
+                raise TypeError("FilePicker result must be a path or a sequence of paths") from exc
         if not paths:
             return
+        if any(not isinstance(path, str) or not path for path in paths):
+            raise ValueError("FilePicker results must contain non-empty path strings")
         self.value = paths
         if self._button is not None:
             self._button.text = ", ".join(paths)

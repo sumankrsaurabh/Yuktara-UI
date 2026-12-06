@@ -318,3 +318,25 @@ def test_loading_button_remains_non_interactive():
     assert node.accessibility_disabled is True
     assert node.on_click is None
     assert node.on_pointer_enter is None
+
+
+
+def test_icon_button_rejects_invalid_theme_and_icon():
+    with pytest.raises(TypeError, match="NativeTheme"):
+        IconButton("search", "Search", theme=object())
+    with pytest.raises(ValueError, match="icon"):
+        IconButton("   ", "Search")
+
+
+def test_floating_action_button_rejects_invalid_theme_and_icon():
+    with pytest.raises(TypeError, match="NativeTheme"):
+        FloatingActionButton("Create", theme=object())
+    with pytest.raises(ValueError, match="icon"):
+        FloatingActionButton("Create", icon=" ")
+
+
+def test_floating_action_button_rejects_non_string_icon_and_size():
+    with pytest.raises(ValueError, match="icon"):
+        FloatingActionButton("Create", icon=123)
+    with pytest.raises(ValueError, match="size"):
+        FloatingActionButton("Create", size=[])

@@ -47,6 +47,8 @@ class RangeSlider:
             raise ValueError("RangeSlider requires maximum > minimum, positive step and width > 32")
         if not self.minimum <= self.start <= self.end <= self.maximum:
             raise ValueError("RangeSlider values must satisfy minimum <= start <= end <= maximum")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("RangeSlider label must be a non-empty string")
         if not isinstance(self.disabled, bool):
             raise TypeError("RangeSlider disabled must be a boolean")
         if not isinstance(self.theme, NativeTheme):

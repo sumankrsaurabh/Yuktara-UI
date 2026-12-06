@@ -129,10 +129,14 @@ class Button:
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("Button label must be a non-empty string")
-        if self.variant not in self.VARIANTS:
+        if not isinstance(self.variant, str) or self.variant not in self.VARIANTS:
             raise ValueError(f"Unsupported button variant: {self.variant}")
-        if self.size not in self.SIZES:
+        if not isinstance(self.size, str) or self.size not in self.SIZES:
             raise ValueError(f"Unsupported button size: {self.size}")
+        for name in ("icon", "trailing_icon"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"Button {name} must be a non-empty string or None")
         if self.on_click is not None and not callable(self.on_click):
             raise TypeError("Button on_click must be callable")
         if any(not isinstance(flag, bool) for flag in (self.disabled, self.loading, self.full_width)):
@@ -305,16 +309,18 @@ class IconButton:
     key: str | None = None
 
     def __post_init__(self):
-        if not isinstance(self.icon, str) or not self.icon:
+        if not isinstance(self.icon, str) or not self.icon.strip():
             raise ValueError("IconButton icon must be a non-empty string")
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("IconButton accessible name must be a non-empty string")
-        if self.variant not in {"standard", "filled", "tonal", "outlined"}:
+        if not isinstance(self.variant, str) or self.variant not in {"standard", "filled", "tonal", "outlined"}:
             raise ValueError(f"Unsupported IconButton variant: {self.variant}")
         if not isinstance(self.disabled, bool):
             raise TypeError("IconButton disabled must be a boolean")
         if self.on_click is not None and not callable(self.on_click):
             raise TypeError("IconButton on_click must be callable")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("IconButton theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         theme = self.theme
@@ -391,12 +397,16 @@ class FloatingActionButton:
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("FloatingActionButton label must be a non-empty string")
-        if self.size not in self.SIZES:
+        if not isinstance(self.size, str) or self.size not in self.SIZES:
             raise ValueError(f"Unsupported FloatingActionButton size: {self.size}")
+        if not isinstance(self.icon, str) or not self.icon.strip():
+            raise ValueError("FloatingActionButton icon must be a non-empty string")
         if not isinstance(self.extended, bool) or not isinstance(self.disabled, bool):
             raise TypeError("FloatingActionButton extended and disabled must be booleans")
         if self.on_click is not None and not callable(self.on_click):
             raise TypeError("FloatingActionButton on_click must be callable")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("FloatingActionButton theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         theme = self.theme

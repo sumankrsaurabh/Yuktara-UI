@@ -214,3 +214,26 @@ def test_form_groupbox_scaffold_and_disclosure_group_compose():
     assert scaffold.accessibility_role == "application"
     assert disclosure.expanded
     assert len(disclosure_node.children) == 2
+
+
+
+def test_search_bar_validates_callbacks_at_construction():
+    from yuktara_ui.native import SearchBar
+
+    with pytest.raises(TypeError, match="on_change"):
+        SearchBar(on_change="not callable")
+    with pytest.raises(TypeError, match="on_submit"):
+        SearchBar(on_submit="not callable")
+
+
+def test_numeric_controls_require_accessible_labels():
+    from yuktara_ui.native import CircularProgressIndicator, RangeSlider, Slider, Stepper
+
+    with pytest.raises(ValueError, match="label"):
+        Slider(label="")
+    with pytest.raises(ValueError, match="label"):
+        RangeSlider(label=" ")
+    with pytest.raises(ValueError, match="label"):
+        Stepper(label="")
+    with pytest.raises(ValueError, match="label"):
+        CircularProgressIndicator(label="")

@@ -550,3 +550,35 @@ def test_file_picker_is_exposed_by_public_native_all():
 
     assert "FilePicker" in native.__all__
     assert native.FilePicker.__name__ == "FilePicker"
+
+
+
+def test_file_picker_normalizes_single_string_result_to_one_path():
+    from yuktara_ui.native import FilePicker
+
+    class Service:
+        def show_open_file_dialog(self, callback, **kwargs):
+            callback("/tmp/single.txt", 0)
+
+    changes = []
+    picker = FilePicker(Service(), on_change=changes.append)
+    button = picker.build()
+    button.on_click(None)
+
+    assert picker.value == ("/tmp/single.txt",)
+    assert button.text == "/tmp/single.txt"
+    assert changes == [("/tmp/single.txt",)]
+
+
+def test_file_picker_rejects_invalid_result_paths_and_default_location():
+    from yuktara_ui.native import FilePicker
+
+    class Service:
+        def show_open_file_dialog(self, callback, **kwargs):
+            pass
+
+    picker = FilePicker(Service())
+    with pytest.raises(ValueError, match="path strings"):
+        picker._completed(("/tmp/valid.txt", None))
+    with pytest.raises(ValueError, match="default_location"):
+        FilePicker(Service(), default_location="")

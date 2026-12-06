@@ -376,6 +376,8 @@ class Slider:
             raise ValueError("Slider step must be positive and width must exceed 32")
         if not self.minimum <= self.value <= self.maximum:
             raise ValueError("Slider value must be within minimum and maximum")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("Slider label must be a non-empty string")
         if not isinstance(self.disabled, bool):
             raise TypeError("Slider disabled must be a boolean")
         if self.on_change is not None and not callable(self.on_change):
