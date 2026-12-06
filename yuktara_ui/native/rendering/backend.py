@@ -26,6 +26,8 @@ class RenderBackend(Protocol):
 
     Optional operations such as SVG, image drawing, glyph runs and blur are
     discovered independently, so a backend can implement a useful subset.
+    Translation is required because retained CustomPaint nodes establish a
+    component-local origin before invoking application drawing callbacks.
     """
 
     size: Any
@@ -46,5 +48,7 @@ class RenderBackend(Protocol):
     def save(self) -> int: ...
 
     def restore(self) -> None: ...
+
+    def translate(self, x: float, y: float) -> None: ...
 
     def clip_rect(self, x: float, y: float, width: float, height: float) -> None: ...
