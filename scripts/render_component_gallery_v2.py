@@ -48,21 +48,46 @@ def render_viewport(width: int, height: int) -> Image.Image:
     renderer = SkiaRenderer(RenderSize(width, height))
     try:
         engine.layout(root, bounds)
+        # Verify the second layout pass used by this renderer is idempotent too.
+        hero = _find_node(
+            root,
+            accessibility_label="Purple, blue and teal gradient gallery banner",
+        )
+        if hero is None or abs(hero.bounds.height - 188.0) > 0.5:
+            measured = None if hero is None else hero.bounds.height
+            raise AssertionError(
+                f"Gallery hero changed size on the render pass at {width}px width: {measured}"
+            )
+        print(
+            f"Gallery hero bounds at {width}px: "
+            f"x={hero.bounds.x:.1f}, y={hero.bounds.y:.1f}, "
+            f"width={hero.bounds.width:.1f}, height={hero.bounds.height:.1f}"
+        )
         LayoutTreePainter(
             renderer, default_text_color=THEME.foreground
         ).paint(root, clear_color=THEME.background)
         image = Image.open(__import__("io").BytesIO(renderer.to_png_bytes())).convert("RGB")
 
-        # Sample an unoccupied point in the lower-right portion of the hero.
-        # A neutral background pixel means a later opaque layer has covered
-        # the gradient or the custom painter did not fill its full bounds.
-        sample_x = round(hero.bounds.right - 36)
-        sample_y = round(hero.bounds.y + hero.bounds.height * 0.55)
-        pixel = image.getpixel((sample_x, sample_y))
-        if max(pixel) - min(pixel) < 40:
+        # Inspect a vertical run of pixels near the right side of the hero,
+        # away from the overlaid text and badges. A short run indicates that
+        # only a narrow strip of the intended gradient was actually painted.
+        sample_x = round(width * (0.80 if width < 905 else 0.68))
+        scan_limit = min(height, 400 if width < 905 else 230)
+        chromatic_rows = [
+            y for y in range(scan_limit)
+            if max(image.getpixel((sample_x, y))) - min(image.getpixel((sample_x, y))) > 40
+        ]
+        longest_run = 0
+        current_run = 0
+        previous_y = None
+        for y in chromatic_rows:
+            current_run = current_run + 1 if previous_y == y - 1 else 1
+            longest_run = max(longest_run, current_run)
+            previous_y = y
+        if longest_run < 120:
             raise AssertionError(
-                f"Gallery hero gradient is not visible at {width}px width; "
-                f"sample pixel is {pixel}"
+                f"Gallery hero gradient spans only {longest_run}px at {width}px width; "
+                "expected at least 120px of visible vertical fill"
             )
         return image
     finally:

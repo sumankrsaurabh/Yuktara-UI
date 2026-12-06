@@ -198,7 +198,10 @@ def test_component_gallery_hero_keeps_fixed_height_on_compact_and_desktop():
 
     for width, height in ((430, 932), (1440, 1000)):
         root = ComponentGalleryV2().build()
-        LayoutEngine().layout(root, Rect(0, 0, width, height))
+        engine = LayoutEngine()
+        bounds = Rect(0, 0, width, height)
+        engine.layout(root, bounds)
+        engine.layout(root, bounds)
         pending = [root]
         hero = None
         while pending:
