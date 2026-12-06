@@ -258,6 +258,8 @@ class ComponentGallery(Composable):
                         FloatingActionButton("Create", icon="plus"),
                         FloatingActionButton("New project", icon="plus", extended=True),
                         spacing=12,
+                        wrap=True,
+                        wrap_spacing=12,
                     ),
                 ),
                 _sample(
@@ -878,6 +880,8 @@ class ComponentGallery(Composable):
                 )
             ),
             spacing=12,
+            wrap=True,
+            wrap_spacing=12,
         )
         states = row(
             *(
@@ -896,6 +900,8 @@ class ComponentGallery(Composable):
                 )
             ),
             spacing=12,
+            wrap=True,
+            wrap_spacing=12,
         )
         return column(
             _section("SURFACES", _sample("Card variants", variants), _sample("Interaction states", states)),

@@ -172,3 +172,21 @@ def test_grid_overlay_keeps_guides_inside_narrow_viewport():
     overlay.paint_callback(RecordingRenderer(), overlay)
     assert calls
     assert all(0 <= min(x1, x2) <= max(x1, x2) <= 20 for x1, _, x2, _ in calls)
+
+
+
+def test_vertical_divider_has_a_visible_natural_extent_in_centered_row():
+    divider = Divider(vertical=True).build()
+    root = row(LayoutNode.box(intrinsic_size=Size(20, 20)), divider)
+    LayoutEngine().layout(root, Rect(0, 0, 200, 80))
+    assert divider.bounds.height == 24
+    assert divider.bounds.y == 28
+
+
+def test_vertical_divider_explicit_extent_and_margin_are_composed():
+    divider = Divider(vertical=True, extent=36, margin=8).build()
+    root = row(LayoutNode.box(intrinsic_size=Size(20, 20)), divider)
+    LayoutEngine().layout(root, Rect(0, 0, 200, 100))
+    line = divider.children[0]
+    assert line.bounds.height == 36
+    assert line.bounds.y == divider.bounds.y + 8

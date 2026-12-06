@@ -374,6 +374,7 @@ class Divider:
     color: int | None = None
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+    extent: float | None = None
 
     def __post_init__(self):
         if not isinstance(self.vertical, bool):
@@ -389,16 +390,30 @@ class Divider:
             or self.margin < 0
         ):
             raise ValueError("Divider margin must be finite and non-negative")
+        if self.extent is not None and (
+            isinstance(self.extent, bool)
+            or not isinstance(self.extent, (int, float))
+            or not isfinite(float(self.extent))
+            or self.extent <= 0
+        ):
+            raise ValueError("Divider extent must be finite and positive")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("Divider theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         stroke = self.color if self.color is not None else self.theme.outline_variant
         line = LayoutNode.box(
-            width=self.thickness if self.vertical else None,
-            height=None if self.vertical else self.thickness,
+            width=self.thickness if self.vertical else self.extent,
+            height=(
+                self.extent if self.vertical and self.extent is not None
+                else None if self.vertical else self.thickness
+            ),
             background=stroke,
         )
+        # A vertical separator stays visible in a default centered row, while
+        # its minimum length still permits cross-axis stretching in taller rows.
+        if self.vertical and self.extent is None:
+            line.min_height = 24.0
         inset = float(self.margin or 0.0)
         if inset == 0.0:
             line.key = self.key

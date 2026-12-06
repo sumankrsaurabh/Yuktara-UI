@@ -161,6 +161,8 @@ class ComponentGalleryV2(_GalleryComponents):
                             padding=22,
                             spacing=8,
                         ),
+                        width="100%",
+                        height=188,
                     ),
                     Divider(),
                     self._build_page(category),
