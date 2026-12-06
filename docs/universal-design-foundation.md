@@ -40,6 +40,9 @@ with canvas.clipped_path(shape):
 Linear gradients accept optional explicit `start` and `end` coordinates. If omitted, they use the rectangle or path bounds and the existing `vertical` setting. The renderer uses Skia shaders and intersects path clips with the current clip; `clipped_path()` restores the prior clip automatically when the block exits, including exceptional exits.
 
 - `CustomPaint`: retained layout component that invokes an application painter with the safe drawing facade.
+- `Align`: independent horizontal and vertical placement (`START`, `CENTER`, `END`, `STRETCH`) without manual offsets.
+- `SizedBox`: fixed and min/max dimensions for predictable component geometry and touch targets.
+- `GridOverlay`: optional native drawing layer for column, gutter, margin and baseline inspection during development.
 - The types are re-exported through `yuktara_ui.native` and the compatibility top-level `yuktara_ui` namespace.
 
 This is an initial vector/custom-paint contract, not the complete graphics programme. Gradient paints, explicit transform scopes, path clipping, dash/cap/join configuration, animation integration, interaction mapping and specialized graph/chart surfaces remain follow-up work. The branch must pass CI and visual/native checks before this API is considered validated.
