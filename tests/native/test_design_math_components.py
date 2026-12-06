@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from yuktara_ui.native import Button, Card, NativeTheme, TextField
+from yuktara_ui.native import Button, Card, Dialog, NativeTheme, Popover, TextField, inner_radius, nested_radius
 
 
 @pytest.mark.parametrize(
@@ -20,7 +20,7 @@ def test_button_uses_canonical_control_metrics(size, height, font, radius, pad_x
     assert node.font_size == font
     assert node.padding.left == pad_x
     assert node.padding.top == pad_y
-    assert node.min_height == max(height, 44)
+    assert node.min_height == max(height, 48)
 
 
 def test_text_field_uses_medium_control_metrics_by_default():
@@ -43,6 +43,47 @@ def test_button_surface_keeps_canonical_height_inside_touch_target():
     from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
 
     node = Button("Continue", size="small").build()
-    LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 180, 44))
-    assert node.bounds.height == 44
+    LayoutEngine().layout(LayoutNode.row(node), Rect(0, 0, 180, 48))
+    assert node.bounds.height == 48
     assert node.background_bounds.height == 32
+
+
+@pytest.mark.parametrize(
+    ("outer", "inset", "minimum", "expected"),
+    [
+        (24, 8, 0, 16),
+        (24, 12, 0, 12),
+        (24, 20, 0, 4),
+        (24, 32, 4, 4),
+        (28, 8, 4, 20),
+    ],
+)
+def test_inner_radius_is_inverse_of_nested_outer_radius(outer, inset, minimum, expected):
+    assert inner_radius(outer, inset, minimum=minimum) == expected
+    assert nested_radius(expected, inset) == max(outer, inset + minimum)
+
+
+def test_nested_radius_uses_tightest_edge_for_asymmetric_padding():
+    from yuktara_ui.native import nested_radius_for_insets
+
+    assert nested_radius_for_insets(12, 8, 16, 12, 24) == 20
+
+
+@pytest.mark.parametrize(("viewport", "expected"), [(320, 320), (448, 448), (720, 448)])
+def test_dialog_width_adapts_to_available_viewport(viewport, expected):
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
+
+    dialog = Dialog("Preferences", content="Account settings").build()
+    root = LayoutNode.column(dialog)
+    LayoutEngine().layout(root, Rect(0, 0, viewport, 600))
+    assert dialog.bounds.width == expected
+
+
+@pytest.mark.parametrize(("viewport", "expected"), [(240, 240), (264, 264), (480, 264)])
+def test_popover_width_respects_available_viewport(viewport, expected):
+    from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
+
+    popover = Popover("More actions").build()
+    root = LayoutNode.column(popover)
+    LayoutEngine().layout(root, Rect(0, 0, viewport, 400))
+    assert popover.bounds.width == expected

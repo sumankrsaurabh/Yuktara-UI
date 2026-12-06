@@ -8,6 +8,7 @@ from ..design_rules import (
     PHI,
     golden_rect,
     golden_split,
+    inner_radius,
     modular_scale,
     nested_radius,
     nested_radius_for_insets,

@@ -216,7 +216,7 @@ class Button:
                 on_click=None if inactive else activate,
             )
             node.text_line_height = metrics["line"]
-            node.min_height = metrics["hit"]
+            node.min_height = max(metrics["height"], t.minimum_touch_target)
             node.fit_background_to_content = True
             node.background_min_height = height
             if self.full_width:

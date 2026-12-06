@@ -298,3 +298,112 @@ Run its regression suite with:
 ```bash
 pytest tests/native/test_adaptive_preview.py
 ```
+
+
+## Dynamic sizing and layered spacing
+
+The preferred sizing order is content/intrinsic size, then available parent
+space, then explicit constraints. Fixed dimensions are an opt-in, not the
+default for content-bearing controls.
+
+The native **Modifier** API supports these contracts:
+
+| Intent | Modifier |
+|---|---|
+| Fill available parent width or height | **.fill_max_width()**, **.fill_max_height()** |
+| Fill both parent content dimensions | **.fill_max_size()** |
+| Proportional space in a row or column | **.weight(1)** or **.weight(2, basis="25%")** |
+| Relative dimension | **.width("50%")**, **.height("100%")** |
+| Bound a fluid dimension | **.min_width(240).max_width(720)** |
+| Independent edge insets | **.padding(top=8, right=16, bottom=8, left=16)** |
+| Nested inset layers | **.padding(16).padding(horizontal=12, vertical=8)** |
+
+A numeric argument to the legacy fill_max_width(weight) and
+fill_max_size(weight) methods continues to mean flex weight for compatibility.
+New code should use weight(value) when proportional allocation is intended;
+no-argument fill methods express parent-relative sizing. Percentages resolve
+against a finite parent content extent. When the parent axis is unbounded, the
+engine falls back to intrinsic sizing rather than manufacturing an infinite
+size.
+
+### Spacing composition
+
+Treat each spacing layer as a separate geometric inset. For nested surfaces,
+if the child corner radius is known, derive the parent radius as:
+
+**R_parent = R_child + min(insets)**
+
+If the parent radius is known and the child radius must be derived:
+
+**R_child = max(R_parent - min(insets), R_min)**
+
+Use the smallest edge inset because it is the edge with the least geometric
+room. Clip the child to the parent surface. Do not add the same inset twice
+when a component already owns its internal padding.
+
+The 4px grid is a snapping preference for design tokens, not a reason to round
+measured text, fractional percentage allocations, or every runtime coordinate
+prematurely. Keep layout in logical units; snap final painted edges at the
+active display scale.
+
+### Adaptive quality checks
+
+Validate each meaningful screen at compact, medium, expanded and extra-large
+widths, plus short and tall height classes. Include at least one narrow
+resizable desktop window, one high-DPI scale, long localized strings, and
+larger text metrics. Check for clipping, overlap, inaccessible targets,
+unnecessary horizontal scrolling, and content columns that become too wide.
+Prefer reflow, wrapping, and pane changes over shrinking controls or text.
+
+
+### Recommended screen composition
+
+Prefer a fluid outer shell, a readable content cap, and nested surface insets:
+
+```python
+from yuktara_ui.native import Modifier
+
+screen = (
+    Modifier()
+    .fill_max_width()
+    .max_width(1200)
+    .padding(horizontal=24, vertical=20)
+)
+
+content = (
+    Modifier()
+    .fill_max_width()
+    .max_width(720)
+    .padding(16)
+    .padding(horizontal=12, vertical=8)
+)
+```
+
+Apply each modifier to a layout node in the screen tree. The first layer
+constrains the overall content region; inner layers create component and
+surface breathing room. For a row with sibling controls, use explicit
+proportional allocation such as `.weight(1)` rather than making every
+sibling fill the entire parent width.
+
+
+### Concentric corner-radius math
+
+Keep the outer surface radius stable and derive the child radius from the
+smallest actual inset:
+
+**child_radius = max(minimum_radius, outer_radius - min(top, right, bottom, left))**
+
+For the inverse construction, where the inner radius is the design input:
+
+**outer_radius = inner_radius + min(top, right, bottom, left)**
+
+The public helpers are `inner_radius(...)`, `nested_radius(...)`, and
+`nested_radius_for_insets(...)`. Use the inverse helper when a parent
+container owns the outer silhouette; use the forward helper when a child
+surface defines the desired inner curve. Never subtract a negative inset or
+allow a negative radius. The helpers operate in logical pixels and do not
+prematurely snap fractional geometry to the 4px spacing grid.
+
+### Grid track sizing
+
+Grid items stretch to their allocated track cell on unconstrained axes. Explicit pixel and percentage dimensions remain authoritative; per-item alignment can opt out of stretching. Spanning items contribute their measured intrinsic requirements across the covered tracks.
