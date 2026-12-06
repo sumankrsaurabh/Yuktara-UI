@@ -26,6 +26,9 @@ This index groups the project references and feature guides by topic.
 
 ## Layout, rendering and runtime
 
+- [Font-based icons](font-icons.md) — Material Symbols and application-supplied icon fonts rendered natively through Skia.
+
+
 - [Alignment, sizing and grid system](alignment-and-grid-system.md) — independent axis alignment, predictable dimensions, responsive grids and visual layout guides.
 
 - [Universal design foundation](universal-design-foundation.md) — public custom graphics API, design primitives and specialized visual-surface roadmap.
