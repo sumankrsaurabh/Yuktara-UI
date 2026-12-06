@@ -36,6 +36,8 @@ class AdaptiveLayout:
     key: str | None = None
 
     def __post_init__(self):
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("AdaptiveLayout theme must be a NativeTheme instance")
         if isinstance(self.variants, (str, bytes)):
             raise TypeError("AdaptiveLayout variants must be a sequence of AdaptiveVariant")
         normalized = []
@@ -89,6 +91,11 @@ class AdaptiveLayout:
         return cls(variants=variants, theme=resolved_theme, key=key)
 
     def select(self, width: float, height: float) -> AdaptiveVariant:
+        for name, value in (("width", width), ("height", height)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"AdaptiveLayout {name} must be a finite non-negative number")
+            if not isfinite(float(value)) or value < 0:
+                raise ValueError(f"AdaptiveLayout {name} must be a finite non-negative number")
         chosen = self.variants[0]
         for variant in self.variants:
             if width >= variant.min_width and height >= variant.min_height:

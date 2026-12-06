@@ -212,11 +212,23 @@ class RichText:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
-    def build(self) -> LayoutNode:
+    def __post_init__(self):
         if not isinstance(self.text, str):
             raise TypeError("RichText text must be a string")
+        if isinstance(self.size, bool) or not isinstance(self.size, (int, float)):
+            raise TypeError("RichText size must be a finite positive number")
+        if not isfinite(float(self.size)) or self.size <= 0:
+            raise ValueError("RichText size must be finite and positive")
+        if not isinstance(self.wrap, bool):
+            raise TypeError("RichText wrap must be a boolean")
+        if isinstance(self.spans, (str, bytes)) or isinstance(self.paragraph_styles, (str, bytes)):
+            raise TypeError("RichText spans and paragraph_styles must be sequences")
+        self.spans = tuple(self.spans)
+        self.paragraph_styles = tuple(self.paragraph_styles)
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("RichText theme must be a NativeTheme instance")
+
+    def build(self) -> LayoutNode:
         node = _text_node(
             self.text,
             color=self.color if self.color is not None else self.theme.on_surface,

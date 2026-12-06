@@ -582,3 +582,84 @@ def test_file_picker_rejects_invalid_result_paths_and_default_location():
         picker._completed(("/tmp/valid.txt", None))
     with pytest.raises(ValueError, match="default_location"):
         FilePicker(Service(), default_location="")
+
+
+
+def test_scaffold_wraps_content_and_fab_without_mutating_caller_nodes():
+    from yuktara_ui.native import Scaffold
+
+    content = LayoutNode.box(width=120, height=80)
+    fab = LayoutNode.box(width=56, height=56)
+    root = Scaffold(content, floating_action_button=fab).build()
+
+    assert content.weight is None
+    assert content.position == "relative"
+    assert fab.position == "relative"
+    assert root.kind == "column"
+    stack = root.children[0]
+    assert stack.kind == "stack"
+    assert stack.children[1].position == "absolute"
+
+
+def test_scaffold_rejects_invalid_theme_at_construction():
+    from yuktara_ui.native import Scaffold
+
+    with pytest.raises(TypeError, match="NativeTheme"):
+        Scaffold(Label("Content"), theme=object())
+
+
+def test_data_table_wraps_cells_and_validates_selection_contract():
+    from yuktara_ui.native import DataTable, NativeTheme
+
+    cell = LayoutNode.box(width=80, height=24)
+    table = DataTable(
+        columns=("Name",),
+        rows=((cell,),),
+        selected_row=0,
+        on_row_select=lambda _index: None,
+        theme=NativeTheme(),
+    ).build()
+
+    assert cell.weight is None
+    assert cell.width == 80
+    assert table.children[1].children[0].weight == 1.0
+
+    with pytest.raises(ValueError, match="selected_row"):
+        DataTable(columns=("Name",), rows=(("Ada",),), selected_row=1)
+    with pytest.raises(TypeError, match="on_row_select"):
+        DataTable(columns=("Name",), rows=(("Ada",),), on_row_select="not callable")
+
+
+def test_data_table_rejects_invalid_theme_and_column_widths():
+    from yuktara_ui.native import DataTable
+
+    with pytest.raises(TypeError, match="NativeTheme"):
+        DataTable(columns=("Name",), rows=(), theme=object())
+    with pytest.raises(ValueError, match="column width"):
+        DataTable(columns=("Name",), rows=(), column_widths=(float("inf"),))
+
+
+def test_composite_widgets_validate_their_theme_inputs():
+    from yuktara_ui.native import Accordion, AccordionItem, Badge, DisclosureGroup, GroupBox, Section
+
+    with pytest.raises(TypeError, match="NativeTheme"):
+        Badge("Ready", theme=object())
+    with pytest.raises(TypeError, match="NativeTheme"):
+        Accordion((AccordionItem("Details", Label("Body")),), theme=object())
+    with pytest.raises(TypeError, match="NativeTheme"):
+        DisclosureGroup("Details", Label("Body"), theme=object())
+    with pytest.raises(TypeError, match="NativeTheme"):
+        Section(Label("Body"), theme=object())
+    with pytest.raises(TypeError, match="NativeTheme"):
+        GroupBox(Label("Body"), theme=object())
+
+
+def test_flow_containers_and_adaptive_layout_validate_their_theme():
+    from yuktara_ui.native import AdaptiveLayout, AdaptiveVariant, FlowColumn, FlowRow
+
+    with pytest.raises(TypeError, match="NativeTheme"):
+        FlowRow([Label("A")], theme=object())
+    with pytest.raises(TypeError, match="NativeTheme"):
+        FlowColumn([Label("A")], theme=object())
+    with pytest.raises(TypeError, match="NativeTheme"):
+        AdaptiveLayout((AdaptiveVariant(0, 0, Label("Compact")),), theme=object())

@@ -220,6 +220,15 @@ class FlowRow:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if isinstance(self.children, (str, bytes)):
+            raise TypeError("FlowRow children must be a sequence of widgets")
+        self.children = tuple(self.children)
+        if any(child is None for child in self.children):
+            raise ValueError("FlowRow children cannot contain None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("FlowRow theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
         rules = _rules(self.theme)
         return LayoutNode.row(
@@ -246,6 +255,15 @@ class FlowColumn:
     padding: float | Insets = 0
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
+
+    def __post_init__(self):
+        if isinstance(self.children, (str, bytes)):
+            raise TypeError("FlowColumn children must be a sequence of widgets")
+        self.children = tuple(self.children)
+        if any(child is None for child in self.children):
+            raise ValueError("FlowColumn children cannot contain None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("FlowColumn theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         rules = _rules(self.theme)

@@ -562,6 +562,16 @@ class Section:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if self.content is None:
+            raise ValueError("Section content cannot be None")
+        if self.title is not None and (
+            not isinstance(self.title, str) or not self.title.strip()
+        ):
+            raise ValueError("Section title must be a non-empty string or None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Section theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
         t = self.theme
         children = []
@@ -611,6 +621,16 @@ class GroupBox:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if self.content is None:
+            raise ValueError("GroupBox content cannot be None")
+        if self.title is not None and (
+            not isinstance(self.title, str) or not self.title.strip()
+        ):
+            raise ValueError("GroupBox title must be a non-empty string or None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("GroupBox theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
         t = self.theme
         children = []
@@ -639,15 +659,26 @@ class Scaffold:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if self.content is None:
+            raise ValueError("Scaffold content cannot be None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Scaffold theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
-        body = _node(self.content)
-        body.weight = 1.0
+        # Constraints and positioning belong to scaffold-owned wrappers, never
+        # to caller-owned retained nodes which may also be used elsewhere.
+        body_content = LayoutNode.box(_node(self.content))
+        body_content.weight = 1.0
+        body = body_content
         if self.floating_action_button is not None:
-            fab = _node(self.floating_action_button)
-            fab.position = "absolute"
-            fab.right = self.theme.space_5
-            fab.bottom = self.theme.space_5
-            body = LayoutNode.stack(body, fab)
+            fab = LayoutNode.box(
+                _node(self.floating_action_button),
+                position="absolute",
+                right=self.theme.space_5,
+                bottom=self.theme.space_5,
+            )
+            body = LayoutNode.stack(body_content, fab)
             body.weight = 1.0
         children = []
         if self.top_bar is not None:
@@ -674,8 +705,12 @@ class DisclosureGroup:
     def __post_init__(self):
         if not isinstance(self.title, str) or not self.title.strip():
             raise ValueError("DisclosureGroup title must be a non-empty string")
+        if self.content is None:
+            raise ValueError("DisclosureGroup content cannot be None")
         if not isinstance(self.expanded, bool):
             raise TypeError("DisclosureGroup expanded must be a boolean")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("DisclosureGroup theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         from .data_display import _attach_activate_key
