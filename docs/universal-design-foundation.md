@@ -34,6 +34,8 @@ The repository already provides substantial building blocks:
 
 These features are a foundation, not proof that the entire design surface is complete. The initial public custom-graphics API now exists, but it is deliberately narrower than the complete target contract described below.
 
+Try the native drawing showcase with `python -m examples.custom_graphics_showcase`. It demonstrates vector paths, linear/radial gradients and text through the public API.
+
 ## Target architecture
 
 ### 1. Design system layer
