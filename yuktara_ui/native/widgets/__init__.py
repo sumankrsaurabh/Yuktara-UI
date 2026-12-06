@@ -17,6 +17,8 @@ from ..design_rules import (
 from .adaptive import AdaptiveLayout, AdaptiveVariant, Responsive, ResponsiveVariant
 from .buttons import Button, FloatingActionButton, IconButton
 from .containers import (
+    Align,
+    SizedBox,
     Container,
     FlowColumn,
     FlowRow,
@@ -97,6 +99,8 @@ __all__ = [
     "Button",
     "FloatingActionButton",
     "IconButton",
+    "Align",
+    "SizedBox",
     "Container",
     "FlowColumn",
     "FlowRow",
