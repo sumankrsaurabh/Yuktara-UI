@@ -342,6 +342,61 @@ class SizedBox:
             key=self.key,
         )
 
+
+@dataclass
+class GridOverlay:
+    """Optional visual layout guides for tuning columns, gutters and baselines.
+
+    Compose this above content in a Stack during development; it is a drawing
+    layer only and does not participate in hit testing or layout sizing.
+    """
+    columns: int = 12
+    gutter: float = 24.0
+    margin: float = 24.0
+    baseline_step: float = 8.0
+    color: int = 0x33808080
+    width: float | str = "100%"
+    height: float | str = "100%"
+
+    def __post_init__(self):
+        if isinstance(self.columns, bool) or not isinstance(self.columns, int) or self.columns < 1:
+            raise ValueError("GridOverlay columns must be a positive integer")
+        for name in ("gutter", "margin", "baseline_step"):
+            value = _nonnegative_number(getattr(self, name), f"GridOverlay {name}")
+            if name == "baseline_step" and value <= 0:
+                raise ValueError("GridOverlay baseline_step must be positive")
+            object.__setattr__(self, name, value)
+        if isinstance(self.color, bool) or not isinstance(self.color, int) or not 0 <= self.color <= 0xFFFFFFFF:
+            raise ValueError("GridOverlay color must be a 32-bit ARGB integer")
+
+    def build(self) -> LayoutNode:
+        from ..graphics import CustomPaint, Paint
+
+        def paint_guides(canvas):
+            bounds = canvas.bounds
+            usable = max(0.0, bounds.width - self.margin * 2 - self.gutter * (self.columns - 1))
+            track = usable / self.columns if self.columns else 0.0
+            guide = Paint(color=self.color, style="stroke", stroke_width=1)
+            for index in range(self.columns + 1):
+                x = self.margin + index * (track + self.gutter)
+                if index < self.columns:
+                    canvas.draw_line(x, 0, x, bounds.height, guide)
+                if index > 0:
+                    edge = x - self.gutter
+                    canvas.draw_line(edge, 0, edge, bounds.height, guide)
+            y = self.baseline_step
+            while y < bounds.height:
+                canvas.draw_line(0, y, bounds.width, y, guide)
+                y += self.baseline_step
+
+        return CustomPaint(
+            painter=paint_guides,
+            width=self.width,
+            height=self.height,
+            accessibility_label="Layout grid guides",
+        ).build()
+
+
 @dataclass
 class Container:
     """A styled box that applies margin, padding, constraints and semantics."""
