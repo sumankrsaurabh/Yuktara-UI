@@ -136,14 +136,17 @@ class RangeSlider:
         track_y = center - 2
         x_start = left + max(0.0, right - left) * self._fraction(self.start)
         x_end = left + max(0.0, right - left) * self._fraction(self.end)
-        draw_rect(left, track_y, right - left, 4, t.surface_container_highest, radius=2)
-        draw_rect(x_start, track_y, max(0.0, x_end - x_start), 4, t.primary, radius=2)
+        track_color = t.disabled_surface if self.disabled else t.surface_container_highest
+        active_color = t.disabled_text if self.disabled else t.primary
+        thumb_color = t.disabled_surface if self.disabled else t.surface
+        draw_rect(left, track_y, right - left, 4, track_color, radius=2)
+        draw_rect(x_start, track_y, max(0.0, x_end - x_start), 4, active_color, radius=2)
         for x in (x_start, x_end):
             radius = 8.0
-            draw_rect(x-radius, center-radius, radius*2, radius*2, t.surface, radius=radius)
+            draw_rect(x-radius, center-radius, radius*2, radius*2, thumb_color, radius=radius)
             stroke = getattr(renderer, "draw_stroke_rect", None)
             if callable(stroke):
-                stroke(x-radius, center-radius, radius*2, radius*2, t.primary,
+                stroke(x-radius, center-radius, radius*2, radius*2, active_color,
                        stroke_width=2, radius=radius)
 
     def build(self) -> LayoutNode:
