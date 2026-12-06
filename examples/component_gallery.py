@@ -159,8 +159,10 @@ def _sample(name: str, *widgets, description: str | None = None):
 
 
 def _section(title: str, *samples):
+    # Section headings need a slightly tighter size than display headings so
+    # long titles remain legible inside compact cards and narrow viewports.
     return column(
-        Text(title, role="h3"),
+        Text(title, role="h3", size=20, wrap=True),
         *samples,
         spacing=12,
     )

@@ -248,3 +248,28 @@ def test_gallery_category_navigation_is_a_single_horizontal_scroller():
     assert navigation.height == 48
     assert navigation.children[0].kind == "row"
     assert navigation.children[0].flex_wrap is False
+
+
+
+def test_gallery_section_headings_fit_compact_content_width():
+    from examples.component_gallery_v2 import ComponentGalleryV2
+
+    root = ComponentGalleryV2().build()
+    bounds = Rect(0, 0, 430, 932)
+    engine = LayoutEngine()
+    engine.layout(root, bounds)
+    engine.layout(root, bounds)
+
+    pending = [root]
+    target = None
+    while pending:
+        node = pending.pop()
+        if node.text == "Card interaction states":
+            target = node
+            break
+        pending.extend(node.children)
+
+    assert target is not None
+    assert target.bounds.right <= bounds.right
+    assert target.text_layout is not None
+    assert max(line.width for line in target.text_layout.lines) <= target.content_bounds.width + 0.5
