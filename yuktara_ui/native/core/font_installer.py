@@ -62,8 +62,9 @@ def ensure_material_symbol_font(family: str, *, timeout: float = 20.0) -> str | 
     destination = font_cache_dir() / filename
     if destination.is_file():
         try:
-            with destination.open("rb") as cached_file:\n                if _valid_sfnt(cached_file.read(16)):
-                return str(destination)
+            with destination.open("rb") as cached_file:
+                if _valid_sfnt(cached_file.read(16)):
+                    return str(destination)
             destination.unlink()
         except OSError:
             pass
