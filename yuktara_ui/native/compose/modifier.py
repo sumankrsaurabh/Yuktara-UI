@@ -100,7 +100,7 @@ class Modifier:
     def blur(self, sigma: float) -> Modifier:
         """Blur the already-painted scene behind this node (backdrop blur)."""
         sigma = _effect_number(sigma, "blur sigma")
-        return self._then(lambda n, _t: _set(backdrop_blur=sigma, clip_children=True))
+        return self._then(lambda n, _t: _set(n, backdrop_blur=sigma, clip_children=True))
 
     def glass(self, style: GlassStyle | None = None, **kwargs) -> Modifier:
         """Create a frosted-glass surface; blur gracefully degrades to tint/border."""
