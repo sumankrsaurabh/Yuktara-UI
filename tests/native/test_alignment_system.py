@@ -273,7 +273,8 @@ def test_gallery_section_headings_fit_compact_content_width():
     assert target.bounds.right <= bounds.right
     assert target.bounds.width > 0
     assert target.text_wrap is True
-    assert target.font_size == 20
+    # Specimen section headings use the shared compact 18px title style.
+    assert target.font_size == 18
 
 
 
