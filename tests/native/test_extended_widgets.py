@@ -71,6 +71,17 @@ def test_disabled_range_slider_removes_actions_focus_and_touch_capture():
     assert node.on_key_down is None
     assert node.blocks_touch_scroll is False
 
+    theme = NativeTheme()
+    node = RangeSlider(disabled=True, theme=theme).build()
+    node.bounds = Rect(0, 0, 240, 44)
+    colors = []
+    renderer = SimpleNamespace(
+        draw_rect=lambda _x, _y, _w, _h, color, **_kwargs: colors.append(color),
+        draw_stroke_rect=lambda _x, _y, _w, _h, color, **_kwargs: colors.append(color),
+    )
+    node.paint_callback(renderer, node)
+    assert theme.disabled_text in colors
+    assert theme.primary not in colors
 
 
 def test_stepper_updates_value_and_respects_limits():
