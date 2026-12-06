@@ -723,8 +723,8 @@ class SkiaRenderer:
         """Scale the current drawing transform; zero and negative scales are rejected."""
         sx = _finite_number(x, "x scale")
         sy = sx if y is None else _finite_number(y, "y scale")
-        if sx <= 0 or sy <= 0:
-            raise ValueError("Canvas scales must be positive")
+        if sx == 0 or sy == 0:
+            raise ValueError("Canvas scales cannot be zero")
         self._canvas.scale(sx, sy)
 
     def rotate(self, degrees: float, *, pivot_x: float = 0, pivot_y: float = 0) -> None:
