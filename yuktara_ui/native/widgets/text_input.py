@@ -155,6 +155,15 @@ class TextField:
             self._built_node.text_layout = None
         return True
 
+    def _cancel_composition(self) -> bool:
+        """Cancel pre-edit state in both the widget and the native input method."""
+        changed = self._clear_composition(restore_selection=True)
+        if changed:
+            clear_composition = getattr(self._ime_service(), "clear_composition", None)
+            if callable(clear_composition):
+                clear_composition()
+        return changed
+
     def _sync_scroll(self, node: LayoutNode, visual_cursor: int) -> None:
         if not self._focused:
             return
@@ -389,7 +398,7 @@ class TextField:
     def _pointer_down(self, event) -> None:
         if self.disabled:
             return
-        self._clear_composition(restore_selection=True)
+        self._cancel_composition()
         self.cursor = self._offset_from_pointer(event)
         self.anchor = self.cursor
         self._selecting = True
@@ -508,15 +517,10 @@ class TextField:
         code = getattr(key, "keycode", key)
         mods = int(getattr(key, "modifiers", getattr(key, "mod", getattr(event, "mod", 0))) or 0)
         if self._composition_text:
-            if code == _KEY_ESCAPE:
-                self._clear_composition(restore_selection=True)
-                clear_composition = getattr(self._ime_service(), "clear_composition", None)
-                if callable(clear_composition):
-                    clear_composition()
-                self._sync_node()
-                return True
-            self._clear_composition(restore_selection=True)
+            self._cancel_composition()
             self._sync_node()
+            if code == _KEY_ESCAPE:
+                return True
         shift = bool(mods & _MOD_SHIFT)
         control = bool(mods & _MOD_CTRL)
         if control and code in (ord("a"), ord("A")):
