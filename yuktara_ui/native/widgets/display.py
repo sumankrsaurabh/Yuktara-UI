@@ -398,12 +398,12 @@ class Divider:
             width=self.thickness if self.vertical else None,
             height=None if self.vertical else self.thickness,
             background=stroke,
-            key=self.key,
-            accessibility_role="separator",
-            accessibility_orientation="vertical" if self.vertical else "horizontal",
         )
         inset = float(self.margin or 0.0)
         if inset == 0.0:
+            line.key = self.key
+            line.accessibility_role = "separator"
+            line.accessibility_orientation = "vertical" if self.vertical else "horizontal"
             return line
         padding = (
             Insets.symmetric(vertical=inset)

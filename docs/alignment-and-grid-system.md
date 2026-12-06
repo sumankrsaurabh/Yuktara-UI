@@ -22,7 +22,7 @@ Each axis accepts `START`, `CENTER`, `END`, or `STRETCH`. `BASELINE` remains ava
 
 ## Predictable component dimensions
 
-Use `SizedBox` for exact dimensions or minimum touch/control heights without adding visual styling:
+Use `SizedBox` for exact dimensions or minimum touch/control heights without adding visual styling. It constrains a child inside its parent; the application root is still arranged to the viewport:
 
 ```python
 from yuktara_ui import Button, SizedBox
@@ -61,7 +61,7 @@ stack(
 )
 ```
 
-The overlay uses the same logical coordinate space as layout. Choose the column count and margin/gutter values for the screen class; do not force a desktop 12-column grid onto a narrow phone layout.
+The overlay uses the same logical coordinate space as layout. It is excluded from pointer hit testing and the accessibility tree, so it cannot block the content beneath it. Choose the column count and margin/gutter values for the screen class; do not force a desktop 12-column grid onto a narrow phone layout.
 
 ## Alignment rules
 
@@ -73,3 +73,11 @@ The overlay uses the same logical coordinate space as layout. Choose the column 
 - Use responsive variants when the layout structure changes; do not shrink desktop columns until they become unusable.
 - Keep debug grid guides out of release screens.
 
+
+## Reusable grid and positioned content
+
+Wrap items in `GridItem` to assign a row/column and optional spans. Placement metadata is stored on a wrapper rather than mutating the source widget, so a widget can safely be reused elsewhere.
+
+Use `Positioned` for edge-anchored overlays. Dimensions and offsets are validated when the layout node is built.
+
+`Divider(margin=12)` insets a horizontal divider from the left and right edges, or a vertical divider from the top and bottom edges. The thickness remains independent from the inset.
