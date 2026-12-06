@@ -376,6 +376,8 @@ class Slider:
             raise ValueError("Slider step must be positive and width must exceed 32")
         if not self.minimum <= self.value <= self.maximum:
             raise ValueError("Slider value must be within minimum and maximum")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("Slider label must be a non-empty string")
         if not isinstance(self.disabled, bool):
             raise TypeError("Slider disabled must be a boolean")
         if self.on_change is not None and not callable(self.on_change):
@@ -560,19 +562,25 @@ class Slider:
             accessibility_actions=(
                 () if self.disabled else ("decrement", "increment", "set_value")
             ),
-            blocks_touch_scroll=True,
+            blocks_touch_scroll=not self.disabled,
             on_pointer_down=None if self.disabled else self._pointer_down,
             on_pointer_move=None if self.disabled else self._pointer_move,
             on_pointer_up=None if self.disabled else self._pointer_up,
             on_pointer_leave=None if self.disabled else self._pointer_up,
             on_key_down=None if self.disabled else self._key_down,
         )
-        node.focus_ring_color = self.theme.focus
-        node.focus_ring_width = 2
+        node.focus_ring_color = None if self.disabled else self.theme.focus
+        node.focus_ring_width = 0 if self.disabled else 2
         node._slider_interaction_state = self._initial_interaction
-        node.on_focus = lambda _event=None: self._animate_thumb(1.12)
-        node.on_blur = lambda _event=None: self._animate_thumb(
-            1.24 if self._dragging else 1.0
+        node.on_focus = (
+            None if self.disabled
+            else lambda _event=None: self._animate_thumb(1.12)
+        )
+        node.on_blur = (
+            None if self.disabled
+            else lambda _event=None: self._animate_thumb(
+                1.24 if self._dragging else 1.0
+            )
         )
         node.paint_callback = self._paint
         self._node = node

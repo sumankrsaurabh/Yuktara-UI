@@ -17,7 +17,18 @@ from ._lucide import lucide_icon_node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
+    if not isinstance(theme, NativeTheme):
+        raise TypeError("theme must be a NativeTheme instance")
     return getattr(theme, "rules", LayoutRules())
+
+
+def _positive_number(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite positive number")
+    result = float(value)
+    if not isfinite(result) or result <= 0:
+        raise ValueError(f"{name} must be a finite positive number")
+    return result
 
 
 def _state_layer_argb(base: int, content: int, state: str) -> int:
@@ -101,8 +112,10 @@ class Badge:
     def __post_init__(self):
         if not isinstance(self.text, str) or not self.text.strip():
             raise ValueError("Badge text must be a non-empty string")
-        if self.variant not in self.VARIANTS:
+        if not isinstance(self.variant, str) or self.variant not in self.VARIANTS:
             raise ValueError(f"Unsupported badge variant: {self.variant}")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Badge theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         t = self.theme
@@ -389,6 +402,8 @@ class AccordionItem:
             raise ValueError("AccordionItem title must be a non-empty string")
         if self.content is None:
             raise ValueError("AccordionItem content cannot be None")
+        if not isinstance(self.expanded, bool) or not isinstance(self.disabled, bool):
+            raise TypeError("AccordionItem expanded and disabled must be booleans")
 
 
 @dataclass
@@ -405,6 +420,10 @@ class Accordion:
         self.items = tuple(self.items)
         if not self.items or any(not isinstance(it, AccordionItem) for it in self.items):
             raise ValueError("Accordion requires at least one AccordionItem")
+        if not isinstance(self.allow_multiple, bool):
+            raise TypeError("Accordion allow_multiple must be a boolean")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Accordion theme must be a NativeTheme instance")
         self._expanded = [it.expanded for it in self.items]
         if not self.allow_multiple and sum(self._expanded) > 1:
             first = self._expanded.index(True)
@@ -528,14 +547,36 @@ class DataTable:
         if isinstance(self.columns, (str, bytes)):
             raise TypeError("DataTable columns must be a sequence of column headers")
         self.columns = tuple(str(c) for c in self.columns)
-        if not self.columns:
-            raise ValueError("DataTable requires at least one column")
-        self.rows = tuple(tuple(row) for row in self.rows)
+        if not self.columns or any(not column.strip() for column in self.columns):
+            raise ValueError("DataTable requires non-empty column headers")
+        if isinstance(self.rows, (str, bytes)):
+            raise TypeError("DataTable rows must be a sequence of row sequences")
+        normalized_rows = []
+        for row in self.rows:
+            if isinstance(row, (str, bytes)):
+                raise TypeError("Each DataTable row must be a sequence of cell values")
+            normalized_rows.append(tuple(row))
+        self.rows = tuple(normalized_rows)
         for row in self.rows:
             if len(row) != len(self.columns):
                 raise ValueError("Every DataTable row must match the column count")
-        if self.column_widths is not None and len(self.column_widths) != len(self.columns):
-            raise ValueError("column_widths must match column count")
+        if self.column_widths is not None:
+            self.column_widths = tuple(
+                _positive_number(width, "DataTable column width")
+                for width in self.column_widths
+            )
+            if len(self.column_widths) != len(self.columns):
+                raise ValueError("column_widths must match column count")
+        if self.selected_row is not None and (
+            isinstance(self.selected_row, bool)
+            or not isinstance(self.selected_row, int)
+            or not 0 <= self.selected_row < len(self.rows)
+        ):
+            raise ValueError("selected_row must identify an existing data row")
+        if self.on_row_select is not None and not callable(self.on_row_select):
+            raise TypeError("DataTable on_row_select must be callable")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("DataTable theme must be a NativeTheme instance")
         self._row_nodes: list[LayoutNode] = []
 
     def _select_row(self, index: int) -> None:
@@ -571,11 +612,11 @@ class DataTable:
                 )
             else:
                 node = _node(value)
+            # The column constraint belongs to this cell wrapper, not to a
+            # caller-owned widget that might be reused in another part of the UI.
             if width is not None:
-                node.width = width
-            else:
-                node.weight = 1.0
-            return node
+                return LayoutNode.box(node, width=width)
+            return LayoutNode.box(node, weight=1.0)
 
         header_row = LayoutNode.row(
             *[cell_node(col, idx, is_header=True) for idx, col in enumerate(self.columns)],

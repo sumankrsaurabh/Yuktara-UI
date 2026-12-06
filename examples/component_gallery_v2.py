@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from examples.component_gallery import (
     ComponentGallery as _GalleryComponents,
-    PAGES as _LEGACY_PAGES,
-    PAGE_DESCRIPTIONS as _DESCRIPTIONS,
     THEME,
     _category_scroll,
+    _sample,
+    _section,
 )
 from yuktara_ui import (
     AdaptiveLayout,
@@ -20,13 +20,35 @@ from yuktara_ui import (
     Badge,
     Button,
     Divider,
+    DatePicker,
+    Calendar,
+    CustomPaint,
+    LinearGradient,
+    RadialGradient,
     ScrollView,
     Spacer,
     Text,
     column,
     row,
+    stack,
     run_app,
 )
+
+def _paint_gallery_hero(canvas):
+    """Paint the gallery's vivid native gradient hero without raster assets."""
+    width = canvas.bounds.width
+    height = canvas.bounds.height
+    canvas.draw_linear_gradient_rect(
+        0, 0, width, height,
+        LinearGradient((0xFF5526C8, 0xFF285FE8, 0xFF08A6B7)),
+        radius=24,
+    )
+    canvas.draw_radial_gradient_rect(
+        0, 0, width, height,
+        RadialGradient((0x70FF79C6, 0x00FF79C6), width * 0.82, height * 0.12, max(width * 0.42, 1)),
+        radius=24,
+    )
+
 
 CATEGORIES = (
     ("Overview", "A curated tour of the system"),
@@ -46,8 +68,8 @@ _PAGE_BUILDERS = {
     "Overview": "_overview",
     "Surfaces": "_surfaces",
     "Actions": "_actions",
-    "Inputs": "_controls",
-    "Selection": "_controls",
+    "Inputs": "_inputs",
+    "Selection": "_selection",
     "Layout": "_layout",
     "Data": "_data",
     "Feedback": "_patterns",
@@ -64,11 +86,15 @@ class ComponentGalleryV2(_GalleryComponents):
         builder = getattr(self, _PAGE_BUILDERS[category])
         content = builder()
         if category == "Inputs":
-            # Keep the input page focused on text-entry widgets.
-            return content.children[0]
-        if category == "Selection":
-            # The existing controls page already contains the full selection set.
-            return content.children[1]
+            return column(
+                content,
+                _section(
+                    "Date and calendar controls",
+                    _sample("Date picker", DatePicker(placeholder="Choose a date")),
+                    _sample("Calendar", Calendar()),
+                ),
+                spacing=20,
+            )
         return content
 
     def render(self):
@@ -114,15 +140,29 @@ class ComponentGalleryV2(_GalleryComponents):
         def content_pane(compact: bool):
             page = ScrollView(
                 column(
-                    Text("YUKTARA UI  /  COMPONENTS", role="caption"),
-                    Text(category, role="headline"),
-                    Text(description, role="body"),
-                    row(
-                        Badge("Native widgets", variant="success"),
-                        Badge("Python API", variant="neutral"),
-                        Badge("Adaptive layouts", variant="neutral"),
-                        spacing=8,
-                        wrap=True,
+                    stack(
+                        CustomPaint(
+                            painter=_paint_gallery_hero,
+                            width="100%",
+                            height=188,
+                            accessibility_label="Purple, blue and teal gradient gallery banner",
+                        ),
+                        column(
+                            Text("YUKTARA UI  /  COMPONENTS", role="caption", color=0xFFE9E8FF),
+                            Text(category, role="headline", color=0xFFFFFFFF),
+                            Text(description, role="body", color=0xFFF1F4FF),
+                            row(
+                                Badge("Native widgets", variant="success"),
+                                Badge("Python API", variant="neutral"),
+                                Badge("Adaptive layouts", variant="neutral"),
+                                spacing=8,
+                                wrap=True,
+                            ),
+                            padding=22,
+                            spacing=8,
+                        ),
+                        width="100%",
+                        height=188,
                     ),
                     Divider(),
                     self._build_page(category),

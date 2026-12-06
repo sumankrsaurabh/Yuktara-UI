@@ -14,6 +14,8 @@ from ._base import _insets, _node
 
 
 def _rules(theme: NativeTheme) -> LayoutRules:
+    if not isinstance(theme, NativeTheme):
+        raise TypeError("theme must be a NativeTheme instance")
     return getattr(theme, "rules", LayoutRules())
 
 
@@ -43,9 +45,10 @@ def row(
     key: str | None = None,
 ) -> LayoutNode:
     """Horizontal flex container snapped to theme spatial rules."""
+    resolved_theme = LocalTheme.current if theme is None else theme
+    rules = _rules(resolved_theme)
     resolved_spacing = (
-        _rules(theme or NativeTheme()).space(2)
-        if spacing is None
+        rules.space(2) if spacing is None
         else _nonnegative_number(spacing, "row spacing")
     )
     if flex_wrap is not None:
@@ -89,9 +92,10 @@ def column(
     key: str | None = None,
 ) -> LayoutNode:
     """Vertical flex container snapped to theme spatial rules."""
+    resolved_theme = LocalTheme.current if theme is None else theme
+    rules = _rules(resolved_theme)
     resolved_spacing = (
-        _rules(theme or NativeTheme()).space(2)
-        if spacing is None
+        rules.space(2) if spacing is None
         else _nonnegative_number(spacing, "column spacing")
     )
     if flex_wrap is not None:
@@ -216,6 +220,15 @@ class FlowRow:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if isinstance(self.children, (str, bytes)):
+            raise TypeError("FlowRow children must be a sequence of widgets")
+        self.children = tuple(self.children)
+        if any(child is None for child in self.children):
+            raise ValueError("FlowRow children cannot contain None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("FlowRow theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
         rules = _rules(self.theme)
         return LayoutNode.row(
@@ -243,6 +256,15 @@ class FlowColumn:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if isinstance(self.children, (str, bytes)):
+            raise TypeError("FlowColumn children must be a sequence of widgets")
+        self.children = tuple(self.children)
+        if any(child is None for child in self.children):
+            raise ValueError("FlowColumn children cannot contain None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("FlowColumn theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
         rules = _rules(self.theme)
         return LayoutNode.column(
@@ -268,13 +290,31 @@ class GridItem:
     row_span: int = 1
     column_span: int = 1
 
+    def __post_init__(self):
+        if self.child is None:
+            raise ValueError("GridItem requires a child")
+        for name in ("row", "column"):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise ValueError(f"GridItem {name} must be a non-negative integer or None")
+        for name in ("row_span", "column_span"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"GridItem {name} must be a positive integer")
+
     def build(self) -> LayoutNode:
-        node = _node(self.child)
-        node.grid_row = self.row
-        node.grid_column = self.column
-        node.grid_row_span = self.row_span
-        node.grid_column_span = self.column_span
-        return node
+        # Keep placement metadata on a wrapper so source widgets can be reused
+        # without mutating their own retained layout node.
+        return LayoutNode.box(
+            _node(self.child),
+            align=Alignment.STRETCH,
+            grid_row=self.row,
+            grid_column=self.column,
+            grid_row_span=self.row_span,
+            grid_column_span=self.column_span,
+        )
 
 
 @dataclass
@@ -288,12 +328,140 @@ class Positioned:
     width: float | str | None = None
     height: float | str | None = None
 
+    def __post_init__(self):
+        if self.child is None:
+            raise ValueError("Positioned requires a child")
+
     def build(self) -> LayoutNode:
-        node = _node(self.child)
-        node.position = "absolute"
-        node.left, node.right = self.left, self.right
-        node.top, node.bottom = self.top, self.bottom
-        node.width, node.height = self.width, self.height
+        # Construct with positional fields so LayoutNode validates dimensions
+        # and offsets before the layout engine resolves them.
+        return LayoutNode.box(
+            _node(self.child),
+            align=Alignment.STRETCH,
+            position="absolute",
+            left=self.left,
+            right=self.right,
+            top=self.top,
+            bottom=self.bottom,
+            width=self.width,
+            height=self.height,
+        )
+
+
+
+@dataclass
+class Align:
+    """Align one child independently on the horizontal and vertical axes."""
+    child: object
+    horizontal: Alignment = Alignment.CENTER
+    vertical: Alignment = Alignment.CENTER
+    width: float | str | None = None
+    height: float | str | None = None
+    key: str | None = None
+
+    def __post_init__(self):
+        if self.child is None:
+            raise ValueError("Align requires a child")
+        if not isinstance(self.horizontal, Alignment) or not isinstance(self.vertical, Alignment):
+            raise TypeError("Align horizontal and vertical must be Alignment values")
+        if self.horizontal == Alignment.BASELINE or self.vertical == Alignment.BASELINE:
+            raise ValueError(
+                "Align does not support BASELINE; use row(cross_align=Alignment.BASELINE) "
+                "for text baseline alignment"
+            )
+
+    def build(self) -> LayoutNode:
+        node = LayoutNode.box(_node(self.child), width=self.width, height=self.height, key=self.key)
+        node.align_horizontal = self.horizontal
+        node.align_vertical = self.vertical
+        return node
+
+
+@dataclass
+class SizedBox:
+    """Give a child an explicit or constrained size without changing its content."""
+    child: object | None = None
+    width: float | str | None = None
+    height: float | str | None = None
+    min_width: float | str | None = None
+    max_width: float | str | None = None
+    min_height: float | str | None = None
+    max_height: float | str | None = None
+    key: str | None = None
+
+    def build(self) -> LayoutNode:
+        return LayoutNode.box(
+            *([] if self.child is None else [_node(self.child)]),
+            width=self.width, height=self.height,
+            min_width=self.min_width, max_width=self.max_width,
+            min_height=self.min_height, max_height=self.max_height,
+            key=self.key,
+        )
+
+
+@dataclass
+class GridOverlay:
+    """Optional visual layout guides for tuning columns, gutters and baselines.
+
+    Compose this above content in a Stack during development; it is a drawing
+    layer only and does not participate in hit testing or layout sizing.
+    """
+    columns: int = 12
+    gutter: float = 24.0
+    margin: float = 24.0
+    baseline_step: float = 8.0
+    color: int = 0x33808080
+    width: float | str = "100%"
+    height: float | str = "100%"
+
+    def __post_init__(self):
+        if isinstance(self.columns, bool) or not isinstance(self.columns, int) or self.columns < 1:
+            raise ValueError("GridOverlay columns must be a positive integer")
+        for name in ("gutter", "margin", "baseline_step"):
+            value = _nonnegative_number(getattr(self, name), f"GridOverlay {name}")
+            if name == "baseline_step" and value <= 0:
+                raise ValueError("GridOverlay baseline_step must be positive")
+            object.__setattr__(self, name, value)
+        if isinstance(self.color, bool) or not isinstance(self.color, int) or not 0 <= self.color <= 0xFFFFFFFF:
+            raise ValueError("GridOverlay color must be a 32-bit ARGB integer")
+
+    def build(self) -> LayoutNode:
+        from ..graphics import CustomPaint, Paint
+
+        def paint_guides(canvas):
+            bounds = canvas.bounds
+            # Keep every guide inside its viewport, even when a desktop grid
+            # preset is temporarily previewed in a very narrow window.
+            margin = min(self.margin, bounds.width / 2)
+            inner_width = max(0.0, bounds.width - margin * 2)
+            gutter = (
+                min(self.gutter, inner_width / (self.columns - 1))
+                if self.columns > 1 else 0.0
+            )
+            track = max(0.0, inner_width - gutter * (self.columns - 1)) / self.columns
+            guide = Paint(color=self.color, style="stroke", stroke_width=1)
+            vertical_edges = set()
+            for index in range(self.columns):
+                start = margin + index * (track + gutter)
+                vertical_edges.add(start)
+                vertical_edges.add(start + track)
+            for x in sorted(vertical_edges):
+                canvas.draw_line(x, 0, x, bounds.height, guide)
+            y = self.baseline_step
+            while y < bounds.height:
+                canvas.draw_line(0, y, bounds.width, y, guide)
+                y += self.baseline_step
+
+        node = CustomPaint(
+            painter=paint_guides,
+            width=self.width,
+            height=self.height,
+            accessibility_label="Layout grid guides",
+        ).build()
+        # Debug guides are decorative: don't steal pointer input or clutter
+        # the accessibility tree from the content beneath this layer.
+        node.hit_test_enabled = False
+        node.accessibility_hidden = True
         return node
 
 

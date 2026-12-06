@@ -141,9 +141,12 @@ tabs = Tabs((
 layout = SegmentedControl(("Day", "Week", "Month"), value="Week")
 ```
 
-Tabs accept labels, native widgets or `LayoutNode` content. Left/Right selects
-adjacent enabled tabs. SegmentedControl is a mutually-exclusive horizontal
-selection with arrow-key navigation.
+Tabs accept labels, native widgets or `LayoutNode` content. The tab list is one
+Tab/Shift+Tab focus stop; Left/Right moves selection and focus between enabled
+tabs, while Home/End selects the first/last enabled tab. Disabled tabs are
+skipped. The visible keyboard focus indicator follows the active tab rather
+than outlining the entire tab list. SegmentedControl is a mutually-exclusive
+horizontal selection with the same roving-focus pattern.
 
 ## Keyboard focus and repaint
 

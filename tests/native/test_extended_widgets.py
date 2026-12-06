@@ -58,6 +58,31 @@ def test_range_slider_validates_bounds_and_step():
     with pytest.raises(ValueError):
         RangeSlider(step=0)
 
+def test_disabled_range_slider_removes_actions_focus_and_touch_capture():
+    node = RangeSlider(disabled=True).build()
+
+    assert node.accessibility_disabled is True
+    assert node.accessibility_actions == ()
+    assert node.focus_ring_color is None
+    assert node.focus_ring_width == 0
+    assert node.on_pointer_down is None
+    assert node.on_pointer_move is None
+    assert node.on_pointer_up is None
+    assert node.on_key_down is None
+    assert node.blocks_touch_scroll is False
+
+    theme = NativeTheme()
+    node = RangeSlider(disabled=True, theme=theme).build()
+    node.bounds = Rect(0, 0, 240, 44)
+    colors = []
+    renderer = SimpleNamespace(
+        draw_rect=lambda _x, _y, _w, _h, color, **_kwargs: colors.append(color),
+        draw_stroke_rect=lambda _x, _y, _w, _h, color, **_kwargs: colors.append(color),
+    )
+    node.paint_callback(renderer, node)
+    assert theme.disabled_text in colors
+    assert theme.primary not in colors
+
 
 def test_stepper_updates_value_and_respects_limits():
     values = []
@@ -70,6 +95,31 @@ def test_stepper_updates_value_and_respects_limits():
     assert node.children[2].on_click is None
     node.children[0].on_click()
     assert values == [2, 1]
+
+
+def test_stepper_restores_keyboard_activation_when_boundary_button_enables():
+    from yuktara_ui.native.widgets._keycodes import _KEY_RETURN
+
+    stepper = Stepper(value=0, minimum=0, maximum=2)
+    root = stepper.build()
+    decrement, _value, increment = root.children
+
+    assert decrement.accessibility_disabled is True
+    assert decrement.on_key_down is None
+
+    increment.on_click()
+    assert stepper.value == 1
+    assert decrement.accessibility_disabled is False
+    assert decrement.focus_ring_color == stepper.theme.focus
+    assert decrement.on_key_down is not None
+
+    handled = decrement.on_key_down(
+        SimpleNamespace(key=SimpleNamespace(keycode=_KEY_RETURN, mod=0))
+    )
+    assert handled is True
+    assert stepper.value == 0
+    assert decrement.accessibility_disabled is True
+    assert decrement.on_key_down is None
 
 
 def test_search_bar_clears_value_and_notifies():
@@ -214,3 +264,26 @@ def test_form_groupbox_scaffold_and_disclosure_group_compose():
     assert scaffold.accessibility_role == "application"
     assert disclosure.expanded
     assert len(disclosure_node.children) == 2
+
+
+
+def test_search_bar_validates_callbacks_at_construction():
+    from yuktara_ui.native import SearchBar
+
+    with pytest.raises(TypeError, match="on_change"):
+        SearchBar(on_change="not callable")
+    with pytest.raises(TypeError, match="on_submit"):
+        SearchBar(on_submit="not callable")
+
+
+def test_numeric_controls_require_accessible_labels():
+    from yuktara_ui.native import CircularProgressIndicator, RangeSlider, Slider, Stepper
+
+    with pytest.raises(ValueError, match="label"):
+        Slider(label="")
+    with pytest.raises(ValueError, match="label"):
+        RangeSlider(label=" ")
+    with pytest.raises(ValueError, match="label"):
+        Stepper(label="")
+    with pytest.raises(ValueError, match="label"):
+        CircularProgressIndicator(label="")

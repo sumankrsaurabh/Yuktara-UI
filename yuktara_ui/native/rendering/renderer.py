@@ -434,6 +434,8 @@ class SkiaRenderer:
         colors: tuple[int, ...],
         *,
         vertical: bool = False,
+        start: tuple[float, float] | None = None,
+        end: tuple[float, float] | None = None,
         radius: float = 0.0,
     ) -> None:
         """Draw a rounded rectangle with a native Skia linear color gradient."""
@@ -454,8 +456,12 @@ class SkiaRenderer:
             raise TypeError("vertical must be a boolean.")
 
         skia = self._module()
-        start = (x, y) if vertical else (x, y)
-        end = (x, y + height) if vertical else (x + width, y)
+        start = start or (x, y)
+        end = end or ((x, y + height) if vertical else (x + width, y))
+        start = (_finite_number(start[0], "gradient start x"), _finite_number(start[1], "gradient start y"))
+        end = (_finite_number(end[0], "gradient end x"), _finite_number(end[1], "gradient end y"))
+        if start == end:
+            raise ValueError("Linear gradient start and end must differ")
         shader = skia.GradientShader.MakeLinear(
             [skia.Point(*start), skia.Point(*end)],
             list(colors),
@@ -714,6 +720,120 @@ class SkiaRenderer:
         font = self._configure_text_font(skia, typeface, font_size)
         font_cache[cache_key] = (font, typeface)
         return font
+
+    def translate(self, x: float, y: float) -> None:
+        """Translate the current drawing transform in logical coordinates."""
+        self._canvas.translate(_finite_number(x, "x"), _finite_number(y, "y"))
+
+    def scale(self, x: float, y: float | None = None) -> None:
+        """Scale the current drawing transform; zero scales are rejected."""
+        sx = _finite_number(x, "x scale")
+        sy = sx if y is None else _finite_number(y, "y scale")
+        if sx == 0 or sy == 0:
+            raise ValueError("Canvas scales cannot be zero")
+        self._canvas.scale(sx, sy)
+
+    def rotate(self, degrees: float, *, pivot_x: float = 0, pivot_y: float = 0) -> None:
+        """Rotate the current drawing transform around a logical point."""
+        self._canvas.rotate(
+            _finite_number(degrees, "degrees"),
+            _finite_number(pivot_x, "pivot_x"),
+            _finite_number(pivot_y, "pivot_y"),
+        )
+
+
+    def _make_vector_path(self, commands):
+        skia = self._module()
+        path = skia.Path()
+        has_current = False
+        for command in commands:
+            if not isinstance(command, tuple) or not command:
+                raise TypeError("Path commands must be non-empty tuples")
+            op, *values = command
+            values = [_finite_number(value, "path coordinate") for value in values]
+            if op == "move" and len(values) == 2:
+                path.moveTo(*values)
+                has_current = True
+            elif op == "line" and len(values) == 2 and has_current:
+                path.lineTo(*values)
+            elif op == "quad" and len(values) == 4 and has_current:
+                path.quadTo(*values)
+            elif op == "cubic" and len(values) == 6 and has_current:
+                path.cubicTo(*values)
+            elif op == "close" and not values and has_current:
+                path.close()
+            else:
+                raise ValueError(f"Invalid path command or sequence: {op!r}")
+        return skia, path
+
+    def draw_gradient_path(self, commands, colors, *, start=None, end=None, vertical=False):
+        """Fill a vector path using a native linear gradient shader."""
+        if len(colors) < 2 or any(isinstance(c, bool) or not isinstance(c, int) or not 0 <= c <= 0xFFFFFFFF for c in colors):
+            raise ValueError("Gradient colors must be 32-bit ARGB integers")
+        skia, path = self._make_vector_path(commands)
+        bounds = path.computeTightBounds()
+        if start is None:
+            start = (bounds.left(), bounds.top())
+        if end is None:
+            end = (bounds.left(), bounds.bottom()) if vertical else (bounds.right(), bounds.top())
+        start = (_finite_number(start[0], "gradient start x"), _finite_number(start[1], "gradient start y"))
+        end = (_finite_number(end[0], "gradient end x"), _finite_number(end[1], "gradient end y"))
+        if start == end:
+            raise ValueError("Linear gradient start and end must differ")
+        shader = skia.GradientShader.MakeLinear(
+            [skia.Point(*start), skia.Point(*end)], list(colors), None, skia.TileMode.kClamp
+        )
+        if shader is None:
+            raise RuntimeError("Skia could not create a path gradient shader")
+        paint = skia.Paint(AntiAlias=True)
+        paint.setShader(shader)
+        self._canvas.drawPath(path, paint)
+
+    def clip_path(self, commands):
+        """Intersect the current clip with a vector path."""
+        skia, path = self._make_vector_path(commands)
+        self._canvas.clipPath(path, True)
+
+    def draw_path(
+        self, commands, *, color: int, style: str = "fill",
+        stroke_width: float = 1.0, anti_alias: bool = True,
+    ) -> None:
+        """Draw validated portable path commands without exposing Skia objects."""
+        if style not in {"fill", "stroke"}:
+            raise ValueError("style must be fill or stroke")
+        if isinstance(color, bool) or not isinstance(color, int) or not 0 <= color <= 0xFFFFFFFF:
+            raise ValueError("color must be a 32-bit ARGB integer")
+        stroke_width = _finite_number(stroke_width, "stroke_width")
+        if style == "stroke" and stroke_width <= 0:
+            raise ValueError("stroke_width must be positive")
+        if not isinstance(anti_alias, bool):
+            raise TypeError("anti_alias must be a boolean")
+        skia = self._module()
+        path = skia.Path()
+        has_current = False
+        for command in commands:
+            if not isinstance(command, tuple) or not command:
+                raise TypeError("Path commands must be non-empty tuples")
+            op, *values = command
+            values = [_finite_number(value, "path coordinate") for value in values]
+            if op == "move" and len(values) == 2:
+                path.moveTo(*values)
+                has_current = True
+            elif op == "line" and len(values) == 2 and has_current:
+                path.lineTo(*values)
+            elif op == "quad" and len(values) == 4 and has_current:
+                path.quadTo(*values)
+            elif op == "cubic" and len(values) == 6 and has_current:
+                path.cubicTo(*values)
+            elif op == "close" and not values and has_current:
+                path.close()
+            else:
+                raise ValueError(f"Invalid path command or sequence: {op!r}")
+        paint = skia.Paint(AntiAlias=anti_alias, Color=color)
+        paint.setStyle(skia.Paint.kFill_Style if style == "fill" else skia.Paint.kStroke_Style)
+        if style == "stroke":
+            paint.setStrokeWidth(stroke_width)
+        self._canvas.drawPath(path, paint)
 
     def draw_text(
         self,

@@ -32,7 +32,10 @@ from .buttons import (
     _blend_argb,  # noqa: F401
     _paint_icon,  # noqa: F401
 )
-from .containers import Spacer, column, row, stack
+from .containers import (
+    Align, Container, FlowColumn, FlowRow, GoldenSplit, Grid, GridItem,
+    GridOverlay, Positioned, SizedBox, Spacer, column, row, stack,
+)
 from .data_display import Badge, Chip, ProgressBar
 from .display import Avatar, Divider, Icon, Label, RichText
 from .dropdown import Dropdown
@@ -42,6 +45,7 @@ from .tabs import TabItem, Tabs
 from .text_input import SecureField, TextArea, TextField
 
 __all__ = [
+    "Align",
     "AppBar",
     "Avatar",
     "Badge",
@@ -49,7 +53,14 @@ __all__ = [
     "Card",
     "Checkbox",
     "Chip",
+    "Container",
     "Divider",
+    "FlowColumn",
+    "FlowRow",
+    "GoldenSplit",
+    "Grid",
+    "GridItem",
+    "GridOverlay",
     "Dropdown",
     "FloatingActionButton",
     "IconButton",
@@ -61,6 +72,8 @@ __all__ = [
     "RichText",
     "SegmentedControl",
     "Slider",
+    "Positioned",
+    "SizedBox",
     "Spacer",
     "SecureField",
     "Surface",

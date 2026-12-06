@@ -497,6 +497,12 @@ def test_slider_keyboard_arrows_home_end_and_disabled():
     locked = Slider(20, disabled=True).build()
     assert locked.on_pointer_down is None
     assert locked.on_key_down is None
+    assert locked.accessibility_actions == ()
+    assert locked.focus_ring_color is None
+    assert locked.focus_ring_width == 0
+    assert locked.on_focus is None
+    assert locked.on_blur is None
+    assert locked.blocks_touch_scroll is False
 
 
 def test_slider_paints_track_fill_and_thumb():
@@ -539,6 +545,47 @@ def test_tabs_select_panel_and_keyboard_navigation():
     assert changes == ["Advanced"]
     dispatcher.dispatch(key(KEY_LEFT))
     assert tabs.value == "General"
+
+
+def test_tabs_use_one_roving_focus_stop_and_start_from_selected_tab():
+    tabs = Tabs(
+        (
+            TabItem("One"),
+            TabItem("Two"),
+            TabItem("Unavailable", disabled=True),
+            TabItem("Three"),
+        ),
+        value="Two",
+    )
+    root = layout(column(TextField("before"), tabs.build(), TextField("after")))
+    dispatcher = InputDispatcher(root)
+    before, tabs_root, after = root.children
+    tablist = tabs_root.children[0]
+    one, two, unavailable, three = tablist.children
+
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is before
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is tablist
+    assert two.accessibility_focused is True
+    assert two.focus_visible is True
+    assert one.accessibility_focused is False
+
+    dispatcher.dispatch(key(KEY_RIGHT))
+    assert tabs.value == "Three"
+    assert dispatcher.focused is tablist
+    assert three.accessibility_focused is True
+    assert three.focus_visible is True
+    assert two.focus_visible is False
+    assert unavailable.accessibility_disabled is True
+
+    dispatcher.dispatch(key(9))
+    assert dispatcher.focused is after
+    assert all(not node.accessibility_focused for node in tablist.children)
+
+    dispatcher.dispatch(key(9, MOD_SHIFT))
+    assert dispatcher.focused is tablist
+    assert three.focus_visible is True
 
 
 def test_tabs_support_widget_content_and_disabled_tabs():
@@ -1084,6 +1131,24 @@ def test_slider_uses_shared_keyboard_focus_ring():
     slider = Slider(value=25, theme=theme).build()
     assert slider.focus_ring_color == theme.focus
     assert slider.focus_ring_width == 2
+
+
+def test_disabled_date_picker_disables_entire_trigger_group():
+    from datetime import date
+
+    picker = DatePicker(value=date(2026, 12, 3), disabled=True)
+    root = picker.build()
+    trigger = root.children[0]
+    field, icon = trigger.children
+
+    assert trigger.accessibility_disabled is True
+    assert trigger.on_click is None
+    assert trigger.on_key_down is None
+    assert trigger.focus_ring_color is None
+    assert trigger.focus_ring_width == 0
+    assert field.accessibility_disabled is True
+    assert icon.accessibility_disabled is True
+    assert icon.on_click is None
 
 
 def test_date_picker_and_calendar_share_focus_and_validation_semantics():

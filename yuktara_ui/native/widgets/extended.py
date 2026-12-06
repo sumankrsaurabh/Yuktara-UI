@@ -10,7 +10,7 @@ from typing import Callable
 from ..layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
 from ..theme import NativeTheme
 from ._base import _node, _text_node
-from ._keycodes import _KEY_DOWN, _KEY_LEFT, _KEY_RIGHT, _KEY_UP, _unmodified
+from ._keycodes import _ACTIVATE_KEYS, _KEY_DOWN, _KEY_LEFT, _KEY_RIGHT, _KEY_UP, _unmodified
 from ._lucide import lucide_icon_node
 from .buttons import Button, IconButton, _paint_icon
 from .text_input import TextField
@@ -47,6 +47,8 @@ class RangeSlider:
             raise ValueError("RangeSlider requires maximum > minimum, positive step and width > 32")
         if not self.minimum <= self.start <= self.end <= self.maximum:
             raise ValueError("RangeSlider values must satisfy minimum <= start <= end <= maximum")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("RangeSlider label must be a non-empty string")
         if not isinstance(self.disabled, bool):
             raise TypeError("RangeSlider disabled must be a boolean")
         if not isinstance(self.theme, NativeTheme):
@@ -134,14 +136,17 @@ class RangeSlider:
         track_y = center - 2
         x_start = left + max(0.0, right - left) * self._fraction(self.start)
         x_end = left + max(0.0, right - left) * self._fraction(self.end)
-        draw_rect(left, track_y, right - left, 4, t.surface_container_highest, radius=2)
-        draw_rect(x_start, track_y, max(0.0, x_end - x_start), 4, t.primary, radius=2)
+        track_color = t.disabled_surface if self.disabled else t.surface_container_highest
+        active_color = t.disabled_text if self.disabled else t.primary
+        thumb_color = t.disabled_surface if self.disabled else t.surface
+        draw_rect(left, track_y, right - left, 4, track_color, radius=2)
+        draw_rect(x_start, track_y, max(0.0, x_end - x_start), 4, active_color, radius=2)
         for x in (x_start, x_end):
             radius = 8.0
-            draw_rect(x-radius, center-radius, radius*2, radius*2, t.surface, radius=radius)
+            draw_rect(x-radius, center-radius, radius*2, radius*2, thumb_color, radius=radius)
             stroke = getattr(renderer, "draw_stroke_rect", None)
             if callable(stroke):
-                stroke(x-radius, center-radius, radius*2, radius*2, t.primary,
+                stroke(x-radius, center-radius, radius*2, radius*2, active_color,
                        stroke_width=2, radius=radius)
 
     def build(self) -> LayoutNode:
@@ -153,12 +158,16 @@ class RangeSlider:
             on_pointer_up=None if self.disabled else self._pointer_up,
             on_pointer_leave=None if self.disabled else self._pointer_up,
             on_key_down=None if self.disabled else self._key_down,
-            blocks_touch_scroll=True, focus_ring_color=self.theme.focus,
+            blocks_touch_scroll=not self.disabled,
+            focus_ring_color=None if self.disabled else self.theme.focus,
+            focus_ring_width=0 if self.disabled else 2,
             accessibility_role="slider", accessibility_label=self.label,
             accessibility_value=f"{self.start:g}–{self.end:g}",
             accessibility_disabled=self.disabled, accessibility_orientation="horizontal",
             accessibility_range_min=self.minimum, accessibility_range_max=self.maximum,
-            accessibility_actions=("decrement", "increment", "set_value"),
+            accessibility_actions=(
+                () if self.disabled else ("decrement", "increment", "set_value")
+            ),
         )
         node.paint_callback = self._paint
         self._node = node
@@ -189,6 +198,8 @@ class Stepper:
                 setattr(self, name, _number(value, f"Stepper {name}"))
         if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
             raise ValueError("Stepper minimum must not exceed maximum")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("Stepper label must be a non-empty string")
         if (self.minimum is not None and self.value < self.minimum) or (
             self.maximum is not None and self.value > self.maximum
         ):
@@ -218,6 +229,7 @@ class Stepper:
             if node is None:
                 continue
             node.accessibility_disabled = is_disabled
+            node.accessibility_actions = () if is_disabled else ("activate",)
             node.on_click = (
                 None if is_disabled else
                 (lambda _event=None, direction=icon: self._change(
@@ -230,12 +242,28 @@ class Stepper:
             )
             if is_disabled:
                 node.background = self.theme.surface
+                node.focus_ring_color = None
+                node.focus_ring_width = 0
                 node.on_pointer_enter = None
                 node.on_pointer_down = None
                 node.on_pointer_up = None
                 node.on_pointer_leave = None
                 node.on_key_down = None
             else:
+                node.focus_ring_color = self.theme.focus
+                node.focus_ring_width = 2
+
+                def activate_key(event, target=node):
+                    key = getattr(event, "key", None)
+                    code = getattr(key, "keycode", key)
+                    mod = int(getattr(key, "mod", getattr(event, "mod", 0)) or 0)
+                    if code in _ACTIVATE_KEYS and _unmodified(mod):
+                        if target.on_click is not None:
+                            target.on_click(event)
+                        return True
+                    return False
+
+                node.on_key_down = activate_key
                 node.on_pointer_enter = lambda _event=None, target=node: setattr(
                     target, "background", self.theme.primary_soft
                 )
@@ -306,6 +334,10 @@ class SearchBar:
     def __post_init__(self):
         if not isinstance(self.value, str) or not isinstance(self.placeholder, str):
             raise TypeError("SearchBar value and placeholder must be strings")
+        if self.on_change is not None and not callable(self.on_change):
+            raise TypeError("SearchBar on_change must be callable")
+        if self.on_submit is not None and not callable(self.on_submit):
+            raise TypeError("SearchBar on_submit must be callable")
         self.width = _number(self.width, "SearchBar width")
         if self.width <= 0:
             raise ValueError("SearchBar width must be positive")
@@ -422,6 +454,8 @@ class CircularProgressIndicator:
             self.value = _number(self.value, "CircularProgressIndicator value")
             if not 0 <= self.value <= 1:
                 raise ValueError("Circular progress value must be in [0, 1]")
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("CircularProgressIndicator label must be a non-empty string")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("CircularProgressIndicator theme must be a NativeTheme instance")
 
@@ -560,6 +594,16 @@ class Section:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if self.content is None:
+            raise ValueError("Section content cannot be None")
+        if self.title is not None and (
+            not isinstance(self.title, str) or not self.title.strip()
+        ):
+            raise ValueError("Section title must be a non-empty string or None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Section theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
         t = self.theme
         children = []
@@ -609,6 +653,16 @@ class GroupBox:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if self.content is None:
+            raise ValueError("GroupBox content cannot be None")
+        if self.title is not None and (
+            not isinstance(self.title, str) or not self.title.strip()
+        ):
+            raise ValueError("GroupBox title must be a non-empty string or None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("GroupBox theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
         t = self.theme
         children = []
@@ -637,15 +691,26 @@ class Scaffold:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     key: str | None = None
 
+    def __post_init__(self):
+        if self.content is None:
+            raise ValueError("Scaffold content cannot be None")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("Scaffold theme must be a NativeTheme instance")
+
     def build(self) -> LayoutNode:
-        body = _node(self.content)
-        body.weight = 1.0
+        # Constraints and positioning belong to scaffold-owned wrappers, never
+        # to caller-owned retained nodes which may also be used elsewhere.
+        body_content = LayoutNode.box(_node(self.content))
+        body_content.weight = 1.0
+        body = body_content
         if self.floating_action_button is not None:
-            fab = _node(self.floating_action_button)
-            fab.position = "absolute"
-            fab.right = self.theme.space_5
-            fab.bottom = self.theme.space_5
-            body = LayoutNode.stack(body, fab)
+            fab = LayoutNode.box(
+                _node(self.floating_action_button),
+                position="absolute",
+                right=self.theme.space_5,
+                bottom=self.theme.space_5,
+            )
+            body = LayoutNode.stack(body_content, fab)
             body.weight = 1.0
         children = []
         if self.top_bar is not None:
@@ -672,8 +737,12 @@ class DisclosureGroup:
     def __post_init__(self):
         if not isinstance(self.title, str) or not self.title.strip():
             raise ValueError("DisclosureGroup title must be a non-empty string")
+        if self.content is None:
+            raise ValueError("DisclosureGroup content cannot be None")
         if not isinstance(self.expanded, bool):
             raise TypeError("DisclosureGroup expanded must be a boolean")
+        if not isinstance(self.theme, NativeTheme):
+            raise TypeError("DisclosureGroup theme must be a NativeTheme instance")
 
     def build(self) -> LayoutNode:
         from .data_display import _attach_activate_key

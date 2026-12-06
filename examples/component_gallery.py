@@ -151,7 +151,9 @@ def _node(widget):
 
 
 def _sample(name: str, *widgets, description: str | None = None):
-    children = [Text(name, role="title")]
+    # Specimen titles are intentionally compact; long titles must fit small
+    # cards without colliding with the card's trailing content or viewport edge.
+    children = [Text(name, role="title", size=18, wrap=True)]
     if description:
         children.append(Text(description, role="caption"))
     children.extend(_node(widget) for widget in widgets)
@@ -159,8 +161,10 @@ def _sample(name: str, *widgets, description: str | None = None):
 
 
 def _section(title: str, *samples):
+    # Section headings need a slightly tighter size than display headings so
+    # long titles remain legible inside compact cards and narrow viewports.
     return column(
-        Text(title, role="h3"),
+        Text(title, role="h3", size=20, wrap=True),
         *samples,
         spacing=12,
     )
@@ -172,7 +176,12 @@ class _DialogPreview:
 
 
 def _category_scroll(items):
-    view = ScrollView(row(*items, spacing=4, wrap=True), height=84).build()
+    view = ScrollView(
+        row(*items, spacing=4, wrap=False),
+        height=48,
+        step=160,
+        axis="horizontal",
+    ).build()
     view.key = "gallery-category-scroll"
     return view
 
@@ -181,19 +190,20 @@ class ComponentGallery(Composable):
     """Browse live examples of Yuktara UI's native components."""
 
     def _overview(self):
-        card_variants = row(
-            *(
+        card_variants = Grid(
+            [
                 self._variant_card(title, description, variant)
                 for title, description, variant in (
                     ("Outlined", "A crisp border for clear separation.", "outlined"),
                     ("Glass", "Soft blur with a translucent surface.", "glass"),
                     ("Elevated", "A raised tone for stronger hierarchy.", "elevated"),
                 )
-            ),
-            spacing=12,
-            wrap=True,
-            wrap_spacing=12,
-        )
+            ],
+            columns=3,
+            min_column_width=220,
+            column_gap=12,
+            row_gap=12,
+        ).build()
         return column(
             _section(
                 "Surfaces and typography",
@@ -203,8 +213,8 @@ class ComponentGallery(Composable):
                 ),
                 _sample(
                     "Card interaction states",
-                    row(
-                        *(
+                    Grid(
+                        [
                             self._state_card(title, subtitle, **kwargs)
                             for title, subtitle, kwargs in (
                                 ("Clickable", "Open project details", {
@@ -218,11 +228,12 @@ class ComponentGallery(Composable):
                                     "disabled": True,
                                 }),
                             )
-                        ),
-                        spacing=12,
-                        wrap=True,
-                        wrap_spacing=12,
-                    ),
+                        ],
+                        columns=3,
+                        min_column_width=220,
+                        column_gap=12,
+                        row_gap=12,
+                    ).build(),
                 ),
                 _sample(
                     "Text styles",
@@ -258,6 +269,8 @@ class ComponentGallery(Composable):
                         FloatingActionButton("Create", icon="plus"),
                         FloatingActionButton("New project", icon="plus", extended=True),
                         spacing=12,
+                        wrap=True,
+                        wrap_spacing=12,
                     ),
                 ),
                 _sample(
@@ -868,19 +881,22 @@ class ComponentGallery(Composable):
         )
 
     def _surfaces(self):
-        variants = row(
-            *(
+        variants = Grid(
+            [
                 self._variant_card(title, description, variant)
                 for title, description, variant in (
                     ("Outlined", "Quiet border for dense layouts.", "outlined"),
                     ("Glass", "Soft blur over a tinted backdrop.", "glass"),
                     ("Elevated", "Depth for focal content.", "elevated"),
                 )
-            ),
-            spacing=12,
-        )
-        states = row(
-            *(
+            ],
+            columns=3,
+            min_column_width=220,
+            column_gap=12,
+            row_gap=12,
+        ).build()
+        states = Grid(
+            [
                 self._state_card(title, subtitle, **kwargs)
                 for title, subtitle, kwargs in (
                     ("Clickable", "Hover lifts the card", {
@@ -894,9 +910,12 @@ class ComponentGallery(Composable):
                         "disabled": True,
                     }),
                 )
-            ),
-            spacing=12,
-        )
+            ],
+            columns=3,
+            min_column_width=220,
+            column_gap=12,
+            row_gap=12,
+        ).build()
         return column(
             _section("SURFACES", _sample("Card variants", variants), _sample("Interaction states", states)),
             _section(

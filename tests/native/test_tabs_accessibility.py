@@ -107,8 +107,9 @@ def test_tabs_apply_shared_focus_ring_to_tablist_and_each_tab():
     tabs = Tabs(["Overview", "Settings"], theme=theme)
     root = tabs.build()
     tablist = root.children[0]
+    # Focus is drawn on the active tab, not as an outline around the whole list.
     assert tablist.focus_ring_color == theme.focus
-    assert tablist.focus_ring_width == 2
+    assert tablist.focus_ring_width == 0
     for tab in tablist.children:
         assert tab.focus_ring_color == theme.focus
         assert tab.focus_ring_width == 2

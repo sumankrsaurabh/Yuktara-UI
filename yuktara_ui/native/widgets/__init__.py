@@ -17,12 +17,15 @@ from ..design_rules import (
 from .adaptive import AdaptiveLayout, AdaptiveVariant, Responsive, ResponsiveVariant
 from .buttons import Button, FloatingActionButton, IconButton
 from .containers import (
+    Align,
+    SizedBox,
     Container,
     FlowColumn,
     FlowRow,
     GoldenSplit,
     Grid,
     GridItem,
+    GridOverlay,
     Positioned,
     Spacer,
     column,
@@ -41,6 +44,8 @@ from .data_display import (
 from .data_views import Table, TreeItem, TreeView
 from .dropdown import Dropdown
 from .display import Avatar, Box, Center, Divider, Icon, Image, Label, RichText, Text
+from .icon_font import FontIcon, MaterialIcon
+from ..core.font_installer import install_material_symbol_fonts
 from .extended import (
     BottomSheet,
     CircularProgressIndicator,
@@ -97,12 +102,15 @@ __all__ = [
     "Button",
     "FloatingActionButton",
     "IconButton",
+    "Align",
+    "SizedBox",
     "Container",
     "FlowColumn",
     "FlowRow",
     "GoldenSplit",
     "Grid",
     "GridItem",
+    "GridOverlay",
     "Positioned",
     "Spacer",
     "column",
@@ -122,6 +130,9 @@ __all__ = [
     "Divider",
     "Avatar",
     "Icon",
+    "FontIcon",
+    "MaterialIcon",
+    "install_material_symbol_fonts",
     "Image",
     "BottomSheet",
     "CircularProgressIndicator",
