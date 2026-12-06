@@ -715,6 +715,67 @@ class SkiaRenderer:
         font_cache[cache_key] = (font, typeface)
         return font
 
+    def translate(self, x: float, y: float) -> None:
+        """Translate the current drawing transform in logical coordinates."""
+        self._canvas.translate(_finite_number(x, "x"), _finite_number(y, "y"))
+
+    def scale(self, x: float, y: float | None = None) -> None:
+        """Scale the current drawing transform; zero and negative scales are rejected."""
+        sx = _finite_number(x, "x scale")
+        sy = sx if y is None else _finite_number(y, "y scale")
+        if sx <= 0 or sy <= 0:
+            raise ValueError("Canvas scales must be positive")
+        self._canvas.scale(sx, sy)
+
+    def rotate(self, degrees: float, *, pivot_x: float = 0, pivot_y: float = 0) -> None:
+        """Rotate the current drawing transform around a logical point."""
+        self._canvas.rotate(
+            _finite_number(degrees, "degrees"),
+            _finite_number(pivot_x, "pivot_x"),
+            _finite_number(pivot_y, "pivot_y"),
+        )
+
+    def draw_path(
+        self, commands, *, color: int, style: str = "fill",
+        stroke_width: float = 1.0, anti_alias: bool = True,
+    ) -> None:
+        """Draw validated portable path commands without exposing Skia objects."""
+        if style not in {"fill", "stroke"}:
+            raise ValueError("style must be fill or stroke")
+        if isinstance(color, bool) or not isinstance(color, int) or not 0 <= color <= 0xFFFFFFFF:
+            raise ValueError("color must be a 32-bit ARGB integer")
+        stroke_width = _finite_number(stroke_width, "stroke_width")
+        if style == "stroke" and stroke_width <= 0:
+            raise ValueError("stroke_width must be positive")
+        if not isinstance(anti_alias, bool):
+            raise TypeError("anti_alias must be a boolean")
+        skia = self._module()
+        path = skia.Path()
+        has_current = False
+        for command in commands:
+            if not isinstance(command, tuple) or not command:
+                raise TypeError("Path commands must be non-empty tuples")
+            op, *values = command
+            values = [_finite_number(value, "path coordinate") for value in values]
+            if op == "move" and len(values) == 2:
+                path.moveTo(*values)
+                has_current = True
+            elif op == "line" and len(values) == 2 and has_current:
+                path.lineTo(*values)
+            elif op == "quad" and len(values) == 4 and has_current:
+                path.quadTo(*values)
+            elif op == "cubic" and len(values) == 6 and has_current:
+                path.cubicTo(*values)
+            elif op == "close" and not values and has_current:
+                path.close()
+            else:
+                raise ValueError(f"Invalid path command or sequence: {op!r}")
+        paint = skia.Paint(AntiAlias=anti_alias, Color=color)
+        paint.setStyle(skia.Paint.kFill_Style if style == "fill" else skia.Paint.kStroke_Style)
+        if style == "stroke":
+            paint.setStrokeWidth(stroke_width)
+        self._canvas.drawPath(path, paint)
+
     def draw_text(
         self,
         text: str,
