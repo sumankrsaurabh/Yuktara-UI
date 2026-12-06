@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/yuktara-core",
     "crates/yuktara-layout",
+    "crates/yuktara-renderer",
 ]
 
 [workspace.package]
