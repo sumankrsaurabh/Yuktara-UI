@@ -84,6 +84,10 @@ class LayoutTreePainter:
                         sigma=node.backdrop_blur,
                         radius=node.radius,
                     )
+            if node.shadow_elevation > 0 and r.width > 0 and r.height > 0:
+                draw_shadow = getattr(self.renderer, "draw_shadow_rect", None)
+                if callable(draw_shadow):
+                    draw_shadow(background_bounds.x, background_bounds.y, background_bounds.width, background_bounds.height, level=node.shadow_elevation, radius=node.radius, shadow_color=apply_opacity(node.shadow_color, opacity))
             if node.background is not None and r.width > 0 and r.height > 0:
                 self.renderer.draw_rect(
                     background_bounds.x, background_bounds.y,
