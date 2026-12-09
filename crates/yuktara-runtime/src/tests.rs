@@ -118,6 +118,7 @@ fn multiple_state_changes_coalesce_to_one_rebuild() {
     state.set(3);
     runtime.render_frame().unwrap();
     assert_eq!(*builds.lock().unwrap(), 2);
+}
 
 #[test]
 fn worker_thread_state_updates_are_flushed_on_ui_thread() {
@@ -160,6 +161,4 @@ fn shutdown_cancels_state_subscriptions() {
     state.set(1);
     assert_eq!(runtime.scheduler_pending(), 0);
     assert!(runtime.root().is_none());
-}
-
 }
