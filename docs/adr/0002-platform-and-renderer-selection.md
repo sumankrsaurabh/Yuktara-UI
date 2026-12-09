@@ -18,9 +18,9 @@ Keep SDL3 as a comparison candidate, not a required dependency. The current Rust
 
 ### Rendering
 
-Keep the renderer trait and scene representation independent of winit and SDL. Evaluate wgpu as the primary GPU abstraction because it is a safe Rust API with native Vulkan/Metal/D3D12/OpenGL backends and WebGPU/WebGL2 support on wasm.
+Keep the renderer trait and scene representation independent of winit and SDL. The first executable backend is now `yuktara-renderer-cpu`, a deterministic software rasterizer for primitive geometry, rectangular clips and registered RGBA images. It establishes a headless reference path, not a final production renderer. Evaluate wgpu as the primary GPU abstraction because it is a safe Rust API with native Vulkan/Metal/D3D12/OpenGL backends and WebGPU/WebGL2 support on wasm.
 
-Do not add wgpu to the shared core or platform contracts. Add it only in a renderer adapter crate after validating the API, surface lifecycle, device-loss handling, software fallback, target support and build footprint.
+Do not add wgpu to the shared core or platform contracts. Text shaping/rasterization remains unsupported in the CPU backend and must be supplied by the upcoming text subsystem. Add it only in a renderer adapter crate after validating the API, surface lifecycle, device-loss handling, software fallback, target support and build footprint.
 
 The latest wgpu 31.0.1 documentation reports an MSRV of Rust 1.87, while this workspace currently declares Rust 1.86. Therefore, before adopting wgpu 31, either deliberately raise the workspace MSRV to 1.87 or select and validate a compatible earlier wgpu release. Do not silently create an MSRV mismatch.
 
