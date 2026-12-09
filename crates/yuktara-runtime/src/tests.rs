@@ -161,4 +161,27 @@ fn shutdown_cancels_state_subscriptions() {
     state.set(1);
     assert_eq!(runtime.scheduler_pending(), 0);
     assert!(runtime.root().is_none());
+
+#[test]
+fn runtime_remember_slots_survive_recomposition() {
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        |composer| {
+            let generation = composer.remember(|| 0_u32);
+            *generation += 1;
+            let mut node = root();
+            node.intrinsic_size = Size::new(*generation as f32, 1.0);
+            node
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.render_frame().unwrap();
+    assert_eq!(runtime.root().unwrap().intrinsic_size.width, 1.0);
+    runtime.invalidate();
+    runtime.render_frame().unwrap();
+    assert_eq!(runtime.root().unwrap().intrinsic_size.width, 2.0);
+}
 }
