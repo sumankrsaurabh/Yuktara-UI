@@ -8,7 +8,7 @@ use yuktara_layout::{LayoutError, LayoutNode, compute_layout};
 use yuktara_renderer::{FrameInfo, RenderError, Renderer, Scene};
 use yuktara_platform::{InputEvent, PointerId};
 
-use crate::{Composer, EventRoute, EventRouter, ReconcileError, ReconcileStats, ScheduleError, Scheduler, State, Subscription, reconcile};
+use crate::{Composer, DispatchResult, EventControl, EventDispatcher, EventHandlerId, EventKind, EventPhase, EventRoute, EventRouter, ReconcileError, ReconcileStats, ScheduleError, Scheduler, State, Subscription, reconcile};
 
 /// Runtime errors surfaced to the platform host.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +51,7 @@ where
     painter: P,
     composer: Composer,
     event_router: EventRouter,
+    event_dispatcher: EventDispatcher,
     scheduler: Scheduler,
     dirty: Arc<AtomicBool>,
     root: Option<LayoutNode>,
@@ -86,6 +87,7 @@ where
             painter,
             composer: Composer::new(),
             event_router: EventRouter::new(),
+            event_dispatcher: EventDispatcher::new(),
             scheduler: Scheduler::new(),
             dirty: Arc::new(AtomicBool::new(true)),
             root: None,
@@ -154,7 +156,10 @@ where
             self.last_node_count = count_nodes(&root);
             self.scene = (self.painter)(&root);
             self.root = Some(root);
-            if let Some(root) = &self.root { self.event_router.prune_stale_targets(root); }
+            if let Some(root) = &self.root {
+                self.event_router.prune_stale_targets(root);
+                self.event_dispatcher.prune_nodes(|id| contains_node(root, id));
+            }
         }
         self.renderer.render(&self.scene)?;
         Ok(self.last_node_count)
@@ -216,6 +221,7 @@ where
         self.scheduler.cancel(1);
         self.root = None;
         self.event_router = EventRouter::new();
+        self.event_dispatcher = EventDispatcher::new();
         self.scene = Scene::new();
         self.last_node_count = 0;
         self.last_reconcile = ReconcileStats::default();
@@ -231,6 +237,10 @@ fn frame_info(viewport: Size, scale: UiScale) -> FrameInfo {
         ),
         scale_factor: scale.factor(),
     }
+}
+
+fn contains_node(root: &LayoutNode, id: NodeId) -> bool {
+    root.id == id || root.children.iter().any(|child| contains_node(child, id))
 }
 
 fn count_nodes(root: &LayoutNode) -> usize {
