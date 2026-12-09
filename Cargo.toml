@@ -6,6 +6,7 @@ members = [
     "crates/yuktara-renderer",
     "crates/yuktara-runtime",
     "crates/yuktara-platform",
+    "crates/yuktara-host-winit",
 ]
 
 [workspace.package]
