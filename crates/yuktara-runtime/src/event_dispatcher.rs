@@ -222,6 +222,7 @@ mod tests {
     use yuktara_core::{NodeId, Point};
     use yuktara_platform::{InputEvent, Modifiers, PointerEvent, PointerId, PointerKind};
 
+    use super::EventControl;
     use crate::{EventDispatcher, EventKind, EventPhase, EventRoute};
 
     fn event() -> InputEvent {
