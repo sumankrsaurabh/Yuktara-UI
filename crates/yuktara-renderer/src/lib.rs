@@ -74,7 +74,7 @@ pub enum DrawCommand {
     /// Draw a line segment.
     Line { from: (f32, f32), to: (f32, f32), width: f32, color: Color },
     /// Draw a text run. Shaping and font resolution happen before backend submission.
-    GlyphRun { origin: (f32, f32), glyphs: Vec<PositionedGlyph>, color: Color },
+    GlyphRun { font: ResourceId, origin: (f32, f32), glyphs: Vec<PositionedGlyph>, color: Color },
     /// Draw an image resource identified by a stable renderer resource key.
     Image { resource: ResourceId, destination: Rect, opacity: f32 },
     /// Push a rectangular clip.
