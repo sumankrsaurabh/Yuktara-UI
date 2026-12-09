@@ -187,9 +187,8 @@ fn runtime_remember_slots_survive_recomposition() {
 
 #[test]
 fn runtime_routes_pointer_and_keyboard_events() {
-    use yuktara_core::Point;
     use yuktara_layout::Position;
-    use yuktara_platform::{InputEvent, Key, KeyCode, Modifiers, PointerEvent, PointerId, PointerKind};
+    use yuktara_platform::{InputEvent, Key, KeyCode, Modifiers};
 
     let mut runtime = UiRuntime::new(
         TestRenderer::default(),
