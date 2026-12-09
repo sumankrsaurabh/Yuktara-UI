@@ -85,7 +85,7 @@ Implemented Rust crates:
 - `yuktara-core`: logical geometry, scale conversion and stable node IDs.
 - `yuktara-layout`: initial retained tree, logical sizing, row/column flow, alignment, spacing, padding and absolute positioning.
 - `yuktara-renderer`: backend-neutral scene commands, resource IDs, frame metrics, capability reporting and renderer trait.
-- `yuktara-runtime`: thread-safe observable state, cancellable subscriptions, keyed scheduler, UI-thread ownership, Compose-style remember slots, stable-ID reconciliation, hit testing, focus traversal, pointer capture, watched-state invalidation, frame build/layout/paint submission, resize and shutdown.
+- `yuktara-runtime`: thread-safe observable state, cancellable subscriptions, keyed scheduler, UI-thread ownership, Compose-style remember slots, stable-ID reconciliation, hit testing, focus traversal, pointer capture, capture/target/bubble callback dispatch, watched-state invalidation, frame build/layout/paint submission, resize and shutdown.
 - `yuktara-platform`: normalized mouse/touch/stylus/keyboard/scroll/text/IME events, display scale and safe-area metrics, lifecycle events and explicit host capability flags.
 - `yuktara-host-winit`: first desktop window host using stable winit 0.30.13, exposing a shareable native window handle and worker-thread redraw proxy, translating mouse, touch, keyboard, text, scroll, focus, resize, DPI and IME events.
 
