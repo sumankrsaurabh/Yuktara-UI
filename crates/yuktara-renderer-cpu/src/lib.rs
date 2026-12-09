@@ -112,11 +112,15 @@ impl CpuRenderer {
         let mut depth = 0_usize;
         for command in &scene.commands {
             match command {
-                DrawCommand::FillRect { rect, .. }
-                | DrawCommand::FillRoundedRect { rect, .. }
-                | DrawCommand::StrokeRect { rect, .. } => validate_rect(*rect)?,
-                DrawCommand::FillRoundedRect { radius, .. } => validate_non_negative(*radius, "rounded rectangle radius")?,
-                DrawCommand::StrokeRect { width, .. } => validate_non_negative(*width, "stroke width")?,
+                DrawCommand::FillRect { rect, .. } => validate_rect(*rect)?,
+                DrawCommand::FillRoundedRect { rect, radius, .. } => {
+                    validate_rect(*rect)?;
+                    validate_non_negative(*radius, "rounded rectangle radius")?;
+                }
+                DrawCommand::StrokeRect { rect, width, .. } => {
+                    validate_rect(*rect)?;
+                    validate_non_negative(*width, "stroke width")?;
+                }
                 DrawCommand::Line { from, to, width, .. } => {
                     for coordinate in [from.0, from.1, to.0, to.1] {
                         if !coordinate.is_finite() {
@@ -140,6 +144,9 @@ impl CpuRenderer {
                     if depth > MAX_CLIP_DEPTH {
                         return Err(RenderError::Backend("scene exceeded maximum clip nesting".to_owned()));
                     }
+                }
+                DrawCommand::GlyphRun { .. } => {
+                    return Err(RenderError::UnsupportedOperation("CPU glyph rasterization is not available yet"));
                 }
                 DrawCommand::PopClip => {
                     if depth == 0 {
