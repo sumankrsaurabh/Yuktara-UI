@@ -36,9 +36,11 @@ jobs:
       - name: Build PyO3 wheel
         working-directory: crates/kavryn-python
         run: maturin build --release --out dist --interpreter python
+      - name: Install Kavryn Python facade
+        run: python -m pip install -e .
       - name: Install and smoke-test PyO3 wheel
         working-directory: crates/kavryn-python
-        run: python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*.whl'); assert wheels, 'No wheel was built'; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]]); import kavryn; assert kavryn.native_engine_available(); assert kavryn.snap_to_pixel(10.24, 2.0) == 10.0"
+        run: python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*.whl'); assert wheels, 'No wheel was built'; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]]); import kavryn; assert kavryn.native_engine_available(), kavryn.native_engine_name(); assert kavryn.snap_to_pixel(10.24, 2.0) == 10.0"
 
   python-api:
     name: Python facade smoke tests (${{ matrix.os }})
