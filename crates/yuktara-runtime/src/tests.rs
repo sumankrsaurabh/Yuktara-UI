@@ -184,4 +184,49 @@ fn runtime_remember_slots_survive_recomposition() {
     runtime.render_frame().unwrap();
     assert_eq!(runtime.root().unwrap().intrinsic_size.width, 2.0);
 }
+
+#[test]
+fn runtime_routes_pointer_and_keyboard_events() {
+    use yuktara_core::Point;
+    use yuktara_layout::Position;
+    use yuktara_platform::{InputEvent, Key, KeyCode, Modifiers, PointerEvent, PointerId, PointerKind};
+
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        |_| {
+            let mut root = root();
+            let mut style = LayoutStyle::default();
+            style.position = Position::Absolute;
+            let mut child = LayoutNode::new(NodeId(2), style);
+            child.intrinsic_size = Size::new(40.0, 40.0);
+            root.push(child);
+            root
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.render_frame().unwrap();
+
+    let pointer = InputEvent::PointerDown(PointerEvent {
+        id: PointerId(5),
+        kind: PointerKind::Mouse,
+        position: Point::new(10.0, 10.0),
+        button: None,
+        buttons: 1,
+        pressure: None,
+        tilt_x: None,
+        tilt_y: None,
+        modifiers: Modifiers::default(),
+    });
+    assert_eq!(runtime.route_event(&pointer).unwrap().target, NodeId(2));
+    assert!(runtime.focus(Some(NodeId(2))));
+    let key = InputEvent::KeyDown {
+        code: KeyCode(13), key: Key::Enter, repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    assert_eq!(runtime.route_event(&key).unwrap().target, NodeId(2));
+}
+
 }
