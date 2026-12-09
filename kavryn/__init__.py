@@ -28,9 +28,11 @@ from yuktara_ui.native.widgets.text_input import TextField as _TextField
 
 try:
     from ._native import engine_name as _engine_name
+    from ._native import layout_column as _layout_column
     from ._native import snap_to_pixel as _snap_to_pixel
 except ImportError:
     _engine_name = None
+    _layout_column = None
     _snap_to_pixel = None
 
 T = TypeVar("T")
@@ -112,6 +114,6 @@ def TextArea(
 __all__ = [
     "Button", "Card", "Column", "Composable", "KavrynTheme", "Modifier",
     "NativeTheme", "Row", "Stack", "State", "Text", "TextArea", "TextField",
-    "mutable_state_of", "native_engine_available", "native_engine_name",
+    "mutable_state_of", "native_engine_available", "native_engine_name", "native_layout_column",
     "remember", "remember_state", "run_app", "snap_to_pixel",
 ]
