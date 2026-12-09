@@ -241,6 +241,24 @@ mod tests {
     }
 
     #[test]
+    fn tab_and_shift_tab_move_focus_in_configured_order() {
+        let root = tree();
+        let mut router = EventRouter::new();
+        router.set_focus_order(vec![NodeId(1), NodeId(2)]);
+        assert!(router.focus(&root, Some(NodeId(1))));
+        let tab = InputEvent::KeyDown {
+            code: KeyCode(9), key: Key::Tab, repeat: false,
+            modifiers: Modifiers::default(),
+        };
+        assert_eq!(router.route(&root, &tab).unwrap().target, NodeId(2));
+        let shift_tab = InputEvent::KeyDown {
+            code: KeyCode(9), key: Key::Tab, repeat: false,
+            modifiers: Modifiers { shift: true, ..Modifiers::default() },
+        };
+        assert_eq!(router.route(&root, &shift_tab).unwrap().target, NodeId(1));
+    }
+
+    #[test]
     fn stale_focus_and_capture_are_pruned() {
         let root = tree();
         let mut router = EventRouter::new();
