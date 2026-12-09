@@ -222,6 +222,17 @@ mod tests {
     }
 
     #[test]
+    fn pointer_cancel_routes_to_capture_and_releases_it() {
+        let root = tree();
+        let mut router = EventRouter::new();
+        assert!(router.capture_pointer(&root, PointerId(7), NodeId(2)));
+        let cancel = InputEvent::PointerCancel { id: PointerId(7), kind: PointerKind::Touch };
+        let route = router.route(&root, &cancel).unwrap();
+        assert_eq!(route.target, NodeId(2));
+        assert_eq!(router.captured_pointer(PointerId(7)), None);
+    }
+
+    #[test]
     fn keyboard_routes_to_focus_and_tab_order_wraps() {
         let root = tree();
         let mut router = EventRouter::new();
