@@ -61,7 +61,7 @@ fn runtime_composes_lays_out_and_renders() {
     let renderer = TestRenderer { frames: Arc::clone(&frames), last_frame: None };
     let mut runtime = UiRuntime::new(
         renderer,
-        root,
+        |_| root(),
         |_| Scene::new(),
         Size::new(640.0, 480.0),
         UiScale::new(2.0),
@@ -79,7 +79,7 @@ fn watched_state_schedules_a_recomposition() {
     let build_count = Arc::clone(&builds);
     let mut runtime = UiRuntime::new(
         TestRenderer::default(),
-        move || {
+        move |_| {
             *build_count.lock().unwrap() += 1;
             root()
         },
