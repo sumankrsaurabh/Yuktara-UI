@@ -1,0 +1,32 @@
+# Rust runtime milestone
+
+This milestone introduces the first executable reactive runtime layer in the Rust workspace.
+
+## Crate responsibilities
+
+- `yuktara-core`: logical geometry and stable retained-node identities.
+- `yuktara-layout`: backend-independent measurement and arrangement primitives.
+- `yuktara-renderer`: immutable scene commands and renderer contract.
+- `yuktara-runtime`: observable state, cancellable subscriptions, keyed task scheduling, UI-thread ownership, frame composition, layout and renderer submission.
+
+## Runtime flow
+
+1. A platform host creates `UiRuntime` with a component-tree builder, scene painter, renderer, logical viewport and UI scale.
+2. The host calls `start()` on the UI thread.
+3. Application state is observed with `watch(&state)`. State can be updated from worker threads; callbacks enqueue a coalesced invalidation.
+4. The host calls `render_frame()` on the UI thread. Pending work is flushed, the tree is rebuilt only when dirty, layout is computed in logical pixels, a backend-neutral scene is generated, and the renderer receives the scene.
+5. On resize, the host calls `resize()` with the new logical viewport and scale factor.
+6. On shutdown, call `shutdown()` to cancel subscriptions and release the retained tree.
+
+## Deliberate constraints
+
+- No platform or GPU dependencies are selected by this crate.
+- State notifications run outside the state mutex.
+- Subscription handles cancel automatically on drop.
+- Scheduler tasks are coalesced by key; UI work must be flushed on the bound thread.
+- The runtime currently uses a framework-provided scene painter. It does not yet provide the final declarative Rust DSL, automatic keyed node reconciliation, effects/remember slots, coroutine dispatchers, or the full animation clock.
+- The initial layout engine is a baseline. It is not yet feature-equivalent to the Python engine's grid, wrap, intrinsic text, adaptive breakpoint, scrolling, clipping, and advanced constraints.
+
+## Validation
+
+The runtime tests cover state notification/cancellation, task coalescing and batching, initial composition/layout/render, scale conversion, and state-driven rebuild scheduling. Desktop window creation and real GPU rendering remain separate integration milestones.
