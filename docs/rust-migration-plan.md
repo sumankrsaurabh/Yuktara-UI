@@ -92,7 +92,7 @@ Implemented Rust crates:
 
 The CI workflow now runs cargo check, unit tests and Clippy on Windows, Linux and macOS. The initial three-OS workspace matrix passed before the latest event-dispatch changes; the newest changes are being revalidated. Remaining runtime work includes full composition scopes/effects, animation clocks, text integration, mobile/browser adapters, stylus-specific data, clipboard/dialog/accessibility services, multi-window management and a complete application runner. The Rust layout crate is not yet behavior-equivalent to the Python layout engine. The CPU renderer is a first software backend, not a production-quality GPU/text renderer. The current winit host is a desktop prototype, not a production release. No full component port or platform parity is claimed.
 
-See [Rust runtime milestone](rust-runtime.md) for the implemented contracts and current limitations. The Python implementation remains untouched and is still the functional reference.
+See [Rust runtime milestone](rust-runtime.md) for the implemented contracts and current limitations. See [ADR 0003](adr/0003-text-stack.md) for the proposed text-engine integration and its validation requirements. The Python implementation remains untouched and is still the functional reference.
 
 
 ## Multi-platform product strategy
