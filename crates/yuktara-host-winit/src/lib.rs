@@ -54,15 +54,15 @@ impl WinitHost {
     #[must_use]
     pub const fn capabilities() -> PlatformCapabilities {
         PlatformCapabilities {
-            multiple_windows: true,
+            multiple_windows: false,
             pointer_hover: true,
             clipboard: false,
             file_dialogs: false,
-            file_drop: true,
+            file_drop: false,
             hardware_keyboard: true,
             stylus: false,
             accessibility: false,
-            background_rendering: true,
+            background_rendering: false,
             resizable_windows: true,
         }
     }
@@ -86,6 +86,7 @@ impl WinitHost {
             modifiers: ModifiersState::empty(),
             cursor: Point::default(),
             buttons: 0,
+            ime_active: false,
             create_error: None,
         };
         event_loop.run_app(&mut app).map_err(|error| HostError::EventLoop(error.to_string()))?;
@@ -115,6 +116,7 @@ struct WinitApplication {
     modifiers: ModifiersState,
     cursor: Point,
     buttons: u32,
+    ime_active: bool,
     create_error: Option<String>,
 }
 
@@ -293,9 +295,11 @@ impl ApplicationHandler for WinitApplication {
                 };
                 self.emit(HostEvent::Input(normalized));
                 if event.state == ElementState::Pressed {
-                    if let Some(text) = event.text {
+                    if !self.ime_active {
+                        if let Some(text) = event.text {
                         if !text.is_empty() {
                             self.emit(HostEvent::Input(InputEvent::TextInput(text.to_string())));
+                        }
                         }
                     }
                 }
@@ -306,8 +310,11 @@ impl ApplicationHandler for WinitApplication {
                     ImeEvent::Preedit { text, selection: None },
                 ))),
                 Ime::Commit(text) => self.emit(HostEvent::Input(InputEvent::Ime(ImeEvent::Commit(text)))),
-                Ime::Disabled => self.emit(HostEvent::Input(InputEvent::Ime(ImeEvent::Cancel))),
-                Ime::Enabled => {}
+                Ime::Disabled => {
+                    self.ime_active = false;
+                    self.emit(HostEvent::Input(InputEvent::Ime(ImeEvent::Cancel)));
+                }
+                Ime::Enabled => { self.ime_active = true; }
             },
             WindowEvent::RedrawRequested => self.emit(HostEvent::RedrawRequested),
             WindowEvent::DroppedFile(_) => {}
