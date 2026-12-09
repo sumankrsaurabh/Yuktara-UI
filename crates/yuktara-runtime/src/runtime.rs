@@ -8,7 +8,7 @@ use yuktara_layout::{LayoutError, LayoutNode, compute_layout};
 use yuktara_renderer::{FrameInfo, RenderError, Renderer, Scene};
 use yuktara_platform::{InputEvent, PointerId};
 
-use crate::{Composer, DispatchResult, EventControl, EventDispatcher, EventHandlerId, EventKind, EventPhase, EventRoute, EventRouter, ReconcileError, ReconcileStats, ScheduleError, Scheduler, State, Subscription, reconcile};
+use crate::{Composer, DispatchResult, EventContext, EventControl, EventDispatcher, EventHandlerId, EventKind, EventPhase, EventRoute, EventRouter, ReconcileError, ReconcileStats, ScheduleError, Scheduler, State, Subscription, reconcile};
 
 /// Runtime errors surfaced to the platform host.
 #[derive(Debug, Clone, PartialEq, Eq)]
