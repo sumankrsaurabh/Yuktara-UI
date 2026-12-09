@@ -78,7 +78,17 @@ Start with a winit spike because it is a Rust-native low-level window/input foun
 
 ## Current status
 
-Only G0 has started on rust/migration-foundation. The initial core geometry crate is intentionally small and dependency-free. No renderer, window host, or feature parity is claimed yet.
+G0 is in progress and G1 has an executable baseline on `rust/migration-foundation`.
+
+Implemented Rust crates:
+- `yuktara-core`: logical geometry, scale conversion and stable node IDs.
+- `yuktara-layout`: initial retained tree, logical sizing, row/column flow, alignment, spacing, padding and absolute positioning.
+- `yuktara-renderer`: backend-neutral scene commands, resource IDs, frame metrics, capability reporting and renderer trait.
+- `yuktara-runtime`: thread-safe observable state, cancellable subscriptions, keyed scheduler, UI-thread ownership, Compose-style remember slots, watched-state invalidation, frame build/layout/paint submission, resize and shutdown.
+
+The GitHub Actions workspace pipeline currently passes cargo check, unit tests and Clippy for the foundation branch. The runtime is still a skeleton: keyed retained-tree reconciliation, full composition scopes/effects, event dispatch, animation clocks, text integration and the production platform host remain unimplemented. The Rust layout crate is not yet behavior-equivalent to the Python layout engine. No production renderer, window host, full component port, or platform parity is claimed.
+
+See [Rust runtime milestone](rust-runtime.md) for the implemented contracts and current limitations. The Python implementation remains untouched and is still the functional reference.
 
 
 ## Multi-platform product strategy
