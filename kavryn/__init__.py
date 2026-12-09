@@ -56,6 +56,26 @@ def remember_state(initial: T) -> State[T]:
     return _remember(lambda: mutable_state_of(initial))
 
 
+def native_engine_available() -> bool:
+    """Return True when the optional PyO3 extension is installed."""
+    return _engine_name is not None
+
+
+def native_engine_name() -> str:
+    """Describe the native engine or report that the optional bridge is absent."""
+    return _engine_name() if _engine_name is not None else "Rust extension not installed"
+
+
+def snap_to_pixel(value: float, scale: float) -> float:
+    """Snap a logical coordinate using the Rust bridge when it is installed."""
+    if _snap_to_pixel is None:
+        raise RuntimeError(
+            "The optional Rust extension is not installed. Build it with "
+            "maturin from crates/kavryn-python."
+        )
+    return _snap_to_pixel(value, scale)
+
+
 def TextField(
     value: str = "",
     *,
@@ -92,5 +112,6 @@ def TextArea(
 __all__ = [
     "Button", "Card", "Column", "Composable", "KavrynTheme", "Modifier",
     "NativeTheme", "Row", "Stack", "State", "Text", "TextArea", "TextField",
-    "mutable_state_of", "remember", "remember_state", "run_app",
+    "mutable_state_of", "native_engine_available", "native_engine_name",
+    "remember", "remember_state", "run_app", "snap_to_pixel",
 ]
