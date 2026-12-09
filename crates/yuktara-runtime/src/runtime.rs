@@ -1,0 +1,176 @@
+//! UI-thread frame orchestration.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
+
+use yuktara_core::{Size, UiScale};
+use yuktara_layout::{LayoutError, LayoutNode, compute_layout};
+use yuktara_renderer::{FrameInfo, RenderError, Renderer, Scene};
+
+use crate::{ScheduleError, Scheduler, State, Subscription};
+
+/// Runtime errors surfaced to the platform host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuntimeError {
+    /// Scheduler rejected the operation.
+    Schedule(ScheduleError),
+    /// Layout rejected the retained tree.
+    Layout(LayoutError),
+    /// Renderer rejected the frame.
+    Render(RenderError),
+}
+
+impl From<ScheduleError> for RuntimeError {
+    fn from(value: ScheduleError) -> Self { Self::Schedule(value) }
+}
+impl From<LayoutError> for RuntimeError {
+    fn from(value: LayoutError) -> Self { Self::Layout(value) }
+}
+impl From<RenderError> for RuntimeError {
+    fn from(value: RenderError) -> Self { Self::Render(value) }
+}
+
+/// Coordinates state invalidation, layout and renderer submission.
+///
+/// The builder and scene painter run only from render_frame on the bound UI
+/// thread. Platform hosts own the event loop and call render_frame when ready.
+pub struct UiRuntime<R, B, P>
+where
+    R: Renderer,
+    B: FnMut() -> LayoutNode,
+    P: FnMut(&LayoutNode) -> Scene,
+{
+    renderer: R,
+    builder: B,
+    painter: P,
+    scheduler: Scheduler,
+    dirty: Arc<AtomicBool>,
+    root: Option<LayoutNode>,
+    scene: Scene,
+    viewport: Size,
+    scale: UiScale,
+    subscriptions: Vec<Box<dyn ErasedSubscription>>,
+    last_node_count: usize,
+}
+
+trait ErasedSubscription {}
+impl<T: 'static> ErasedSubscription for Subscription<T> {}
+
+impl<R, B, P> UiRuntime<R, B, P>
+where
+    R: Renderer,
+    B: FnMut() -> LayoutNode,
+    P: FnMut(&LayoutNode) -> Scene,
+{
+    /// Creates a runtime and configures the renderer's initial surface metrics.
+    pub fn new(
+        mut renderer: R,
+        builder: B,
+        painter: P,
+        viewport: Size,
+        scale: UiScale,
+    ) -> Result<Self, RuntimeError> {
+        renderer.resize(frame_info(viewport, scale))?;
+        Ok(Self {
+            renderer,
+            builder,
+            painter,
+            scheduler: Scheduler::new(),
+            dirty: Arc::new(AtomicBool::new(true)),
+            root: None,
+            scene: Scene::new(),
+            viewport,
+            scale,
+            subscriptions: Vec::new(),
+            last_node_count: 0,
+        })
+    }
+
+    /// Binds the runtime to the calling host/UI thread.
+    pub fn start(&self) -> Result<(), RuntimeError> {
+        self.scheduler.bind_current_thread()?;
+        Ok(())
+    }
+
+    /// Watches state and schedules one coalesced rebuild when it changes.
+    pub fn watch<T>(&mut self, state: &State<T>)
+    where
+        T: Clone + PartialEq + Send + 'static,
+    {
+        let weak: Weak<AtomicBool> = Arc::downgrade(&self.dirty);
+        let scheduler = self.scheduler.clone();
+        let subscription = state.subscribe(move |_, _| {
+            let weak_dirty = weak.clone();
+            scheduler.schedule(1, move || {
+                if let Some(dirty) = weak_dirty.upgrade() {
+                    dirty.store(true, Ordering::Release);
+                }
+            });
+        });
+        self.subscriptions.push(Box::new(subscription));
+    }
+
+    /// Marks the retained UI as requiring composition and layout.
+    pub fn invalidate(&self) { self.dirty.store(true, Ordering::Release); }
+
+    /// Changes logical viewport dimensions and backing-pixel scale.
+    pub fn resize(&mut self, viewport: Size, scale: UiScale) -> Result<(), RuntimeError> {
+        self.renderer.resize(frame_info(viewport, scale))?;
+        self.viewport = viewport;
+        self.scale = scale;
+        self.invalidate();
+        Ok(())
+    }
+
+    /// Flushes queued state changes, rebuilds if dirty, and submits the scene.
+    pub fn render_frame(&mut self) -> Result<usize, RuntimeError> {
+        self.scheduler.flush(10_000)?;
+        if self.dirty.swap(false, Ordering::AcqRel) {
+            let mut root = (self.builder)();
+            compute_layout(&mut root, self.viewport)?;
+            self.last_node_count = count_nodes(&root);
+            self.scene = (self.painter)(&root);
+            self.root = Some(root);
+        }
+        self.renderer.render(&self.scene)?;
+        Ok(self.last_node_count)
+    }
+
+    /// Returns the most recently composed and arranged root node.
+    #[must_use]
+    pub fn root(&self) -> Option<&LayoutNode> { self.root.as_ref() }
+
+    /// Returns the active scene.
+    #[must_use]
+    pub fn scene(&self) -> &Scene { &self.scene }
+
+    /// Returns the renderer for host-specific diagnostics or resource loading.
+    pub fn renderer(&self) -> &R { &self.renderer }
+
+    /// Returns the number of nodes in the latest composed tree.
+    #[must_use]
+    pub const fn node_count(&self) -> usize { self.last_node_count }
+
+    /// Cancels subscriptions and pending invalidation work.
+    pub fn shutdown(&mut self) {
+        self.subscriptions.clear();
+        self.scheduler.cancel(1);
+        self.root = None;
+        self.scene = Scene::new();
+    }
+}
+
+fn frame_info(viewport: Size, scale: UiScale) -> FrameInfo {
+    FrameInfo {
+        logical_size: viewport,
+        physical_size: Size::new(
+            scale.to_physical(viewport.width),
+            scale.to_physical(viewport.height),
+        ),
+        scale_factor: scale.factor(),
+    }
+}
+
+fn count_nodes(root: &LayoutNode) -> usize {
+    1 + root.children.iter().map(count_nodes).sum::<usize>()
+}
