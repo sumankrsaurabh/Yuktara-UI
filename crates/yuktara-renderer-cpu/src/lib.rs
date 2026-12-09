@@ -407,6 +407,60 @@ mod tests {
     }
 
     #[test]
+    fn fractional_rectangles_do_not_paint_outside_pixel_centres() {
+        let mut renderer = CpuRenderer::new();
+        renderer.resize(frame(Size::new(4.0, 4.0), Size::new(4.0, 4.0), 1.0)).unwrap();
+        let mut scene = Scene::new();
+        scene.push(DrawCommand::FillRect {
+            rect: Rect::new(1.2, 1.2, 1.6, 1.6),
+            color: Color::rgba(1.0, 0.0, 0.0, 1.0),
+        });
+        renderer.render(&scene).unwrap();
+        assert_eq!(renderer.pixel(0, 1), Some([0, 0, 0, 0]));
+        assert_eq!(renderer.pixel(1, 1), Some([255, 0, 0, 255]));
+        assert_eq!(renderer.pixel(2, 2), Some([255, 0, 0, 255]));
+        assert_eq!(renderer.pixel(3, 2), Some([0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn rounded_rect_respects_corner_radius_and_stroke_is_inside_bounds() {
+        let mut renderer = CpuRenderer::new();
+        renderer.resize(frame(Size::new(6.0, 6.0), Size::new(6.0, 6.0), 1.0)).unwrap();
+        let mut scene = Scene::new();
+        scene.push(DrawCommand::FillRoundedRect {
+            rect: Rect::new(0.0, 0.0, 4.0, 4.0),
+            radius: 2.0,
+            color: Color::rgba(0.0, 1.0, 0.0, 1.0),
+        });
+        scene.push(DrawCommand::StrokeRect {
+            rect: Rect::new(4.0, 0.0, 2.0, 2.0),
+            width: 1.0,
+            color: Color::rgba(1.0, 0.0, 0.0, 1.0),
+        });
+        renderer.render(&scene).unwrap();
+        assert_eq!(renderer.pixel(0, 0), Some([0, 0, 0, 0]));
+        assert_eq!(renderer.pixel(1, 1), Some([0, 255, 0, 255]));
+        assert_eq!(renderer.pixel(4, 0), Some([255, 0, 0, 255]));
+        assert_eq!(renderer.pixel(5, 1), Some([255, 0, 0, 255]));
+    }
+
+    #[test]
+    fn line_rasterization_uses_logical_width() {
+        let mut renderer = CpuRenderer::new();
+        renderer.resize(frame(Size::new(4.0, 2.0), Size::new(4.0, 2.0), 1.0)).unwrap();
+        let mut scene = Scene::new();
+        scene.push(DrawCommand::Line {
+            from: (0.0, 0.5),
+            to: (4.0, 0.5),
+            width: 1.0,
+            color: Color::rgba(1.0, 1.0, 1.0, 1.0),
+        });
+        renderer.render(&scene).unwrap();
+        assert_eq!(renderer.pixel(2, 0), Some([255, 255, 255, 255]));
+        assert_eq!(renderer.pixel(2, 1), Some([0, 0, 0, 0]));
+    }
+
+    #[test]
     fn missing_image_is_an_explicit_error() {
         let mut renderer = CpuRenderer::new();
         renderer.resize(frame(Size::new(1.0, 1.0), Size::new(1.0, 1.0), 1.0)).unwrap();
