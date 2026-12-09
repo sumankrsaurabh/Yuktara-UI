@@ -3,11 +3,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
-use yuktara_core::{Size, UiScale};
+use yuktara_core::{NodeId, Size, UiScale};
 use yuktara_layout::{LayoutError, LayoutNode, compute_layout};
 use yuktara_renderer::{FrameInfo, RenderError, Renderer, Scene};
+use yuktara_platform::{InputEvent, PointerId};
 
-use crate::{Composer, ReconcileError, ReconcileStats, ScheduleError, Scheduler, State, Subscription, reconcile};
+use crate::{Composer, EventRoute, EventRouter, ReconcileError, ReconcileStats, ScheduleError, Scheduler, State, Subscription, reconcile};
 
 /// Runtime errors surfaced to the platform host.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +50,7 @@ where
     builder: B,
     painter: P,
     composer: Composer,
+    event_router: EventRouter,
     scheduler: Scheduler,
     dirty: Arc<AtomicBool>,
     root: Option<LayoutNode>,
@@ -83,6 +85,7 @@ where
             builder,
             painter,
             composer: Composer::new(),
+            event_router: EventRouter::new(),
             scheduler: Scheduler::new(),
             dirty: Arc::new(AtomicBool::new(true)),
             root: None,
@@ -151,6 +154,7 @@ where
             self.last_node_count = count_nodes(&root);
             self.scene = (self.painter)(&root);
             self.root = Some(root);
+            if let Some(root) = &self.root { self.event_router.prune_stale_targets(root); }
         }
         self.renderer.render(&self.scene)?;
         Ok(self.last_node_count)
@@ -163,6 +167,33 @@ where
     /// Returns the active scene.
     #[must_use]
     pub fn scene(&self) -> &Scene { &self.scene }
+
+    /// Resolves a normalized host event against the latest retained tree.
+    pub fn route_event(&mut self, event: &InputEvent) -> Option<EventRoute> {
+        self.event_router.route(self.root.as_ref()?, event)
+    }
+
+    /// Sets keyboard focus on a retained node, or clears focus with None.
+    pub fn focus(&mut self, node: Option<NodeId>) -> bool {
+        let Some(root) = self.root.as_ref() else { return node.is_none() };
+        self.event_router.focus(root, node)
+    }
+
+    /// Captures a pointer for a retained node until pointer-up or cancellation.
+    pub fn capture_pointer(&mut self, pointer: PointerId, node: NodeId) -> bool {
+        let Some(root) = self.root.as_ref() else { return false };
+        self.event_router.capture_pointer(root, pointer, node)
+    }
+
+    /// Moves keyboard focus through the configured tab order.
+    pub fn move_focus(&mut self, backwards: bool) -> Option<NodeId> {
+        self.event_router.move_focus(self.root.as_ref()?, backwards)
+    }
+
+    /// Configures the tab/focus traversal order.
+    pub fn set_focus_order(&mut self, order: Vec<NodeId>) {
+        self.event_router.set_focus_order(order);
+    }
 
     /// Returns the renderer for host-specific diagnostics or resource loading.
     pub fn renderer(&self) -> &R { &self.renderer }
@@ -184,6 +215,7 @@ where
         self.subscriptions.clear();
         self.scheduler.cancel(1);
         self.root = None;
+        self.event_router = EventRouter::new();
         self.scene = Scene::new();
         self.last_node_count = 0;
         self.last_reconcile = ReconcileStats::default();
