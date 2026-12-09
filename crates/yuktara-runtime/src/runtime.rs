@@ -7,7 +7,7 @@ use yuktara_core::{Size, UiScale};
 use yuktara_layout::{LayoutError, LayoutNode, compute_layout};
 use yuktara_renderer::{FrameInfo, RenderError, Renderer, Scene};
 
-use crate::{ScheduleError, Scheduler, State, Subscription};
+use crate::{Composer, ScheduleError, Scheduler, State, Subscription};
 
 /// Runtime errors surfaced to the platform host.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,12 +37,13 @@ impl From<RenderError> for RuntimeError {
 pub struct UiRuntime<R, B, P>
 where
     R: Renderer,
-    B: FnMut() -> LayoutNode,
+    B: FnMut(&mut Composer) -> LayoutNode,
     P: FnMut(&LayoutNode) -> Scene,
 {
     renderer: R,
     builder: B,
     painter: P,
+    composer: Composer,
     scheduler: Scheduler,
     dirty: Arc<AtomicBool>,
     root: Option<LayoutNode>,
@@ -75,6 +76,7 @@ where
             renderer,
             builder,
             painter,
+            composer: Composer::new(),
             scheduler: Scheduler::new(),
             dirty: Arc::new(AtomicBool::new(true)),
             root: None,
@@ -126,7 +128,7 @@ where
     pub fn render_frame(&mut self) -> Result<usize, RuntimeError> {
         self.scheduler.flush(10_000)?;
         if self.dirty.swap(false, Ordering::AcqRel) {
-            let mut root = (self.builder)();
+            let mut root = self.composer.compose(|composer| (self.builder)(composer));
             if let Err(error) = compute_layout(&mut root, self.viewport) {
                 self.dirty.store(true, Ordering::Release);
                 return Err(RuntimeError::Layout(error));
