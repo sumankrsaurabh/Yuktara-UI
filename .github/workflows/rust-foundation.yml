@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - rust/migration-foundation
+      - feat/kavryn-compose-foundation
 
 jobs:
   test:
