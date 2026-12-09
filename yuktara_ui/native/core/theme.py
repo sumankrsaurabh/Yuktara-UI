@@ -1,0 +1,339 @@
+"""Yuktara Clarity design tokens: an original, restrained native design language."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from math import isfinite
+from typing import Any
+
+from ..design_rules import LayoutRules
+from .typography import FontConfig
+from ... import _generated_design_tokens as tokens
+
+
+_NON_NEGATIVE_FIELDS = frozenset({
+    "radius_extra_small", "radius_small", "radius_medium",
+    "radius_large", "radius_extra_large", "radius_2xl", "radius_pill",
+    "space_1", "space_2", "space_3", "space_4", "space_5",
+    "space_6", "space_7", "space_8", "space_9", "space_10", "space_12",
+    "elevation_0", "elevation_1", "elevation_2", "elevation_3", "elevation_4",
+})
+
+_POSITIVE_FIELDS = frozenset({
+    "control_height_small", "control_height_medium", "control_height_large",
+    "icon_button_size_small", "icon_button_size_medium", "icon_button_size_large",
+    "minimum_touch_target", "type_display_line_height", "type_h1_line_height",
+    "type_h2_line_height", "type_h3_line_height", "type_h4_line_height",
+    "type_body_large_line_height", "type_body_line_height",
+    "type_body_small_line_height", "type_caption_line_height",
+    "type_display_large", "type_display_medium",
+    "type_headline_large", "type_headline_medium",
+    "type_title_large", "type_title_medium",
+    "type_body_large", "type_body_medium", "type_body_small",
+    "type_label_large", "type_label_medium", "type_label_small",
+})
+
+
+@dataclass(frozen=True, slots=True)
+class NativeTheme:
+    """Immutable semantic tokens shared by every native component.
+
+    The visual direction favors quiet neutral surfaces, crisp hierarchy,
+    restrained blue actions and generous geometry. Colors are ARGB integers.
+    Inter remains the only implicit typeface; FontConfig controls explicit
+    opt-in font customization.
+    """
+    name: str = "yuktara-teal-light"
+
+    # Semantic color roles — light appearance
+    background: int = tokens.TOKEN_COLOR_LIGHT_BACKGROUND
+    surface: int = tokens.TOKEN_COLOR_LIGHT_SURFACE
+    surface_variant: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_VARIANT
+    foreground: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
+    muted: int = tokens.TOKEN_COLOR_LIGHT_MUTED
+    selection: int = tokens.TOKEN_COLOR_LIGHT_SELECTION
+    border: int = tokens.TOKEN_COLOR_LIGHT_BORDER
+    primary: int = tokens.TOKEN_COLOR_LIGHT_PRIMARY
+    primary_soft: int = tokens.TOKEN_COLOR_LIGHT_PRIMARY_SOFT
+    on_primary: int = tokens.TOKEN_COLOR_LIGHT_ON_PRIMARY
+    success: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS
+    success_soft: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS_SOFT
+    on_success: int = tokens.TOKEN_COLOR_LIGHT_ON_SUCCESS
+    warning: int = tokens.TOKEN_COLOR_LIGHT_WARNING
+    warning_text: int = tokens.TOKEN_COLOR_LIGHT_WARNING_TEXT
+    warning_soft: int = tokens.TOKEN_COLOR_LIGHT_WARNING_SOFT
+    on_warning: int = tokens.TOKEN_COLOR_LIGHT_ON_WARNING
+    danger: int = tokens.TOKEN_COLOR_LIGHT_DANGER
+    danger_soft: int = tokens.TOKEN_COLOR_LIGHT_DANGER_SOFT
+    on_danger: int = tokens.TOKEN_COLOR_LIGHT_ON_DANGER
+    info: int = tokens.TOKEN_COLOR_LIGHT_INFO
+    info_soft: int = tokens.TOKEN_COLOR_LIGHT_INFO_SOFT
+    on_info: int = tokens.TOKEN_COLOR_LIGHT_ON_INFO
+    disabled_surface: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_SURFACE
+    disabled_text: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_TEXT
+    focus: int = tokens.TOKEN_COLOR_LIGHT_FOCUS
+
+    # Extended semantic roles; names remain stable for API compatibility.
+    secondary: int = tokens.TOKEN_COLOR_LIGHT_SECONDARY
+    on_secondary: int = tokens.TOKEN_COLOR_LIGHT_ON_SECONDARY
+    secondary_soft: int = tokens.TOKEN_COLOR_LIGHT_SECONDARY_SOFT
+    tertiary: int = tokens.TOKEN_COLOR_LIGHT_TERTIARY
+    on_tertiary: int = tokens.TOKEN_COLOR_LIGHT_ON_TERTIARY
+    tertiary_soft: int = tokens.TOKEN_COLOR_LIGHT_TERTIARY_SOFT
+    on_background: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
+    on_surface: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
+    surface_container_lowest: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_LOWEST
+    surface_container_low: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_LOW
+    surface_container: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER
+    surface_container_high: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_HIGH
+    surface_container_highest: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_HIGHEST
+    glass_surface: int = tokens.TOKEN_COLOR_LIGHT_GLASS_SURFACE
+    glass_border: int = tokens.TOKEN_COLOR_LIGHT_GLASS_BORDER
+    outline: int = tokens.TOKEN_COLOR_LIGHT_OUTLINE
+    outline_variant: int = tokens.TOKEN_COLOR_LIGHT_OUTLINE_VARIANT
+    inverse_surface: int = tokens.TOKEN_COLOR_LIGHT_INVERSE_SURFACE
+    inverse_on_surface: int = tokens.TOKEN_COLOR_LIGHT_INVERSE_ON_SURFACE
+    scrim: int = tokens.TOKEN_COLOR_LIGHT_SCRIM
+
+    # Soft rounded-rectangle scale; pills remain for capsule controls.
+    radius_extra_small: float = tokens.TOKEN_SHAPE_XS
+    radius_small: float = tokens.TOKEN_SHAPE_SM
+    radius_medium: float = tokens.TOKEN_SHAPE_MD
+    radius_large: float = tokens.TOKEN_SHAPE_LG
+    radius_extra_large: float = tokens.TOKEN_SHAPE_XL
+    radius_2xl: float = tokens.TOKEN_SHAPE_XXL
+    radius_pill: float = tokens.TOKEN_SHAPE_FULL
+
+    # 4-point spacing scale
+    space_1: float = tokens.TOKEN_SPACING_1
+    space_2: float = tokens.TOKEN_SPACING_2
+    space_3: float = tokens.TOKEN_SPACING_3
+    space_4: float = tokens.TOKEN_SPACING_4
+    space_5: float = tokens.TOKEN_SPACING_5
+    space_6: float = tokens.TOKEN_SPACING_6
+    space_7: float = tokens.TOKEN_SPACING_7
+    space_8: float = tokens.TOKEN_SPACING_8
+    space_9: float = tokens.TOKEN_SPACING_9
+    space_10: float = tokens.TOKEN_SPACING_LEGACY_SPACE_10
+    space_12: float = tokens.TOKEN_SPACING_7
+
+    # Shared control metrics
+    control_height_small: float = tokens.TOKEN_CONTROL_HEIGHT_SM
+    control_height_medium: float = tokens.TOKEN_CONTROL_HEIGHT_MD
+    control_height_large: float = tokens.TOKEN_CONTROL_HEIGHT_LG
+    icon_button_size_small: float = tokens.TOKEN_CONTROL_HEIGHT_SM
+    icon_button_size_medium: float = tokens.TOKEN_CONTROL_HEIGHT_MD
+    icon_button_size_large: float = tokens.TOKEN_CONTROL_HEIGHT_LG
+    minimum_touch_target: float = tokens.TOKEN_CONTROL_TARGET_TOUCH
+
+    # Typography roles, in logical pixels. Inter is the implicit font.
+    type_display_large: float = tokens.TOKEN_TYPOGRAPHY_DISPLAY
+    type_display_medium: float = tokens.TOKEN_TYPOGRAPHY_H1
+    type_headline_large: float = tokens.TOKEN_TYPOGRAPHY_H1
+    type_headline_medium: float = tokens.TOKEN_TYPOGRAPHY_H2
+    type_title_large: float = tokens.TOKEN_TYPOGRAPHY_H3
+    type_title_medium: float = tokens.TOKEN_TYPOGRAPHY_H4
+    type_body_large: float = tokens.TOKEN_TYPOGRAPHY_BODY_LG
+    type_body_medium: float = tokens.TOKEN_TYPOGRAPHY_BODY
+    type_body_small: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM
+    type_label_large: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM
+    type_label_medium: float = tokens.TOKEN_TYPOGRAPHY_CAPTION
+    type_label_small: float = tokens.TOKEN_TYPOGRAPHY_CAPTION
+    type_display_line_height: float = tokens.TOKEN_TYPOGRAPHY_DISPLAY_LINE_HEIGHT
+    type_h1_line_height: float = tokens.TOKEN_TYPOGRAPHY_H1_LINE_HEIGHT
+    type_h2_line_height: float = tokens.TOKEN_TYPOGRAPHY_H2_LINE_HEIGHT
+    type_h3_line_height: float = tokens.TOKEN_TYPOGRAPHY_H3_LINE_HEIGHT
+    type_h4_line_height: float = tokens.TOKEN_TYPOGRAPHY_H4_LINE_HEIGHT
+    type_body_large_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_LG_LINE_HEIGHT
+    type_body_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_LINE_HEIGHT
+    type_body_small_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM_LINE_HEIGHT
+    type_caption_line_height: float = tokens.TOKEN_TYPOGRAPHY_CAPTION_LINE_HEIGHT
+
+    # Semantic elevation levels. Actual shadow compositor remains renderer work.
+    elevation_0: float = tokens.TOKEN_ELEVATION_LEVEL_0
+    elevation_1: float = tokens.TOKEN_ELEVATION_LEVEL_1
+    elevation_2: float = tokens.TOKEN_ELEVATION_LEVEL_2
+    elevation_3: float = tokens.TOKEN_ELEVATION_LEVEL_3
+    elevation_4: float = tokens.TOKEN_ELEVATION_LEVEL_4
+
+    font: FontConfig = FontConfig()
+    rules: LayoutRules = field(default_factory=LayoutRules)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("NativeTheme.name must be a non-empty string")
+        if not isinstance(self.font, FontConfig):
+            raise TypeError("NativeTheme.font must be a FontConfig instance")
+        if not isinstance(self.rules, LayoutRules):
+            raise TypeError("NativeTheme.rules must be a LayoutRules instance")
+        for field_name in _NON_NEGATIVE_FIELDS:
+            value = getattr(self, field_name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"NativeTheme.{field_name} must be a finite non-negative number")
+            number = float(value)
+            if not isfinite(number) or number < 0.0:
+                raise ValueError(f"NativeTheme.{field_name} must be finite and non-negative")
+            object.__setattr__(self, field_name, number)
+        for field_name in _POSITIVE_FIELDS:
+            value = getattr(self, field_name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"NativeTheme.{field_name} must be a finite positive number")
+            number = float(value)
+            if not isfinite(number) or number <= 0.0:
+                raise ValueError(f"NativeTheme.{field_name} must be finite and positive")
+            object.__setattr__(self, field_name, number)
+
+    @property
+    def is_dark(self) -> bool:
+        return "dark" in self.name.lower()
+
+    @property
+    def minimum_pointer_target(self) -> float:
+        """Compatibility alias for the pointer-target metric."""
+        return self.rules.min_pointer_target
+
+    @property
+    def toast_duration_ms(self) -> int:
+        """Canonical passive-feedback duration."""
+        return int(tokens.TOKEN_FEEDBACK_TOAST_DURATION)
+
+    @property
+    def motion_base_ms(self) -> int:
+        """Canonical base motion duration."""
+        return int(tokens.TOKEN_MOTION_BASE)
+
+    @property
+    def easing_standard(self) -> str:
+        """Canonical standard easing curve."""
+        return str(tokens.TOKEN_MOTION_EASING_STANDARD)
+
+    @property
+    def scheme(self) -> str:
+        """Return the semantic color scheme represented by this theme."""
+        name = self.name.lower()
+        for scheme in (
+            "light-high-contrast",
+            "dark-high-contrast",
+            "light",
+            "dark",
+        ):
+            if scheme in name:
+                return scheme
+        return "dark" if self.is_dark else "light"
+
+    def text_font(self, size: float | None = None, *, weight: str = "normal") -> FontConfig:
+        """Derive a FontConfig preserving registered font paths and fallbacks."""
+        return replace(
+            self.font,
+            size=float(size) if size is not None else self.font.size,
+            weight=weight,
+        )
+
+    def with_overrides(self, **changes: Any) -> "NativeTheme":
+        """Return a copy of this theme with selected token overrides."""
+        return replace(self, **changes)
+
+    @classmethod
+    def light(cls) -> "NativeTheme":
+        """Return the default high-clarity light palette."""
+        return cls()
+
+    @classmethod
+    def dark(cls) -> "NativeTheme":
+        """Return a purpose-designed dark palette, not an inverted light theme."""
+        return cls(
+            name="yuktara-teal-dark",
+            background=tokens.TOKEN_COLOR_DARK_BACKGROUND,
+            surface=tokens.TOKEN_COLOR_DARK_SURFACE,
+            surface_variant=tokens.TOKEN_COLOR_DARK_SURFACE_VARIANT,
+            foreground=tokens.TOKEN_COLOR_DARK_FOREGROUND,
+            muted=tokens.TOKEN_COLOR_DARK_MUTED,
+            selection=tokens.TOKEN_COLOR_DARK_SELECTION,
+            border=tokens.TOKEN_COLOR_DARK_BORDER,
+            primary=tokens.TOKEN_COLOR_DARK_PRIMARY,
+            primary_soft=tokens.TOKEN_COLOR_DARK_PRIMARY_SOFT,
+            on_primary=tokens.TOKEN_COLOR_DARK_ON_PRIMARY,
+            success=tokens.TOKEN_COLOR_DARK_SUCCESS,
+            success_soft=tokens.TOKEN_COLOR_DARK_SUCCESS_SOFT,
+            on_success=tokens.TOKEN_COLOR_DARK_ON_SUCCESS,
+            warning=tokens.TOKEN_COLOR_DARK_WARNING,
+            warning_text=tokens.TOKEN_COLOR_DARK_WARNING_TEXT,
+            warning_soft=tokens.TOKEN_COLOR_DARK_WARNING_SOFT,
+            on_warning=tokens.TOKEN_COLOR_DARK_ON_WARNING,
+            danger=tokens.TOKEN_COLOR_DARK_DANGER,
+            danger_soft=tokens.TOKEN_COLOR_DARK_DANGER_SOFT,
+            on_danger=tokens.TOKEN_COLOR_DARK_ON_DANGER,
+            info=tokens.TOKEN_COLOR_DARK_INFO,
+            info_soft=tokens.TOKEN_COLOR_DARK_INFO_SOFT,
+            on_info=tokens.TOKEN_COLOR_DARK_ON_INFO,
+            disabled_surface=tokens.TOKEN_COLOR_DARK_DISABLED_SURFACE,
+            disabled_text=tokens.TOKEN_COLOR_DARK_DISABLED_TEXT,
+            focus=tokens.TOKEN_COLOR_DARK_FOCUS,
+            secondary=tokens.TOKEN_COLOR_DARK_SECONDARY,
+            on_secondary=tokens.TOKEN_COLOR_DARK_ON_SECONDARY,
+            secondary_soft=tokens.TOKEN_COLOR_DARK_SECONDARY_SOFT,
+            tertiary=tokens.TOKEN_COLOR_DARK_TERTIARY,
+            on_tertiary=tokens.TOKEN_COLOR_DARK_ON_TERTIARY,
+            tertiary_soft=tokens.TOKEN_COLOR_DARK_TERTIARY_SOFT,
+            on_background=tokens.TOKEN_COLOR_DARK_FOREGROUND,
+            on_surface=tokens.TOKEN_COLOR_DARK_FOREGROUND,
+            surface_container_lowest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_LOWEST,
+            surface_container_low=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_LOW,
+            surface_container=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER,
+            surface_container_high=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGH,
+            surface_container_highest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGHEST,
+            glass_surface=tokens.TOKEN_COLOR_DARK_GLASS_SURFACE,
+            glass_border=tokens.TOKEN_COLOR_DARK_GLASS_BORDER,
+            outline=tokens.TOKEN_COLOR_DARK_OUTLINE,
+            outline_variant=tokens.TOKEN_COLOR_DARK_OUTLINE_VARIANT,
+            inverse_surface=tokens.TOKEN_COLOR_DARK_INVERSE_SURFACE,
+            inverse_on_surface=tokens.TOKEN_COLOR_DARK_INVERSE_ON_SURFACE,
+            scrim=tokens.TOKEN_COLOR_DARK_SCRIM,
+        )
+
+    @classmethod
+    def for_scheme(cls, scheme: str) -> "NativeTheme":
+        """Build a native theme from a semantic color scheme."""
+        from ..colors import ColorTheme
+
+        return ColorTheme.for_scheme(scheme).to_native_theme()
+
+    @classmethod
+    def for_palette(cls, palette: str = "teal", scheme: str = "light") -> "NativeTheme":
+        """Build a native theme from the teal or blue brand palette."""
+        from ..colors import ColorTheme
+
+        return ColorTheme.for_palette(palette, scheme).to_native_theme()
+
+    @classmethod
+    def resolve(
+        cls,
+        appearance: str = "system",
+        *,
+        system_dark: bool = False,
+        high_contrast: bool = False,
+    ) -> "NativeTheme":
+        """Resolve an appearance preference into a native theme."""
+        from ..colors import resolve_scheme
+
+        return cls.for_scheme(
+            resolve_scheme(
+                appearance,
+                system_dark=system_dark,
+                high_contrast=high_contrast,
+            )
+        )
+
+    @classmethod
+    def high_contrast(cls) -> "NativeTheme":
+        """Return the light high-contrast theme."""
+        return cls.for_scheme("light-high-contrast")
+
+    @classmethod
+    def type_role(cls, role: str) -> tuple[float, float]:
+        """Return a typography role's size and line-height pair."""
+        from ...design_rules import TYPE_ROLES
+
+        try:
+            return TYPE_ROLES[role]
+        except KeyError:
+            raise ValueError(f"unknown type role {role!r}; expected one of {sorted(TYPE_ROLES)}") from None

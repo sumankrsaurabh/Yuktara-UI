@@ -1,0 +1,479 @@
+"""Semantic color roles, appearance schemes, state layers, and WCAG contrast tools."""
+from __future__ import annotations
+
+from dataclasses import dataclass, fields, replace
+from functools import lru_cache
+from math import isfinite
+from typing import Literal
+
+from .. import _generated_design_tokens as tokens
+from .colorspace import OKLCH, oklch_scale
+
+ColorScheme = Literal["light", "dark", "light-high-contrast", "dark-high-contrast"]
+BrandPalette = Literal["teal", "blue"]
+Appearance = Literal["light", "dark", "system"]
+InteractionState = Literal["hover", "focus", "pressed", "dragged"]
+Intent = Literal["primary", "secondary", "tertiary", "success", "warning", "danger", "info"]
+
+STATE_LAYER_OPACITY: dict[str, float] = {
+    "hover": 0.08,
+    "focus": 0.10,
+    "pressed": 0.12,
+    "dragged": 0.16,
+}
+CONTRAST_TEXT = 4.5
+CONTRAST_LARGE_UI = 3.0
+
+
+def _clamp01(value: float) -> float:
+    if not isfinite(value):
+        raise ValueError("value must be finite")
+    return max(0.0, min(1.0, float(value)))
+
+
+@dataclass(frozen=True)
+class Color:
+    """An sRGB color with 8-bit channels; hexadecimal alpha is trailing (#RRGGBBAA)."""
+
+    r: int
+    g: int
+    b: int
+    a: int = 255
+
+    def __post_init__(self):
+        for name in ("r", "g", "b", "a"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 255:
+                raise ValueError(f"color channel {name} must be an int in 0..255, got {value!r}")
+
+    @classmethod
+    def from_hex(cls, value: str) -> Color:
+        if not isinstance(value, str):
+            raise TypeError("hex color must be a string")
+        text = value.strip().lstrip("#")
+        if len(text) not in (6, 8):
+            raise ValueError(f"expected #RRGGBB or #RRGGBBAA, got {value!r}")
+        try:
+            parts = [int(text[i:i + 2], 16) for i in range(0, len(text), 2)]
+        except ValueError:
+            raise ValueError(f"invalid hex color {value!r}") from None
+        return cls(*parts)
+
+    def to_hex(self) -> str:
+        base = f"#{self.r:02X}{self.g:02X}{self.b:02X}"
+        return base if self.a == 255 else f"{base}{self.a:02X}"
+
+    def to_argb(self) -> int:
+        return (self.a << 24) | (self.r << 16) | (self.g << 8) | self.b
+
+    @property
+    def opacity(self) -> float:
+        return self.a / 255.0
+
+    def with_alpha(self, alpha: float) -> Color:
+        return replace(self, a=round(_clamp01(alpha) * 255))
+
+    def over(self, backdrop: Color) -> Color:
+        fa, ba = self.opacity, backdrop.opacity
+        out_a = fa + ba * (1.0 - fa)
+        if out_a <= 0.0:
+            return Color(0, 0, 0, 0)
+
+        def mix(foreground: int, background: int) -> int:
+            return round(
+                (foreground * fa + background * ba * (1.0 - fa)) / out_a
+            )
+
+        return Color(
+            mix(self.r, backdrop.r),
+            mix(self.g, backdrop.g),
+            mix(self.b, backdrop.b),
+            round(out_a * 255),
+        )
+
+    def mix(self, other: Color, amount: float) -> Color:
+        """Interpolate perceptually in OKLCH (shortest hue arc), preserving alpha."""
+        amount = _clamp01(amount)
+        left = OKLCH.from_srgb(self.r, self.g, self.b, self.a)
+        right = OKLCH.from_srgb(other.r, other.g, other.b, other.a)
+        # Hue is undefined for near-neutral colors; borrow the chromatic endpoint.
+        h1 = right.hue if left.chroma < 1e-5 else left.hue
+        h2 = left.hue if right.chroma < 1e-5 else right.hue
+        delta = (h2 - h1 + 180.0) % 360.0 - 180.0
+        mixed = OKLCH(
+            left.lightness + (right.lightness - left.lightness) * amount,
+            left.chroma + (right.chroma - left.chroma) * amount,
+            (h1 + delta * amount) % 360.0,
+            left.alpha + (right.alpha - left.alpha) * amount,
+        )
+        return Color(*mixed.to_srgb())
+
+    @property
+    def luminance(self) -> float:
+        def linear(channel: int) -> float:
+            value = channel / 255.0
+            return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+        return (
+            0.2126 * linear(self.r)
+            + 0.7152 * linear(self.g)
+            + 0.0722 * linear(self.b)
+        )
+
+
+
+def tonal_palette(
+    seed: Color,
+    lightness: tuple[float, ...] = (0.98, 0.95, 0.90, 0.82, 0.72, 0.62, 0.52, 0.42, 0.32, 0.22, 0.12),
+) -> tuple[Color, ...]:
+    """Generate a perceptually ordered tone ramp from one seed color in OKLCH.
+
+    The seed's chroma and hue are held constant; each requested L value is
+    gamut-mapped to sRGB by reducing chroma only when required.
+    """
+    if not isinstance(seed, Color):
+        raise TypeError("seed must be a Color")
+    if not isinstance(lightness, tuple) or not lightness:
+        raise TypeError("lightness must be a non-empty tuple")
+    if any(isinstance(value, bool) or not isinstance(value, (int, float))
+           or not isfinite(value) or not 0.0 <= value <= 1.0 for value in lightness):
+        raise ValueError("tone lightness values must be finite numbers in 0..1")
+    if tuple(sorted(lightness, reverse=True)) != lightness:
+        raise ValueError("tone lightness values must be in descending order")
+    source = OKLCH.from_srgb(seed.r, seed.g, seed.b, seed.a)
+    return tuple(
+        Color(*OKLCH(float(tone), source.chroma, source.hue, source.alpha).to_srgb())
+        for tone in lightness
+    )
+
+
+def contrast_ratio(foreground: Color, background: Color) -> float:
+    bg = replace(background, a=255)
+    fg = foreground.over(bg) if foreground.a < 255 else foreground
+    high, low = sorted((fg.luminance, bg.luminance), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@dataclass(frozen=True)
+class IntentColors:
+    fill: Color
+    on_fill: Color
+    soft: Color
+    text: Color
+
+
+@dataclass(frozen=True)
+class ThemeColors:
+    background: Color
+    surface: Color
+    surface_variant: Color
+    foreground: Color
+    muted: Color
+    selection: Color
+    border: Color
+    primary: Color
+    on_primary: Color
+    primary_soft: Color
+    success: Color
+    on_success: Color
+    success_soft: Color
+    warning: Color
+    warning_text: Color
+    on_warning: Color
+    warning_soft: Color
+    danger: Color
+    on_danger: Color
+    danger_soft: Color
+    info: Color
+    on_info: Color
+    info_soft: Color
+    disabled_surface: Color
+    disabled_text: Color
+    focus: Color
+    secondary: Color
+    on_secondary: Color
+    secondary_soft: Color
+    tertiary: Color
+    on_tertiary: Color
+    tertiary_soft: Color
+    surface_container_lowest: Color
+    surface_container_low: Color
+    surface_container: Color
+    surface_container_high: Color
+    surface_container_highest: Color
+    outline: Color
+    outline_variant: Color
+    inverse_surface: Color
+    inverse_on_surface: Color
+    scrim: Color
+    glass_surface: Color
+    glass_border: Color
+
+    def intent(self, name: str) -> IntentColors:
+        table = {
+            "primary": (self.primary, self.on_primary, self.primary_soft, self.primary),
+            "secondary": (self.secondary, self.on_secondary, self.secondary_soft, self.secondary),
+            "tertiary": (self.tertiary, self.on_tertiary, self.tertiary_soft, self.tertiary),
+            "success": (self.success, self.on_success, self.success_soft, self.success),
+            "warning": (self.warning, self.on_warning, self.warning_soft, self.warning_text),
+            "danger": (self.danger, self.on_danger, self.danger_soft, self.danger),
+            "info": (self.info, self.on_info, self.info_soft, self.info),
+        }
+        try:
+            return IntentColors(*table[name])
+        except KeyError:
+            raise ValueError(f"unknown intent {name!r}; expected one of {sorted(table)}") from None
+
+    def surface_for_elevation(self, level: int) -> Color:
+        levels = (
+            self.background,
+            self.surface_container_low,
+            self.surface_container,
+            self.surface_container_high,
+            self.surface_container_highest,
+        )
+        if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level < len(levels):
+            raise ValueError("elevation level must be an int from 0 to 4")
+        return levels[level]
+
+    def disabled(self) -> tuple[Color, Color]:
+        return self.disabled_surface, self.disabled_text
+
+    def input_outline(self, state: str = "default") -> Color:
+        if state == "default":
+            return self.outline
+        if state == "hover":
+            return self.outline.mix(self.foreground, 0.5)
+        if state == "focus":
+            return self.focus
+        if state == "error":
+            return self.danger
+        if state == "disabled":
+            return self.outline_variant
+        raise ValueError("state must be default, hover, focus, error, or disabled")
+
+
+def apply_state_layer(base: Color, content: Color, state: str) -> Color:
+    try:
+        opacity = STATE_LAYER_OPACITY[state]
+    except KeyError:
+        raise ValueError(f"state must be one of {sorted(STATE_LAYER_OPACITY)}") from None
+    return content.with_alpha(opacity).over(base)
+
+
+def _load_tokens(mode: str) -> ThemeColors:
+    values = {}
+    for color_field in fields(ThemeColors):
+        name = f"TOKEN_COLOR_{mode.upper()}_{color_field.name.upper()}"
+        try:
+            raw = getattr(tokens, name)
+        except AttributeError:
+            raise AttributeError(
+                f"missing generated token {name!r}; check design_tokens.json"
+            ) from None
+        values[color_field.name] = (
+            Color.from_hex(raw) if isinstance(raw, str) else Color(
+                (raw >> 16) & 255, (raw >> 8) & 255, raw & 255, (raw >> 24) & 255
+            )
+        )
+    return ThemeColors(**values)
+
+
+def _overrides(values: dict[str, str]) -> dict[str, Color]:
+    return {name: Color.from_hex(value) for name, value in values.items()}
+
+
+_HIGH_CONTRAST_OVERRIDES = {
+    "light": _overrides({
+        "background": "#FFFFFF", "surface": "#FFFFFF", "surface_variant": "#F2F2F2",
+        "foreground": "#000000", "muted": "#262626", "border": "#000000",
+        "outline": "#000000", "outline_variant": "#404040", "primary": "#0033A0",
+        "info": "#0033A0", "success": "#0B5D36", "warning": "#6B3A00",
+        "warning_text": "#5A3000", "danger": "#8F1111", "secondary": "#1F2937",
+        "tertiary": "#4C2A9E", "on_tertiary": "#FFFFFF", "focus": "#0000D6", "disabled_text": "#505050",
+        "disabled_surface": "#E6E6E6",
+    }),
+    "dark": _overrides({
+        "background": "#000000", "surface": "#000000", "surface_variant": "#141414",
+        "foreground": "#FFFFFF", "muted": "#E6E6E6", "border": "#FFFFFF",
+        "outline": "#FFFFFF", "outline_variant": "#BFBFBF", "primary": "#9EC1FF",
+        "info": "#9EC1FF", "success": "#8FE8B7", "warning": "#FFE08A",
+        "warning_text": "#FFE08A", "danger": "#FFB3AD", "secondary": "#E6E6E6",
+        "tertiary": "#D6C2FF", "on_tertiary": "#271B43", "focus": "#FFD60A", "disabled_text": "#B0B0B0",
+        "disabled_surface": "#1F1F1F",
+    }),
+}
+
+
+@lru_cache(maxsize=None)
+def colors_for_scheme(scheme: ColorScheme) -> ThemeColors:
+    if scheme in ("light", "dark"):
+        return _load_tokens(scheme)
+    if scheme in ("light-high-contrast", "dark-high-contrast"):
+        base = scheme.split("-")[0]
+        return replace(_load_tokens(base), **_HIGH_CONTRAST_OVERRIDES[base])
+    raise ValueError("scheme must be light, dark, light-high-contrast, or dark-high-contrast")
+
+
+def resolve_scheme(
+    appearance: str = "system", *, system_dark: bool = False, high_contrast: bool = False
+) -> ColorScheme:
+    if appearance == "system":
+        dark = system_dark
+    elif appearance in ("light", "dark"):
+        dark = appearance == "dark"
+    else:
+        raise ValueError("appearance must be light, dark, or system")
+    mode = "dark" if dark else "light"
+    return f"{mode}-high-contrast" if high_contrast else mode
+
+
+@dataclass(frozen=True)
+class ColorTheme:
+    scheme: ColorScheme
+    colors: ThemeColors
+    palette: BrandPalette = "teal"
+
+    @classmethod
+    def for_scheme(cls, scheme: ColorScheme) -> ColorTheme:
+        return cls(scheme, colors_for_scheme(scheme), "teal")
+
+    @classmethod
+    def for_palette(cls, palette: BrandPalette, scheme: ColorScheme = "light") -> ColorTheme:
+        """Build a complete light/dark theme using a bundled brand palette."""
+        if palette not in ("teal", "blue"):
+            raise ValueError("palette must be 'teal' or 'blue'")
+        if scheme not in ("light", "dark", "light-high-contrast", "dark-high-contrast"):
+            raise ValueError("scheme must be light, dark, light-high-contrast, or dark-high-contrast")
+        mode = scheme.split("-")[0]
+        base = _load_tokens(mode)
+        overrides = {}
+        for field_name in ("primary", "on_primary", "primary_soft", "secondary",
+                           "on_secondary", "secondary_soft", "tertiary", "on_tertiary",
+                           "tertiary_soft", "focus", "selection"):
+            token_name = f"TOKEN_PALETTES_{palette.upper()}_{mode.upper()}_{field_name.upper()}"
+            raw = getattr(tokens, token_name)
+            overrides[field_name] = Color(
+                (raw >> 16) & 255, (raw >> 8) & 255, raw & 255, (raw >> 24) & 255
+            )
+        colors = replace(base, **overrides)
+        if scheme.endswith("high-contrast"):
+            colors = replace(colors, **_HIGH_CONTRAST_OVERRIDES[mode])
+        return cls(scheme, colors, palette)
+
+    @classmethod
+    def resolve(
+        cls, appearance: str = "system", *, system_dark: bool = False, high_contrast: bool = False
+    ) -> ColorTheme:
+        return cls.for_scheme(
+            resolve_scheme(appearance, system_dark=system_dark, high_contrast=high_contrast)
+        )
+
+    @property
+    def is_dark(self) -> bool:
+        return self.scheme.startswith("dark")
+
+    @property
+    def is_high_contrast(self) -> bool:
+        return self.scheme.endswith("high-contrast")
+
+    def elevation_style(self, level: int) -> tuple[Color, float]:
+        surface = self.colors.surface_for_elevation(level)
+        blur = 0.0 if self.is_dark or self.is_high_contrast else float(
+            getattr(tokens, f"TOKEN_ELEVATION_LEVEL_{level}")
+        )
+        return surface, blur
+
+    def to_native_theme(self):
+        from .core.theme import NativeTheme
+
+        values = {item.name: getattr(self.colors, item.name).to_argb()
+                  for item in fields(ThemeColors)
+                  if item.name in NativeTheme.__dataclass_fields__}
+        values.update(
+            on_background=values["foreground"],
+            on_surface=values["foreground"],
+        )
+        return NativeTheme(name=f"yuktara-{self.palette}-{self.scheme}", **values)
+
+
+CONTRAST_PAIRS: tuple[tuple[str, str, float, str], ...] = (
+    ("foreground", "background", CONTRAST_TEXT, "body text"),
+    ("foreground", "surface", CONTRAST_TEXT, "body text"),
+    ("foreground", "surface_variant", CONTRAST_TEXT, "body text"),
+    ("foreground", "surface_container_low", CONTRAST_TEXT, "body text"),
+    ("foreground", "surface_container", CONTRAST_TEXT, "body text"),
+    ("foreground", "surface_container_high", CONTRAST_TEXT, "body text"),
+    ("foreground", "surface_container_highest", CONTRAST_TEXT, "body text"),
+    ("muted", "background", CONTRAST_TEXT, "secondary text"),
+    ("muted", "surface", CONTRAST_TEXT, "secondary text"),
+    ("muted", "surface_variant", CONTRAST_TEXT, "secondary text"),
+    ("inverse_on_surface", "inverse_surface", CONTRAST_TEXT, "snackbar / tooltip text"),
+    ("on_primary", "primary", CONTRAST_TEXT, "primary button label"),
+    ("on_secondary", "secondary", CONTRAST_TEXT, "secondary button label"),
+    ("on_tertiary", "tertiary", CONTRAST_TEXT, "tertiary button label"),
+    ("on_success", "success", CONTRAST_TEXT, "success fill label"),
+    ("on_warning", "warning", CONTRAST_TEXT, "warning fill label"),
+    ("on_danger", "danger", CONTRAST_TEXT, "danger button label"),
+    ("on_info", "info", CONTRAST_TEXT, "info fill label"),
+    ("primary", "primary_soft", CONTRAST_TEXT, "text on primary tint"),
+    ("secondary", "secondary_soft", CONTRAST_TEXT, "text on secondary tint"),
+    ("tertiary", "tertiary_soft", CONTRAST_TEXT, "text on tertiary tint"),
+    ("success", "success_soft", CONTRAST_TEXT, "text on success tint"),
+    ("warning_text", "warning_soft", CONTRAST_TEXT, "text on warning tint"),
+    ("danger", "danger_soft", CONTRAST_TEXT, "text on danger tint"),
+    ("info", "info_soft", CONTRAST_TEXT, "text on info tint"),
+    ("primary", "surface", CONTRAST_TEXT, "link / accent text"),
+    ("success", "surface", CONTRAST_TEXT, "success text"),
+    ("warning_text", "surface", CONTRAST_TEXT, "warning text"),
+    ("danger", "surface", CONTRAST_TEXT, "error text"),
+    ("info", "surface", CONTRAST_TEXT, "info text"),
+    ("outline", "surface", CONTRAST_LARGE_UI, "input / control boundary"),
+    ("outline", "background", CONTRAST_LARGE_UI, "input / control boundary"),
+    ("focus", "surface", CONTRAST_LARGE_UI, "focus ring"),
+    ("focus", "background", CONTRAST_LARGE_UI, "focus ring"),
+    ("disabled_text", "disabled_surface", CONTRAST_LARGE_UI, "disabled label"),
+)
+
+
+@dataclass(frozen=True)
+class ContrastResult:
+    foreground: str
+    background: str
+    ratio: float
+    required: float
+    purpose: str
+
+    @property
+    def passed(self) -> bool:
+        return self.ratio >= self.required
+
+
+def audit_contrast(colors: ThemeColors) -> list[ContrastResult]:
+    return [
+        ContrastResult(
+            fg, bg, contrast_ratio(getattr(colors, fg), getattr(colors, bg)), required, purpose
+        )
+        for fg, bg, required, purpose in CONTRAST_PAIRS
+    ]
+
+
+def contrast_failures(colors: ThemeColors) -> list[ContrastResult]:
+    return [result for result in audit_contrast(colors) if not result.passed]
+
+
+def fallback_argb(role: str, alpha: float | None = None) -> int:
+    """Return a light-palette ARGB color for renderers without a resolved theme."""
+    color = getattr(colors_for_scheme("light"), role)
+    if not isinstance(color, Color):
+        raise ValueError(f"{role!r} is not a semantic color role")
+    return color.to_argb() if alpha is None else color.with_alpha(alpha).to_argb()
+
+
+__all__ = [
+    "Appearance", "Color", "ColorScheme", "ColorTheme", "OKLCH", "oklch_scale", "CONTRAST_LARGE_UI",
+    "CONTRAST_PAIRS", "CONTRAST_TEXT", "ContrastResult", "Intent", "IntentColors",
+    "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors", "apply_state_layer",
+    "audit_contrast", "colors_for_scheme", "contrast_failures", "contrast_ratio",
+    "fallback_argb", "resolve_scheme",
+]
