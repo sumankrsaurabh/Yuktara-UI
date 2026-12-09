@@ -17,7 +17,7 @@ use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{
     ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent,
 };
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowId};
 
@@ -75,15 +75,19 @@ impl WinitHost {
     /// creation. The event loop exits automatically on native close request.
     pub fn run(
         self,
-        callback: impl FnMut(HostEvent, &Arc<Window>) + 'static,
+        callback: impl FnMut(HostEvent, &Arc<Window>, &WinitHostHandle) + 'static,
     ) -> Result<(), HostError> {
-        let event_loop = EventLoop::new().map_err(|error| HostError::EventLoop(error.to_string()))?;
+        let event_loop = EventLoop::<HostUserEvent>::with_user_event()
+            .build()
+            .map_err(|error| HostError::EventLoop(error.to_string()))?;
         event_loop.set_control_flow(ControlFlow::Wait);
+        let handle = WinitHostHandle { proxy: event_loop.create_proxy() };
         let mut app = WinitApplication {
             title: self.title,
             initial_size: self.initial_size,
             window: None,
             callback: Box::new(callback),
+            handle: handle.clone(),
             modifiers: ModifiersState::empty(),
             cursor: Point::default(),
             buttons: 0,
@@ -107,13 +111,32 @@ pub enum HostError {
     WindowCreation(String),
 }
 
-type HostCallback = Box<dyn FnMut(HostEvent, &Arc<Window>)>;
+type HostCallback = Box<dyn FnMut(HostEvent, &Arc<Window>, &WinitHostHandle)>;
+
+#[derive(Debug, Clone, Copy)]
+enum HostUserEvent { Wake }
+
+/// Thread-safe handle for waking the native event loop from worker threads.
+#[derive(Clone)]
+pub struct WinitHostHandle {
+    proxy: EventLoopProxy<HostUserEvent>,
+}
+
+impl WinitHostHandle {
+    /// Requests a redraw and wakes the event loop if it is waiting.
+    ///
+    /// Returns false if the event loop has already exited.
+    pub fn request_redraw(&self) -> bool {
+        self.proxy.send_event(HostUserEvent::Wake).is_ok()
+    }
+}
 
 struct WinitApplication {
     title: String,
     initial_size: Size,
     window: Option<Arc<Window>>,
     callback: HostCallback,
+    handle: WinitHostHandle,
     modifiers: ModifiersState,
     cursor: Point,
     buttons: u32,
@@ -124,7 +147,7 @@ struct WinitApplication {
 impl WinitApplication {
     fn emit(&mut self, event: HostEvent) {
         if let Some(window) = &self.window {
-            (self.callback)(event, window);
+            (self.callback)(event, window, &self.handle);
         }
     }
 
@@ -163,7 +186,15 @@ impl WinitApplication {
     }
 }
 
-impl ApplicationHandler for WinitApplication {
+impl ApplicationHandler<HostUserEvent> for WinitApplication {
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: HostUserEvent) {
+        match event {
+            HostUserEvent::Wake => {
+                if let Some(window) = &self.window { window.request_redraw(); }
+            }
+        }
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() { return; }
         let attributes = Window::default_attributes()
