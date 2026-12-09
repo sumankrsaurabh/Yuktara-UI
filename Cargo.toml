@@ -5,6 +5,7 @@ members = [
     "crates/yuktara-layout",
     "crates/yuktara-renderer",
     "crates/yuktara-runtime",
+    "crates/yuktara-platform",
 ]
 
 [workspace.package]
