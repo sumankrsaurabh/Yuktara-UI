@@ -19,6 +19,35 @@ This milestone introduces the first executable reactive runtime layer in the Rus
 6. On resize, the host calls `resize()` with the new logical viewport and scale factor.
 7. On shutdown, call `shutdown()` to cancel subscriptions and release the retained tree.
 
+
+## Event callback example
+
+```rust
+use yuktara_core::NodeId;
+use yuktara_runtime::{EventControl, EventKind, EventPhase};
+
+// Register after the first composition has created the node.
+let handler = runtime.add_event_handler(
+    NodeId(42),
+    EventKind::PointerDown,
+    EventPhase::Target,
+    |context| {
+        // context.target and context.current_target identify the event nodes.
+        let _event = context.event;
+        EventControl::default()
+    },
+);
+
+// Feed normalized host input into the runtime.
+if let Some(result) = runtime.dispatch_event(&input_event) {
+    if result.default_prevented {
+        // The framework must not run that event's default action.
+    }
+}
+```
+
+Handlers execute on the UI thread in capture, target and bubble order. A handler can stop propagation or prevent the default action. Handlers are automatically pruned when their node disappears from the retained tree. Tab focus traversal is a preventable default action.
+
 ## Deliberate constraints
 
 - No platform or GPU dependencies are selected by this crate.
