@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use yuktara_core::NodeId;
 use yuktara_layout::{LayoutNode, hit_test};
-use yuktara_platform::{InputEvent, PointerId};
+use yuktara_platform::{InputEvent, Key, PointerId};
 
 /// Resolved event target and its root-to-target propagation path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +120,10 @@ impl EventRouter {
                         None
                     }
                 })
+            }
+            InputEvent::KeyDown { key: Key::Tab, modifiers, .. } => {
+                let target = self.move_focus(root, modifiers.shift)?;
+                build_route(root, target)
             }
             InputEvent::KeyDown { .. } | InputEvent::KeyUp { .. }
             | InputEvent::TextInput(_) | InputEvent::Ime(_) => {
