@@ -7,7 +7,7 @@ use yuktara_core::{Size, UiScale};
 use yuktara_layout::{LayoutError, LayoutNode, compute_layout};
 use yuktara_renderer::{FrameInfo, RenderError, Renderer, Scene};
 
-use crate::{Composer, ScheduleError, Scheduler, State, Subscription};
+use crate::{Composer, ReconcileError, ReconcileStats, ScheduleError, Scheduler, State, Subscription, reconcile};
 
 /// Runtime errors surfaced to the platform host.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub enum RuntimeError {
     Schedule(ScheduleError),
     /// Layout rejected the retained tree.
     Layout(LayoutError),
+    /// Retained-tree reconciliation rejected the composed tree.
+    Reconcile(ReconcileError),
     /// Renderer rejected the frame.
     Render(RenderError),
 }
@@ -25,6 +27,9 @@ impl From<ScheduleError> for RuntimeError {
 }
 impl From<LayoutError> for RuntimeError {
     fn from(value: LayoutError) -> Self { Self::Layout(value) }
+}
+impl From<ReconcileError> for RuntimeError {
+    fn from(value: ReconcileError) -> Self { Self::Reconcile(value) }
 }
 impl From<RenderError> for RuntimeError {
     fn from(value: RenderError) -> Self { Self::Render(value) }
@@ -52,6 +57,7 @@ where
     scale: UiScale,
     subscriptions: Vec<Box<dyn ErasedSubscription>>,
     last_node_count: usize,
+    last_reconcile: ReconcileStats,
 }
 
 trait ErasedSubscription {}
@@ -85,6 +91,7 @@ where
             scale,
             subscriptions: Vec::new(),
             last_node_count: 0,
+            last_reconcile: ReconcileStats::default(),
         })
     }
 
@@ -128,11 +135,19 @@ where
     pub fn render_frame(&mut self) -> Result<usize, RuntimeError> {
         self.scheduler.flush(10_000)?;
         if self.dirty.swap(false, Ordering::AcqRel) {
-            let mut root = self.composer.compose(|composer| (self.builder)(composer));
+            let candidate = self.composer.compose(|composer| (self.builder)(composer));
+            let (mut root, reconcile_stats) = match reconcile(self.root.clone(), candidate) {
+                Ok(result) => result,
+                Err(error) => {
+                    self.dirty.store(true, Ordering::Release);
+                    return Err(RuntimeError::Reconcile(error));
+                }
+            };
             if let Err(error) = compute_layout(&mut root, self.viewport) {
                 self.dirty.store(true, Ordering::Release);
                 return Err(RuntimeError::Layout(error));
             }
+            self.last_reconcile = reconcile_stats;
             self.last_node_count = count_nodes(&root);
             self.scene = (self.painter)(&root);
             self.root = Some(root);
@@ -160,12 +175,18 @@ where
     #[must_use]
     pub fn scheduler_pending(&self) -> usize { self.scheduler.pending_count() }
 
+    /// Returns identity counts from the most recent reconciliation pass.
+    #[must_use]
+    pub const fn last_reconcile(&self) -> ReconcileStats { self.last_reconcile }
+
     /// Cancels subscriptions and pending invalidation work.
     pub fn shutdown(&mut self) {
         self.subscriptions.clear();
         self.scheduler.cancel(1);
         self.root = None;
         self.scene = Scene::new();
+        self.last_node_count = 0;
+        self.last_reconcile = ReconcileStats::default();
     }
 }
 
