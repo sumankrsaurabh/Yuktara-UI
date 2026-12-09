@@ -223,6 +223,9 @@ impl ApplicationHandler<HostUserEvent> for WinitApplication {
                     }));
                 }
                 self.emit(HostEvent::Lifecycle(LifecycleEvent::Resumed));
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
             }
             Err(error) => {
                 self.create_error = Some(error.to_string());
