@@ -127,7 +127,7 @@ fn worker_thread_state_updates_are_flushed_on_ui_thread() {
     let build_count = Arc::clone(&builds);
     let mut runtime = UiRuntime::new(
         TestRenderer::default(),
-        move || {
+        move |_| {
             *build_count.lock().unwrap() += 1;
             root()
         },
