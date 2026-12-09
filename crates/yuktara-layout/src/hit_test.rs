@@ -20,15 +20,19 @@ pub fn hit_test(root: &LayoutNode, point: Point) -> Option<NodeId> {
 #[cfg(test)]
 mod tests {
     use yuktara_core::{NodeId, Point, Size};
-    use crate::{LayoutNode, LayoutStyle, compute_layout};
+    use crate::{LayoutNode, LayoutStyle, Position, compute_layout};
     use super::hit_test;
 
     #[test]
     fn deepest_topmost_child_wins() {
         let mut root = LayoutNode::new(NodeId(1), LayoutStyle::default());
-        let mut first = LayoutNode::new(NodeId(2), LayoutStyle::default());
+        let mut first_style = LayoutStyle::default();
+        first_style.position = Position::Absolute;
+        let mut first = LayoutNode::new(NodeId(2), first_style);
         first.intrinsic_size = Size::new(50.0, 50.0);
-        let mut second = LayoutNode::new(NodeId(3), LayoutStyle::default());
+        let mut second_style = LayoutStyle::default();
+        second_style.position = Position::Absolute;
+        let mut second = LayoutNode::new(NodeId(3), second_style);
         second.intrinsic_size = Size::new(50.0, 50.0);
         root.push(first);
         root.push(second);
