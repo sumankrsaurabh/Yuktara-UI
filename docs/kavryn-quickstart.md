@@ -64,7 +64,7 @@ maturin build --release
 ```
 
 Install the resulting wheel alongside the main Python package to enable
-`kavryn.native_engine_available()` and native helper functions.
+`kavryn.native_engine_available()`, `kavryn.snap_to_pixel()`, and\n`kavryn.native_layout_column()`. The layout helper delegates to the Rust\n`yuktara-layout` crate and returns logical-pixel child bounds in one batched call.
 
 The Python UI remains usable without the extension during development. The
 bridge is optional until the Rust runtime reaches feature and platform parity.
