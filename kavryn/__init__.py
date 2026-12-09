@@ -1,0 +1,89 @@
+"""Kavryn: a concise declarative Python API for the Yuktara native UI engine.
+
+This is the first public API layer. The existing yuktara/yuktara_ui packages
+remain available for compatibility while the Rust runtime is integrated.
+"""
+from __future__ import annotations
+
+from typing import Callable, TypeVar
+
+from yuktara import (
+    Button,
+    Card,
+    Column,
+    Row,
+    Stack,
+    Text,
+    screen as _screen,
+)
+from yuktara_ui.native.application import run_app
+from yuktara_ui.native.core.theme import NativeTheme
+from yuktara_ui.native.modifier import Modifier
+from yuktara_ui.native.reactivity.state import (
+    State,
+    mutable_state_of,
+    remember as _remember,
+)
+from yuktara_ui.native.widgets.text_input import TextField as _TextField
+
+T = TypeVar("T")
+
+# Friendly names for the first release of the API.
+KavrynTheme = NativeTheme
+
+
+def Composable(function=None, *, key: str | None = None):
+    """Mark a normal Python function as a reactive UI screen."""
+    if function is None:
+        return lambda fn: _screen(fn, key=key)
+    return _screen(function, key=key)
+
+
+def remember(factory: Callable[[], T], *keys: object) -> T:
+    """Keep a value between recompositions of the current Composable."""
+    return _remember(factory, *keys)
+
+
+def remember_state(initial: T) -> State[T]:
+    """Create observable state that survives recomposition."""
+    return _remember(lambda: mutable_state_of(initial))
+
+
+def TextField(
+    value: str = "",
+    *,
+    placeholder: str = "",
+    on_change: Callable[[str], None] | None = None,
+    **kwargs,
+):
+    """Create a native single-line text input."""
+    return _TextField(
+        value=value,
+        placeholder=placeholder,
+        on_change=on_change,
+        **kwargs,
+    ).build()
+
+
+def TextArea(
+    value: str = "",
+    *,
+    placeholder: str = "",
+    on_change: Callable[[str], None] | None = None,
+    **kwargs,
+):
+    """Create a native multiline text input."""
+    return _TextField(
+        value=value,
+        placeholder=placeholder,
+        on_change=on_change,
+        multiline=True,
+        **kwargs,
+    ).build()
+
+
+__all__ = [
+    "Button", "Card", "Column", "Composable", "KavrynTheme", "Modifier",
+    "NativeTheme", "Row", "Stack", "State", "Text", "TextArea", "TextField",
+    "mutable_state_of", "remember", "remember_state", "run_app",
+]
