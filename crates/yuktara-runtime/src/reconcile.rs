@@ -53,11 +53,15 @@ fn reconcile_node(
     mut next: LayoutNode,
     stats: &mut ReconcileStats,
 ) -> LayoutNode {
-    let Some(mut old) = previous.filter(|old| old.id == next.id) else {
+    let Some(mut old) = previous else {
         stats.created += count_nodes(&next);
-        if let Some(old) = previous { stats.removed += count_nodes(&old); }
         return next;
     };
+    if old.id != next.id {
+        stats.created += count_nodes(&next);
+        stats.removed += count_nodes(&old);
+        return next;
+    }
 
     stats.reused += 1;
     let mut old_children: HashMap<NodeId, LayoutNode> =
