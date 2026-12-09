@@ -229,4 +229,98 @@ fn runtime_routes_pointer_and_keyboard_events() {
     assert_eq!(runtime.route_event(&key).unwrap().target, NodeId(2));
 }
 
+
+#[test]
+fn runtime_dispatches_capture_target_and_bubble_handlers() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use yuktara_core::Point;
+    use yuktara_layout::Position;
+    use yuktara_platform::{InputEvent, Modifiers, PointerEvent, PointerId, PointerKind};
+    use crate::{EventKind, EventPhase, EventControl};
+
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        |_| {
+            let mut root = root();
+            let mut style = LayoutStyle::default();
+            style.position = Position::Absolute;
+            let mut child = LayoutNode::new(NodeId(2), style);
+            child.intrinsic_size = Size::new(40.0, 40.0);
+            root.push(child);
+            root
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.render_frame().unwrap();
+
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    for (node, phase, label) in [
+        (NodeId(1), EventPhase::Capture, "capture"),
+        (NodeId(2), EventPhase::Target, "target"),
+        (NodeId(1), EventPhase::Bubble, "bubble"),
+    ] {
+        let calls = Rc::clone(&calls);
+        assert!(runtime.add_event_handler(node, EventKind::PointerDown, phase, move |context| {
+            assert_eq!(context.phase, phase);
+            calls.borrow_mut().push(label);
+            EventControl::default()
+        }).is_some());
+    }
+
+    let event = InputEvent::PointerDown(PointerEvent {
+        id: PointerId(9),
+        kind: PointerKind::Mouse,
+        position: Point::new(10.0, 10.0),
+        button: None,
+        buttons: 1,
+        pressure: None,
+        tilt_x: None,
+        tilt_y: None,
+        modifiers: Modifiers::default(),
+    });
+    let result = runtime.dispatch_event(&event).unwrap();
+    assert_eq!(*calls.borrow(), vec!["capture", "target", "bubble"]);
+    assert_eq!(result.handlers_run, 3);
+    assert_eq!(runtime.event_handler_count(), 3);
+}
+
+#[test]
+fn runtime_removes_handlers_when_nodes_leave_the_tree() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use crate::{EventKind, EventPhase, EventControl};
+
+    let include_child = Arc::new(AtomicBool::new(true));
+    let build_flag = Arc::clone(&include_child);
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        move |_| {
+            let mut root = root();
+            if build_flag.load(Ordering::Acquire) {
+                let mut child = LayoutNode::new(NodeId(2), LayoutStyle::default());
+                child.intrinsic_size = Size::new(20.0, 20.0);
+                root.push(child);
+            }
+            root
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.render_frame().unwrap();
+    assert!(runtime.add_event_handler(NodeId(2), EventKind::PointerDown, EventPhase::Target, |_| {
+        EventControl::default()
+    }).is_some());
+    assert_eq!(runtime.event_handler_count(), 1);
+
+    include_child.store(false, Ordering::Release);
+    runtime.invalidate();
+    runtime.render_frame().unwrap();
+    assert_eq!(runtime.event_handler_count(), 0);
+}
+
 }
