@@ -13,3 +13,4 @@ manifest-path = "Cargo.toml"
 module-name = "kavryn._native"
 python-source = "../.."
 python-packages = ["kavryn"]
+features = ["extension-module"]
