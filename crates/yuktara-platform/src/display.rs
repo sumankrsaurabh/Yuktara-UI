@@ -86,6 +86,8 @@ pub struct PlatformCapabilities {
     pub multiple_windows: bool,
     /// Host supports pointer hover independently of a pressed button.
     pub pointer_hover: bool,
+    /// Host supports direct touch contacts.
+    pub touch_input: bool,
     /// Host supports clipboard read/write.
     pub clipboard: bool,
     /// Host supports native file dialogs.
