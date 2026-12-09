@@ -18,7 +18,7 @@ use winit::event::{
     ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey, PhysicalKey};
+use winit::keyboard::{Key as WinitKey, KeyCode as WinitPhysicalKeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 /// Events emitted by the desktop host.
@@ -398,14 +398,70 @@ fn button_mask(button: PointerButton) -> u32 {
 }
 
 fn map_physical_key(key: PhysicalKey) -> KeyCode {
-    // Hash the upstream symbolic key name, never the compiler's enum discriminant.
-    let name = format!("{key:?}");
+    // Use USB HID keyboard usage IDs for common keys. These values are stable
+    // across operating systems and do not depend on winit's enum layout.
+    let usage = match key {
+        PhysicalKey::Code(code) => match code {
+            WinitPhysicalKeyCode::KeyA => 0x04,
+            WinitPhysicalKeyCode::KeyB => 0x05,
+            WinitPhysicalKeyCode::KeyC => 0x06,
+            WinitPhysicalKeyCode::KeyD => 0x07,
+            WinitPhysicalKeyCode::KeyE => 0x08,
+            WinitPhysicalKeyCode::KeyF => 0x09,
+            WinitPhysicalKeyCode::KeyG => 0x0a,
+            WinitPhysicalKeyCode::KeyH => 0x0b,
+            WinitPhysicalKeyCode::KeyI => 0x0c,
+            WinitPhysicalKeyCode::KeyJ => 0x0d,
+            WinitPhysicalKeyCode::KeyK => 0x0e,
+            WinitPhysicalKeyCode::KeyL => 0x0f,
+            WinitPhysicalKeyCode::KeyM => 0x10,
+            WinitPhysicalKeyCode::KeyN => 0x11,
+            WinitPhysicalKeyCode::KeyO => 0x12,
+            WinitPhysicalKeyCode::KeyP => 0x13,
+            WinitPhysicalKeyCode::KeyQ => 0x14,
+            WinitPhysicalKeyCode::KeyR => 0x15,
+            WinitPhysicalKeyCode::KeyS => 0x16,
+            WinitPhysicalKeyCode::KeyT => 0x17,
+            WinitPhysicalKeyCode::KeyU => 0x18,
+            WinitPhysicalKeyCode::KeyV => 0x19,
+            WinitPhysicalKeyCode::KeyW => 0x1a,
+            WinitPhysicalKeyCode::KeyX => 0x1b,
+            WinitPhysicalKeyCode::KeyY => 0x1c,
+            WinitPhysicalKeyCode::KeyZ => 0x1d,
+            WinitPhysicalKeyCode::Digit1 => 0x1e,
+            WinitPhysicalKeyCode::Digit2 => 0x1f,
+            WinitPhysicalKeyCode::Digit3 => 0x20,
+            WinitPhysicalKeyCode::Digit4 => 0x21,
+            WinitPhysicalKeyCode::Digit5 => 0x22,
+            WinitPhysicalKeyCode::Digit6 => 0x23,
+            WinitPhysicalKeyCode::Digit7 => 0x24,
+            WinitPhysicalKeyCode::Digit8 => 0x25,
+            WinitPhysicalKeyCode::Digit9 => 0x26,
+            WinitPhysicalKeyCode::Digit0 => 0x27,
+            WinitPhysicalKeyCode::Enter => 0x28,
+            WinitPhysicalKeyCode::Escape => 0x29,
+            WinitPhysicalKeyCode::Backspace => 0x2a,
+            WinitPhysicalKeyCode::Tab => 0x2b,
+            WinitPhysicalKeyCode::Space => 0x2c,
+            WinitPhysicalKeyCode::ArrowRight => 0x4f,
+            WinitPhysicalKeyCode::ArrowLeft => 0x50,
+            WinitPhysicalKeyCode::ArrowDown => 0x51,
+            WinitPhysicalKeyCode::ArrowUp => 0x52,
+            _ => stable_fallback_key_hash(&format!("{code:?}")),
+        },
+        PhysicalKey::Unidentified(native) => stable_fallback_key_hash(&format!("{native:?}")),
+    };
+    KeyCode(usage)
+}
+
+fn stable_fallback_key_hash(name: &str) -> u32 {
     let mut hash = 0x811c_9dc5_u32;
     for byte in name.bytes() {
         hash ^= u32::from(byte);
         hash = hash.wrapping_mul(0x0100_0193);
     }
-    KeyCode(hash)
+    // Reserve zero and the USB HID range for known standardized usages.
+    hash | 0x8000_0000
 }
 
 fn map_logical_key(key: WinitKey<&str>) -> Key {
@@ -457,10 +513,14 @@ mod tests {
     }
 
     #[test]
-    fn physical_key_mapping_is_deterministic() {
-        let key = PhysicalKey::Code(WinitKeyCode::KeyA);
-        assert_eq!(map_physical_key(key), map_physical_key(key));
-        assert_ne!(map_physical_key(key), map_physical_key(PhysicalKey::Code(WinitKeyCode::KeyB)));
+    fn physical_key_mapping_uses_stable_usb_hid_usages() {
+        assert_eq!(map_physical_key(PhysicalKey::Code(WinitKeyCode::KeyA)), KeyCode(0x04));
+        assert_eq!(map_physical_key(PhysicalKey::Code(WinitKeyCode::KeyZ)), KeyCode(0x1d));
+        assert_eq!(map_physical_key(PhysicalKey::Code(WinitKeyCode::Enter)), KeyCode(0x28));
+        assert_eq!(map_physical_key(PhysicalKey::Code(WinitKeyCode::ArrowLeft)), KeyCode(0x50));
+        let unknown = PhysicalKey::Code(WinitKeyCode::NumpadAdd);
+        assert_eq!(map_physical_key(unknown), map_physical_key(unknown));
+        assert_ne!(map_physical_key(unknown).0 & 0x8000_0000, 0);
     }
 
     #[test]
