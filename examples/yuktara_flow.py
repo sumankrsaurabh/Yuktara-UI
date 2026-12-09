@@ -15,21 +15,16 @@ from yuktara_ui import (
     Alignment,
     Alert,
     AppBar,
-    BarChart,
     Badge,
     Button,
     Card,
     Checkbox,
-    ColorPicker,
-    Combobox,
     Composable,
     DataTable,
     DatePicker,
     Dropdown,
     Icon,
-    LineChart,
     LocalTheme,
-    MarkdownView,
     MainAxisAlignment,
     MetricCard,
     NavigationDrawer,
@@ -37,15 +32,11 @@ from yuktara_ui import (
     ProgressBar,
     RadioGroup,
     SearchBar,
-    Sparkline,
     ScrollView,
-    SplitPane,
     Switch,
-    TagInput,
     Text,
     TextArea,
     TextField,
-    TimePicker,
     column,
     row,
     run_app,
@@ -54,9 +45,6 @@ from yuktara_ui import (
 
 PRIORITIES = ("Urgent", "High", "Normal", "Low")
 STATUSES = ("Open", "In progress", "Done")
-PROJECT_COLORS = (0xFF4169E1, 0xFF19A974, 0xFFE08A22, 0xFF9366CC)
-
-
 @dataclass(frozen=True)
 class Task:
     id: str
@@ -142,7 +130,7 @@ class YuktaraFlow(Composable):
         project_draft = self.state("Inbox", key="project-draft")
         priority_draft = self.state("Normal", key="priority-draft")
         due_draft = self.state(None, key="due-draft")
-        tags_draft = self.state((), key="tags-draft")
+        tags_draft = self.state("", key="tags-draft")
         notes_draft = self.state("", key="notes-draft")
         notice = self.state("", key="notice")
         accent = self.state(0xFF4169E1, key="accent")
@@ -175,13 +163,13 @@ class YuktaraFlow(Composable):
                 project=project_draft.value.strip() or "Inbox",
                 priority=priority_draft.value,
                 due=due,
-                tags=tuple(tags_draft.value),
+                tags=tuple(tag.strip() for tag in tags_draft.value.split(",") if tag.strip()),
                 notes=notes_draft.value.strip(),
             )
             persist((new_task, *tasks.value))
             selected_id.value = new_task.id
             title_draft.value = ""
-            tags_draft.value = ()
+            tags_draft.value = ""
             notes_draft.value = ""
             notice.value = "Task added."
 
@@ -298,10 +286,14 @@ class YuktaraFlow(Composable):
 
     def _dashboard(self, tasks, open_tasks, due_today, completion, overdue_count,
                    accent, selected_id, select_task):
-        by_priority = [sum(t.priority == priority and t.status != "Done" for t in tasks)
-                       for priority in PRIORITIES]
-        by_project = [sum(t.project == project and t.status != "Done" for t in tasks)
-                      for project in sorted({t.project for t in tasks})]
+        by_priority = [
+            (priority, sum(t.priority == priority and t.status != "Done" for t in tasks))
+            for priority in PRIORITIES
+        ]
+        by_project = [
+            (project, sum(t.project == project and t.status != "Done" for t in tasks))
+            for project in sorted({t.project for t in tasks})
+        ]
         table_rows = tuple(
             (task.title, task.project, task.priority, task.due, task.status)
             for task in sorted(open_tasks, key=lambda item: item.due)[:8]
@@ -309,7 +301,6 @@ class YuktaraFlow(Composable):
         table = DataTable(
             ("Task", "Project", "Priority", "Due", "Status"),
             table_rows or (("Nothing due. Add a task to get started.", "", "", "", ""),),
-            sortable=True,
             on_row_select=lambda index: select_task(
                 sorted(open_tasks, key=lambda item: item.due)[index].id
             ) if index < len(open_tasks) else None,
@@ -324,35 +315,40 @@ class YuktaraFlow(Composable):
             card.weight = 1.0
             card.flex_basis = 0
         metrics = row(*metric_cards, spacing=12, wrap=True)
-        chart_cards = [
-            Card(
-                (
-                    Text("Open work by priority", role="title"),
-                    BarChart(
-                        by_priority or (0,),
-                        labels=PRIORITIES,
-                        width=440,
-                        height=112,
-                        bar_color=accent,
-                    ).build(),
+        max_open = max(1, len(open_tasks))
+        priority_summary = Card(
+            (
+                Text("Open work by priority", role="title"),
+                *(
+                    column(
+                        row(Text(priority, role="body"), Badge(str(count), variant="neutral").build(), spacing=8),
+                        ProgressBar(count, maximum=max_open, label=f"{priority} priority tasks").build(),
+                        spacing=4,
+                    )
+                    for priority, count in by_priority
                 ),
-                variant="outlined",
-                padding=16,
-            ).build(),
-            Card(
-                (
-                    Text("Workload by project", role="title"),
-                    LineChart(
-                        by_project or (0,),
-                        width=440,
-                        height=112,
-                        line_color=accent,
-                    ).build(),
+            ),
+            variant="outlined",
+            padding=16,
+            spacing=10,
+        ).build()
+        project_summary = Card(
+            (
+                Text("Workload by project", role="title"),
+                *(
+                    column(
+                        row(Text(project, role="body"), Badge(str(count), variant="neutral").build(), spacing=8),
+                        ProgressBar(count, maximum=max_open, label=f"{project} open tasks").build(),
+                        spacing=4,
+                    )
+                    for project, count in by_project
                 ),
-                variant="outlined",
-                padding=16,
-            ).build(),
-        ]
+            ),
+            variant="outlined",
+            padding=16,
+            spacing=10,
+        ).build()
+        chart_cards = [priority_summary, project_summary]
         for card in chart_cards:
             card.weight = 1.0
             card.flex_basis = 0
@@ -414,27 +410,27 @@ class YuktaraFlow(Composable):
         )
 
         detail = self._task_detail(selected_task, patch_task, set_notice)
-        split = SplitPane(list_panel, detail, ratio=0.64, height=450).build()
+        task_workspace = column(list_panel, detail, spacing=12)
 
         form = Card((
             Text("Add a task", role="title"),
             row(
                 TextField(title_draft.value, placeholder="What needs to get done?", width=300, on_change=lambda value: setattr(title_draft, "value", value), on_submit=add_task).build(),
-                Combobox(projects, value=project_draft.value, placeholder="Project", width=200, on_change=lambda value: setattr(project_draft, "value", value)).build(),
+                TextField(project_draft.value, placeholder="Project", width=200, on_change=lambda value: setattr(project_draft, "value", value)).build(),
                 Dropdown(PRIORITIES, value=priority_draft.value, width=150, on_change=lambda value: setattr(priority_draft, "value", value)).build(),
                 DatePicker(value=due_draft.value, placeholder="Due date", on_change=lambda value: setattr(due_draft, "value", value.isoformat()), width=220).build(),
                 Button("Add task", variant="primary", icon="plus", on_click=add_task).build(),
                 spacing=8,
                 wrap=True,
             ),
-            TagInput(tags_draft.value, placeholder="Add an optional tag", width=300, on_change=lambda value: setattr(tags_draft, "value", value)).build(),
+            TextField(tags_draft.value, placeholder="Tags (comma-separated)", width=300, on_change=lambda value: setattr(tags_draft, "value", value)).build(),
             TextArea(notes_draft.value, placeholder="Optional notes", width=600, height=80, on_change=lambda value: setattr(notes_draft, "value", value)).build(),
         ), variant="outlined", padding=16)
         return column(
             Text("Tasks", role="headline"),
             Text("Search, filter, edit, and complete your work. Changes save automatically.", role="body"),
             *([feedback] if feedback else []),
-            split,
+            task_workspace,
             form,
             width="100%",
             padding=20,
@@ -446,7 +442,7 @@ class YuktaraFlow(Composable):
             return Card((
                 Text("Task details", role="title"),
                 Text("Choose a task to review its notes and update its status.", role="body"),
-                MarkdownView("**Tip:** Use the search field to find work by title, project, or tag.").build(),
+                Text("Use the search field to find work by title, project, or tag.", role="body"),
             ), variant="filled", padding=18)
         return Card((
             Text("Task details", role="title"),
@@ -460,7 +456,7 @@ class YuktaraFlow(Composable):
 
     def _projects_page(self, tasks, projects, accent, feedback):
         project_nodes = []
-        for index, project in enumerate(projects):
+        for project in projects:
             members = [task for task in tasks if task.project == project]
             done = sum(task.status == "Done" for task in members)
             progress = round(100 * done / max(1, len(members)))
@@ -468,7 +464,6 @@ class YuktaraFlow(Composable):
                 row(Icon("folder", label=f"{project} project").build(), Text(project, role="title"), Badge(f"{len(members)} tasks", variant="primary").build(), spacing=8),
                 Text(f"{done} complete  ·  {len(members) - done} remaining", role="caption"),
                 ProgressBar(progress, label=f"{project} completion").build(),
-                Sparkline(tuple(1 if task.status == "Done" else 0 for task in members) or (0,), color=PROJECT_COLORS[index % len(PROJECT_COLORS)]).build(),
             ), variant="outlined", padding=18, spacing=8))
         table = DataTable(
             ("Project", "Tasks", "Complete", "Open"),
@@ -477,7 +472,6 @@ class YuktaraFlow(Composable):
                    sum(task.project == project and task.status == "Done" for task in tasks),
                    sum(task.project == project and task.status != "Done" for task in tasks))
                   for project in projects),
-            sortable=True,
         ).build()
         project_summary = column(
             *project_nodes,
@@ -503,10 +497,23 @@ class YuktaraFlow(Composable):
             Text("Tune the planner's accent, task density, and your usual start time.", role="body"),
             *([feedback] if feedback else []),
             Card((
-                ColorPicker(color=accent.value, on_change=lambda value: setattr(accent, "value", value)).build(),
+                Text("Accent color", role="label"),
+                row(
+                    Button("Blue", variant="primary", on_click=lambda _e=None: setattr(accent, "value", 0xFF4169E1)).build(),
+                    Button("Green", variant="outline", on_click=lambda _e=None: setattr(accent, "value", 0xFF19A974)).build(),
+                    Button("Amber", variant="outline", on_click=lambda _e=None: setattr(accent, "value", 0xFFE08A22)).build(),
+                    spacing=8,
+                    wrap=True,
+                ),
                 Switch("Compact task cards", checked=compact.value, on_change=lambda value: setattr(compact, "value", value)).build(),
                 Text("Usual workday start", role="label"),
-                TimePicker(hour=workday_start.value[0], minute=workday_start.value[1], on_change=lambda hour, minute: setattr(workday_start, "value", (hour, minute))).build(),
+                Dropdown(
+                    ("08:00", "09:00", "10:00", "11:00"),
+                    value=f"{workday_start.value[0]:02d}:{workday_start.value[1]:02d}",
+                    on_change=lambda value: setattr(
+                        workday_start, "value", tuple(map(int, value.split(":")))
+                    ),
+                ).build(),
                 Text("Workspace type", role="label"),
                 RadioGroup(("Personal", "Studio", "Team"), value=workspace_type.value,
                            on_change=lambda value: setattr(workspace_type, "value", value)).build(),
