@@ -11,8 +11,12 @@ on:
 
 jobs:
   test:
-    name: Workspace checks
-    runs-on: ubuntu-latest
+    name: Workspace checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Install stable Rust
