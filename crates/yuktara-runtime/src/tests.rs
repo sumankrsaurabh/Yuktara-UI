@@ -118,4 +118,48 @@ fn multiple_state_changes_coalesce_to_one_rebuild() {
     state.set(3);
     runtime.render_frame().unwrap();
     assert_eq!(*builds.lock().unwrap(), 2);
+
+#[test]
+fn worker_thread_state_updates_are_flushed_on_ui_thread() {
+    let state = State::new(0_u32);
+    let builds = Arc::new(Mutex::new(0));
+    let build_count = Arc::clone(&builds);
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        move || {
+            *build_count.lock().unwrap() += 1;
+            root()
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.watch(&state);
+    runtime.render_frame().unwrap();
+    let worker_state = state.clone();
+    std::thread::spawn(move || worker_state.set(10)).join().unwrap();
+    runtime.render_frame().unwrap();
+    assert_eq!(*builds.lock().unwrap(), 2);
+}
+
+#[test]
+fn shutdown_cancels_state_subscriptions() {
+    let state = State::new(0_u32);
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        root,
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.watch(&state);
+    runtime.render_frame().unwrap();
+    runtime.shutdown();
+    state.set(1);
+    assert_eq!(runtime.scheduler_pending(), 0);
+    assert!(runtime.root().is_none());
+}
+
 }
