@@ -1,0 +1,378 @@
+//! First desktop host adapter, built on stable winit 0.30.
+//!
+//! The host emits Yuktara-owned events and exposes the native window handle
+//! through an Arc so renderer adapters can create GPU surfaces without making
+//! the runtime depend on winit.
+
+use std::sync::Arc;
+
+use yuktara_core::{Point, Size, UiScale};
+use yuktara_platform::{
+    DisplayInfo, ImeEvent, InputEvent, Key, KeyCode, LifecycleEvent, Modifiers,
+    PlatformCapabilities, PointerButton, PointerEvent, PointerId, PointerKind,
+    ScrollDelta, WindowEvent as PlatformWindowEvent,
+};
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{
+    ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent,
+};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey, PhysicalKey};
+use winit::window::{Window, WindowId};
+
+/// Events emitted by the desktop host.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HostEvent {
+    /// Normalized user input.
+    Input(InputEvent),
+    /// Window lifecycle or display metrics.
+    Window(PlatformWindowEvent),
+    /// Application lifecycle.
+    Lifecycle(LifecycleEvent),
+    /// Native close was requested.
+    CloseRequested,
+    /// Host asks the framework to render a frame.
+    RedrawRequested,
+}
+
+/// Desktop host configuration.
+#[derive(Debug, Clone)]
+pub struct WinitHost {
+    title: String,
+    initial_size: Size,
+}
+
+impl WinitHost {
+    /// Creates a host with a title and initial logical window dimensions.
+    #[must_use]
+    pub fn new(title: impl Into<String>, initial_size: Size) -> Self {
+        Self { title: title.into(), initial_size }
+    }
+
+    /// Returns the capabilities of this desktop host.
+    #[must_use]
+    pub const fn capabilities() -> PlatformCapabilities {
+        PlatformCapabilities {
+            multiple_windows: true,
+            pointer_hover: true,
+            clipboard: false,
+            file_dialogs: false,
+            file_drop: true,
+            hardware_keyboard: true,
+            stylus: false,
+            accessibility: false,
+            background_rendering: true,
+            resizable_windows: true,
+        }
+    }
+
+    /// Runs the native event loop.
+    ///
+    /// The callback receives normalized events and a shared native window
+    /// handle. Clone the Arc if a renderer needs to retain it for surface
+    /// creation. The event loop exits automatically on native close request.
+    pub fn run(
+        self,
+        callback: impl FnMut(HostEvent, &Arc<Window>) + 'static,
+    ) -> Result<(), HostError> {
+        let event_loop = EventLoop::new().map_err(|error| HostError::EventLoop(error.to_string()))?;
+        event_loop.set_control_flow(ControlFlow::Wait);
+        let mut app = WinitApplication {
+            title: self.title,
+            initial_size: self.initial_size,
+            window: None,
+            callback: Box::new(callback),
+            modifiers: ModifiersState::empty(),
+            cursor: Point::default(),
+            buttons: 0,
+            create_error: None,
+        };
+        event_loop.run_app(&mut app).map_err(|error| HostError::EventLoop(error.to_string()))?;
+        if let Some(error) = app.create_error {
+            return Err(HostError::WindowCreation(error));
+        }
+        Ok(())
+    }
+}
+
+/// Errors raised while creating or running the desktop host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostError {
+    /// Event loop initialization or execution failed.
+    EventLoop(String),
+    /// Native window creation failed.
+    WindowCreation(String),
+}
+
+type HostCallback = Box<dyn FnMut(HostEvent, &Arc<Window>)>;
+
+struct WinitApplication {
+    title: String,
+    initial_size: Size,
+    window: Option<Arc<Window>>,
+    callback: HostCallback,
+    modifiers: ModifiersState,
+    cursor: Point,
+    buttons: u32,
+    create_error: Option<String>,
+}
+
+impl WinitApplication {
+    fn emit(&mut self, event: HostEvent) {
+        if let Some(window) = &self.window {
+            (self.callback)(event, window);
+        }
+    }
+
+    fn scale(&self) -> UiScale {
+        UiScale::new(self.window.as_ref().map_or(1.0, |window| window.scale_factor() as f32))
+    }
+
+    fn logical_position(&self, position: PhysicalPosition<f64>) -> Point {
+        let scale = self.scale();
+        Point::new(scale.to_logical(position.x as f32), scale.to_logical(position.y as f32))
+    }
+
+    fn modifiers(&self) -> Modifiers {
+        Modifiers {
+            shift: self.modifiers.shift_key(),
+            control: self.modifiers.control_key(),
+            alt: self.modifiers.alt_key(),
+            meta: self.modifiers.super_key(),
+            caps_lock: false,
+            num_lock: false,
+        }
+    }
+
+    fn pointer_event(&self, button: Option<PointerButton>) -> PointerEvent {
+        PointerEvent {
+            id: PointerId(0),
+            kind: PointerKind::Mouse,
+            position: self.cursor,
+            button,
+            buttons: self.buttons,
+            pressure: None,
+            tilt_x: None,
+            tilt_y: None,
+            modifiers: self.modifiers(),
+        }
+    }
+}
+
+impl ApplicationHandler for WinitApplication {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() { return; }
+        let attributes = Window::default_attributes()
+            .with_title(self.title.clone())
+            .with_inner_size(LogicalSize::new(
+                f64::from(self.initial_size.width),
+                f64::from(self.initial_size.height),
+            ));
+        match event_loop.create_window(attributes) {
+            Ok(window) => {
+                self.window = Some(Arc::new(window));
+                self.emit(HostEvent::Window(PlatformWindowEvent::Created { window_id: 1 }));
+                self.emit(HostEvent::Lifecycle(LifecycleEvent::Resumed));
+            }
+            Err(error) => {
+                self.create_error = Some(error.to_string());
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
+        let Some(window) = self.window.as_ref() else { return; };
+        if window.id() != window_id { return; }
+
+        match event {
+            WindowEvent::CloseRequested => {
+                self.emit(HostEvent::CloseRequested);
+                self.emit(HostEvent::Window(PlatformWindowEvent::Destroyed { window_id: 1 }));
+                self.emit(HostEvent::Lifecycle(LifecycleEvent::Exiting));
+                event_loop.exit();
+            }
+            WindowEvent::Resized(size) => {
+                let scale = self.scale();
+                self.emit(HostEvent::Window(PlatformWindowEvent::Resized {
+                    window_id: 1,
+                    logical_size: Size::new(
+                        scale.to_logical(size.width as f32),
+                        scale.to_logical(size.height as f32),
+                    ),
+                }));
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                if let Some(window) = &self.window {
+                    let size = window.inner_size();
+                    let scale = self.scale();
+                    let mut display = DisplayInfo::new(
+                        0,
+                        Size::new(
+                            scale.to_logical(size.width as f32),
+                            scale.to_logical(size.height as f32),
+                        ),
+                        scale,
+                    );
+                    display.primary = true;
+                    self.emit(HostEvent::Window(PlatformWindowEvent::DisplayChanged {
+                        window_id: 1,
+                        display,
+                    }));
+                    self.emit(HostEvent::Window(PlatformWindowEvent::SurfaceInvalidated { window_id: 1 }));
+                }
+            }
+            WindowEvent::Focused(focused) => {
+                self.emit(HostEvent::Window(PlatformWindowEvent::FocusChanged {
+                    window_id: 1, focused,
+                }));
+                if !focused {
+                    self.emit(HostEvent::Lifecycle(LifecycleEvent::Paused));
+                } else {
+                    self.emit(HostEvent::Lifecycle(LifecycleEvent::Resumed));
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = self.logical_position(position);
+                let pointer = self.pointer_event(None);
+                self.emit(HostEvent::Input(InputEvent::PointerMove(pointer)));
+            }
+            WindowEvent::CursorEntered { .. } => {
+                self.emit(HostEvent::Input(InputEvent::PointerEnter {
+                    id: PointerId(0), kind: PointerKind::Mouse,
+                }));
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.emit(HostEvent::Input(InputEvent::PointerLeave {
+                    id: PointerId(0), kind: PointerKind::Mouse,
+                }));
+            }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers.state();
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = map_mouse_button(button);
+                let mask = button_mask(button);
+                if state == ElementState::Pressed {
+                    self.buttons |= mask;
+                } else {
+                    self.buttons &= !mask;
+                }
+                let pointer = self.pointer_event(Some(button));
+                let event = if state == ElementState::Pressed {
+                    InputEvent::PointerDown(pointer)
+                } else {
+                    InputEvent::PointerUp(pointer)
+                };
+                self.emit(HostEvent::Input(event));
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let scale = self.scale();
+                let delta = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => ScrollDelta::Lines { x, y },
+                    MouseScrollDelta::PixelDelta(position) => ScrollDelta::Pixels {
+                        x: scale.to_logical(position.x as f32),
+                        y: scale.to_logical(position.y as f32),
+                    },
+                };
+                self.emit(HostEvent::Input(InputEvent::Scroll {
+                    position: self.cursor,
+                    delta,
+                    modifiers: self.modifiers(),
+                }));
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+                let code = map_physical_key(event.physical_key);
+                let key = map_logical_key(event.logical_key.as_ref());
+                let modifiers = self.modifiers();
+                let normalized = if event.state == ElementState::Pressed {
+                    InputEvent::KeyDown { code, key, repeat: event.repeat, modifiers }
+                } else {
+                    InputEvent::KeyUp { code, key, modifiers }
+                };
+                self.emit(HostEvent::Input(normalized));
+                if event.state == ElementState::Pressed {
+                    if let Some(text) = event.text {
+                        if !text.is_empty() {
+                            self.emit(HostEvent::Input(InputEvent::TextInput(text.to_string())));
+                        }
+                    }
+                }
+            }
+            WindowEvent::KeyboardInput { is_synthetic: true, .. } => {}
+            WindowEvent::Ime(ime) => match ime {
+                Ime::Preedit(text, _) => self.emit(HostEvent::Input(InputEvent::Ime(
+                    ImeEvent::Preedit { text, selection: None },
+                ))),
+                Ime::Commit(text) => self.emit(HostEvent::Input(InputEvent::Ime(ImeEvent::Commit(text)))),
+                Ime::Disabled => self.emit(HostEvent::Input(InputEvent::Ime(ImeEvent::Cancel))),
+                Ime::Enabled => {}
+            },
+            WindowEvent::RedrawRequested => self.emit(HostEvent::RedrawRequested),
+            WindowEvent::DroppedFile(_) => {}
+            _ => {}
+        }
+    }
+}
+
+fn map_mouse_button(button: MouseButton) -> PointerButton {
+    match button {
+        MouseButton::Left => PointerButton::Primary,
+        MouseButton::Right => PointerButton::Secondary,
+        MouseButton::Middle => PointerButton::Middle,
+        MouseButton::Back => PointerButton::Auxiliary(1),
+        MouseButton::Forward => PointerButton::Auxiliary(2),
+        MouseButton::Other(value) => PointerButton::Auxiliary(value.min(u16::from(u8::MAX)) as u8),
+    }
+}
+
+fn button_mask(button: PointerButton) -> u32 {
+    match button {
+        PointerButton::Primary => 1,
+        PointerButton::Secondary => 2,
+        PointerButton::Middle => 4,
+        PointerButton::Auxiliary(index) => 1_u32.checked_shl(u32::from(index) + 2).unwrap_or(0),
+    }
+}
+
+fn map_physical_key(key: PhysicalKey) -> KeyCode {
+    // Hash the upstream symbolic key name, never the compiler's enum discriminant.
+    let name = format!("{key:?}");
+    let mut hash = 0x811c_9dc5_u32;
+    for byte in name.bytes() {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    KeyCode(hash)
+}
+
+fn map_logical_key(key: WinitKey<&str>) -> Key {
+    match key {
+        WinitKey::Character(value) => Key::Character(value.to_owned()),
+        WinitKey::Named(named) => match named {
+            NamedKey::Escape => Key::Escape,
+            NamedKey::Enter => Key::Enter,
+            NamedKey::Tab => Key::Tab,
+            NamedKey::Backspace => Key::Backspace,
+            NamedKey::Delete => Key::Delete,
+            NamedKey::Insert => Key::Insert,
+            NamedKey::Space => Key::Space,
+            NamedKey::ArrowUp => Key::ArrowUp,
+            NamedKey::ArrowDown => Key::ArrowDown,
+            NamedKey::ArrowLeft => Key::ArrowLeft,
+            NamedKey::ArrowRight => Key::ArrowRight,
+            NamedKey::Home => Key::Home,
+            NamedKey::End => Key::End,
+            NamedKey::PageUp => Key::PageUp,
+            NamedKey::PageDown => Key::PageDown,
+            _ => {
+                let name = format!("{named:?}");
+                name.strip_prefix('F')
+                    .and_then(|number| number.parse::<u8>().ok())
+                    .map_or(Key::Unidentified, Key::Function)
+            }
+        },
+        WinitKey::Dead(_) | WinitKey::Unidentified(_) => Key::Unidentified,
+    }
+}
