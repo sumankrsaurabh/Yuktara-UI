@@ -1,0 +1,16 @@
+[package]
+name = "yuktara-renderer-cpu"
+description = "Deterministic CPU raster renderer and software fallback for Yuktara UI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+yuktara-core = { path = "../yuktara-core" }
+yuktara-renderer = { path = "../yuktara-renderer" }
+
+[lints]
+workspace = true
