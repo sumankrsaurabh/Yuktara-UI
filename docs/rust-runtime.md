@@ -7,7 +7,7 @@ This milestone introduces the first executable reactive runtime layer in the Rus
 - `yuktara-core`: logical geometry and stable retained-node identities.
 - `yuktara-layout`: backend-independent measurement and arrangement primitives.
 - `yuktara-renderer`: immutable scene commands and renderer contract.
-- `yuktara-runtime`: observable state, cancellable subscriptions, keyed task scheduling, UI-thread ownership, frame composition, layout and renderer submission.
+- `yuktara-runtime`: observable state, cancellable subscriptions, keyed task scheduling, UI-thread ownership, persistent remember slots, stable-ID retained-tree reconciliation, frame composition, layout and renderer submission.
 
 ## Runtime flow
 
@@ -25,7 +25,7 @@ This milestone introduces the first executable reactive runtime layer in the Rus
 - State notifications run outside the state mutex.
 - Subscription handles cancel automatically on drop.
 - Scheduler tasks are coalesced by key; UI work must be flushed on the bound thread.
-- The runtime currently uses a framework-provided scene painter. It does not yet provide the final declarative Rust DSL, automatic keyed node reconciliation, effects/remember slots, coroutine dispatchers, or the full animation clock.
+- The runtime currently uses a framework-provided scene painter. It provides positional `remember` slots and stable-NodeId tree reconciliation, but does not yet provide the final declarative Rust DSL, effects/disposal scopes, coroutine dispatchers, or the full animation clock.
 - The initial layout engine is a baseline. It is not yet feature-equivalent to the Python engine's grid, wrap, intrinsic text, adaptive breakpoint, scrolling, clipping, and advanced constraints.
 
 ## Validation
