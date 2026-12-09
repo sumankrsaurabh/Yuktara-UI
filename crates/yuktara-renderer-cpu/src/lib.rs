@@ -5,6 +5,7 @@
 //! scenes are logical pixels; the renderer rasterizes to physical pixels.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use yuktara_core::{Point, Rect, Size};
 use yuktara_renderer::{
@@ -49,7 +50,7 @@ pub struct CpuRenderer {
     height: usize,
     max_pixels: usize,
     pixels: Vec<u8>,
-    images: HashMap<ResourceId, CpuImage>,
+    images: HashMap<ResourceId, Arc<CpuImage>>,
 }
 
 impl Default for CpuRenderer {
@@ -96,7 +97,7 @@ impl CpuRenderer {
 
     /// Registers or replaces an image resource.
     pub fn register_image(&mut self, id: ResourceId, image: CpuImage) {
-        self.images.insert(id, image);
+        self.images.insert(id, Arc::new(image));
     }
 
     /// Removes an image resource.
@@ -227,7 +228,7 @@ impl CpuRenderer {
     }
 
     fn draw_image(&mut self, id: ResourceId, destination: Rect, opacity: f32, clip: Rect) -> Result<(), RenderError> {
-        let image = self.images.get(&id).cloned().ok_or(RenderError::MissingResource(id))?;
+        let image = Arc::clone(self.images.get(&id).ok_or(RenderError::MissingResource(id))?);
         let Some((x0, y0, x1, y1)) = self.raster_bounds(destination, clip) else { return Ok(()); };
         let scale = valid_scale(self.frame.scale_factor);
         for y in y0..y1 {
