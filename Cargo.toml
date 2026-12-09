@@ -8,6 +8,7 @@ members = [
     "crates/yuktara-runtime",
     "crates/yuktara-platform",
     "crates/yuktara-host-winit",
+    "crates/kavryn-python",
 ]
 
 [workspace.package]

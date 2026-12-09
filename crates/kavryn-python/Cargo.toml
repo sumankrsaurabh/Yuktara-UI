@@ -1,0 +1,25 @@
+[package]
+name = "kavryn-python"
+description = "PyO3 bridge for the Kavryn Python UI API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_native"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+pyo3 = "0.30.1"
+yuktara-core = { path = "../yuktara-core" }
+yuktara-layout = { path = "../yuktara-layout" }
+
+[lints]
+workspace = true

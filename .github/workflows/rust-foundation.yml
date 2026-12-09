@@ -1,13 +1,15 @@
-name: Rust foundation
+name: Rust foundation # includes Kavryn Python and Rust checks
 
 on:
   push:
     branches:
       - rust/migration-foundation
+      - feat/kavryn-compose-foundation
   pull_request:
     branches:
       - main
       - rust/migration-foundation
+      - feat/kavryn-compose-foundation
 
 jobs:
   test:
@@ -29,3 +31,29 @@ jobs:
         run: cargo test --workspace --all-targets
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets
+      - name: Install Maturin
+        run: python -m pip install maturin
+      - name: Build PyO3 wheel
+        working-directory: crates/kavryn-python
+        run: maturin build --release --out dist --interpreter python
+      - name: Install Kavryn Python facade
+        run: python -m pip install -e .
+      - name: Install and smoke-test PyO3 wheel
+        run: python -c "import glob, subprocess, sys; wheels = glob.glob('crates/kavryn-python/dist/*.whl'); assert wheels, 'No wheel was built'; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]]); import kavryn; assert kavryn.native_engine_available(), kavryn.native_engine_name(); assert kavryn.snap_to_pixel(10.24, 2.0) == 10.0; assert kavryn.native_layout_column([(40, 20), (60, 30)], width=200, height=120, gap=8, padding=12) == [(12.0, 12.0, 176.0, 20.0), (12.0, 40.0, 176.0, 30.0)]"
+
+  python-api:
+    name: Python facade smoke tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package and test tools
+        run: python -m pip install -e ".[dev]"
+      - name: Test Kavryn API
+        run: python -m pytest -q tests/test_kavryn_api.py

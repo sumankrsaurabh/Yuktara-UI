@@ -64,7 +64,7 @@ yuktara-ui = "yuktara_ui.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["yuktara_ui*", "yuktara*"]
+include = ["yuktara_ui*", "yuktara*", "kavryn*"]
 
 [tool.setuptools.package-data]
 yuktara_ui = [
