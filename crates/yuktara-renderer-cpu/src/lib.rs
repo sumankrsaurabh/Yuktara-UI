@@ -16,6 +16,9 @@ use yuktara_renderer::{
 /// Maximum default CPU framebuffer allocation, in pixels.
 pub const DEFAULT_MAX_PIXELS: usize = 16_777_216;
 
+/// Maximum nested rectangular clips accepted in a single scene.
+pub const MAX_CLIP_DEPTH: usize = 256;
+
 /// An immutable straight-alpha sRGBA image resource.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CpuImage {
@@ -103,6 +106,53 @@ impl CpuRenderer {
     /// Removes an image resource.
     pub fn remove_image(&mut self, id: ResourceId) -> bool {
         self.images.remove(&id).is_some()
+    }
+
+    fn validate_scene(&self, scene: &Scene) -> Result<(), RenderError> {
+        let mut depth = 0_usize;
+        for command in &scene.commands {
+            match command {
+                DrawCommand::FillRect { rect, .. }
+                | DrawCommand::FillRoundedRect { rect, .. }
+                | DrawCommand::StrokeRect { rect, .. } => validate_rect(*rect)?,
+                DrawCommand::FillRoundedRect { radius, .. } => validate_non_negative(*radius, "rounded rectangle radius")?,
+                DrawCommand::StrokeRect { width, .. } => validate_non_negative(*width, "stroke width")?,
+                DrawCommand::Line { from, to, width, .. } => {
+                    for coordinate in [from.0, from.1, to.0, to.1] {
+                        if !coordinate.is_finite() {
+                            return Err(RenderError::Backend("line coordinates must be finite".to_owned()));
+                        }
+                    }
+                    validate_non_negative(*width, "line width")?;
+                }
+                DrawCommand::Image { resource, destination, opacity } => {
+                    validate_rect(*destination)?;
+                    if !opacity.is_finite() {
+                        return Err(RenderError::Backend("image opacity must be finite".to_owned()));
+                    }
+                    if !self.images.contains_key(resource) {
+                        return Err(RenderError::MissingResource(*resource));
+                    }
+                }
+                DrawCommand::PushClip { rect } => {
+                    validate_rect(*rect)?;
+                    depth += 1;
+                    if depth > MAX_CLIP_DEPTH {
+                        return Err(RenderError::Backend("scene exceeded maximum clip nesting".to_owned()));
+                    }
+                }
+                DrawCommand::PopClip => {
+                    if depth == 0 {
+                        return Err(RenderError::Backend("scene popped the root clip".to_owned()));
+                    }
+                    depth -= 1;
+                }
+            }
+        }
+        if depth != 0 {
+            return Err(RenderError::Backend("scene ended with unbalanced clip stack".to_owned()));
+        }
+        Ok(())
     }
 
     fn viewport(&self) -> Rect {
@@ -274,6 +324,8 @@ impl Renderer for CpuRenderer {
     }
 
     fn resize(&mut self, frame: FrameInfo) -> Result<(), RenderError> {
+        finite_dimension(frame.logical_size.width)?;
+        finite_dimension(frame.logical_size.height)?;
         let width = finite_dimension(frame.physical_size.width)?;
         let height = finite_dimension(frame.physical_size.height)?;
         let pixels = width.checked_mul(height)
@@ -295,6 +347,7 @@ impl Renderer for CpuRenderer {
     }
 
     fn render(&mut self, scene: &Scene) -> Result<(), RenderError> {
+        self.validate_scene(scene)?;
         self.pixels.fill(0);
         let mut clips = vec![self.viewport()];
         for command in &scene.commands {
@@ -333,6 +386,25 @@ impl Renderer for CpuRenderer {
         }
         Ok(())
     }
+}
+
+fn validate_rect(rect: Rect) -> Result<(), RenderError> {
+    for value in [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height] {
+        if !value.is_finite() {
+            return Err(RenderError::Backend("rectangle coordinates and dimensions must be finite".to_owned()));
+        }
+    }
+    if rect.size.width < 0.0 || rect.size.height < 0.0 {
+        return Err(RenderError::Backend("rectangle dimensions cannot be negative".to_owned()));
+    }
+    Ok(())
+}
+
+fn validate_non_negative(value: f32, label: &str) -> Result<(), RenderError> {
+    if !value.is_finite() || value < 0.0 {
+        return Err(RenderError::Backend(format!("{label} must be finite and non-negative")));
+    }
+    Ok(())
 }
 
 fn finite_dimension(value: f32) -> Result<usize, RenderError> {
@@ -504,6 +576,55 @@ mod tests {
         });
         renderer.render(&scene).unwrap();
         assert_eq!(renderer.pixel(0, 0), Some([0, 255, 0, 128]));
+    }
+
+    #[test]
+    fn invalid_scene_is_rejected_before_framebuffer_is_modified() {
+        let mut renderer = CpuRenderer::new();
+        renderer.resize(frame(Size::new(2.0, 2.0), Size::new(2.0, 2.0), 1.0)).unwrap();
+        let mut valid = Scene::new();
+        valid.push(DrawCommand::FillRect {
+            rect: Rect::new(0.0, 0.0, 2.0, 2.0),
+            color: Color::rgba(1.0, 0.0, 0.0, 1.0),
+        });
+        renderer.render(&valid).unwrap();
+        let before = renderer.pixels().to_vec();
+
+        let mut invalid = Scene::new();
+        invalid.push(DrawCommand::FillRect {
+            rect: Rect::new(0.0, 0.0, 2.0, 2.0),
+            color: Color::rgba(0.0, 1.0, 0.0, 1.0),
+        });
+        invalid.push(DrawCommand::FillRect {
+            rect: Rect::new(f32::NAN, 0.0, 1.0, 1.0),
+            color: Color::rgba(1.0, 1.0, 1.0, 1.0),
+        });
+        assert!(renderer.render(&invalid).is_err());
+        assert_eq!(renderer.pixels(), before);
+    }
+
+    #[test]
+    fn excessive_clip_nesting_is_rejected() {
+        let mut renderer = CpuRenderer::new();
+        renderer.resize(frame(Size::new(1.0, 1.0), Size::new(1.0, 1.0), 1.0)).unwrap();
+        let mut scene = Scene::new();
+        for _ in 0..=MAX_CLIP_DEPTH {
+            scene.push(DrawCommand::PushClip { rect: Rect::new(0.0, 0.0, 1.0, 1.0) });
+        }
+        assert!(renderer.render(&scene).is_err());
+    }
+
+    #[test]
+    fn negative_or_non_finite_geometry_is_rejected() {
+        let mut renderer = CpuRenderer::new();
+        renderer.resize(frame(Size::new(2.0, 2.0), Size::new(2.0, 2.0), 1.0)).unwrap();
+        let mut scene = Scene::new();
+        scene.push(DrawCommand::StrokeRect {
+            rect: Rect::new(0.0, 0.0, 1.0, 1.0),
+            width: f32::INFINITY,
+            color: Color::rgba(1.0, 1.0, 1.0, 1.0),
+        });
+        assert!(renderer.render(&scene).is_err());
     }
 
     #[test]
