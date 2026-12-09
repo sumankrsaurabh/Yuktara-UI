@@ -366,7 +366,7 @@ impl ApplicationHandler<HostUserEvent> for WinitApplication {
                 Ime::Enabled => { self.ime_active = true; }
             },
             WindowEvent::Touch(touch) => {
-                let id = PointerId(touch.id);
+                let id = touch_pointer_id(touch.id);
                 let position = self.logical_position(touch.location);
                 let pointer = PointerEvent {
                     id,
@@ -392,6 +392,12 @@ impl ApplicationHandler<HostUserEvent> for WinitApplication {
             _ => {}
         }
     }
+}
+
+fn touch_pointer_id(native_id: u64) -> PointerId {
+    // Mouse uses ID 0. Reserve the high-bit namespace for touch contacts so
+    // a touch contact can never alias the desktop mouse pointer.
+    PointerId(native_id | (1_u64 << 63))
 }
 
 fn map_mouse_button(button: MouseButton) -> PointerButton {
@@ -585,6 +591,12 @@ mod tests {
         assert_eq!(map_logical_key(WinitKey::Character("क")), Key::Character("क".to_owned()));
         assert_eq!(map_logical_key(WinitKey::Named(NamedKey::Escape)), Key::Escape);
         assert_eq!(map_logical_key(WinitKey::Named(NamedKey::ArrowLeft)), Key::ArrowLeft);
+    }
+
+    #[test]
+    fn touch_ids_do_not_collide_with_mouse_pointer() {
+        assert_ne!(touch_pointer_id(0), PointerId(0));
+        assert_eq!(touch_pointer_id(17), touch_pointer_id(17));
     }
 
     #[test]
