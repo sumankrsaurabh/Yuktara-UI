@@ -12,7 +12,7 @@ Yuktara UI targets Windows, Linux, macOS first, with Android, iOS and Web planne
 
 ### Window and event loop
 
-Use **winit 0.30.13** as the first desktop-host prototype, behind a Yuktara-owned adapter. The initial `yuktara-host-winit` crate now creates a desktop window, exposes an `Arc<Window>` for renderer surface creation, and translates mouse, keyboard, scroll, modifier, focus, resize, DPI and IME events into Yuktara-owned contracts. It is the current stable 0.30 release in the upstream documentation. Do not adopt winit 0.31 beta in the production path yet.
+Use **winit 0.30.13** as the first desktop-host prototype, behind a Yuktara-owned adapter. The initial `yuktara-host-winit` crate now creates a desktop window, exposes an `Arc<Window>` for renderer surface creation, and translates mouse, touch, keyboard, scroll, modifier, focus, resize, DPI and IME events into Yuktara-owned contracts. It is the current stable 0.30 release in the upstream documentation. Do not adopt winit 0.31 beta in the production path yet.
 
 Keep SDL3 as a comparison candidate, not a required dependency. The current Rust SDL3 bindings are usable and expose SDL3, but their own docs report incomplete documentation coverage and ongoing migration work. Re-evaluate after a focused prototype measures IME, clipboard, drag/drop, multi-window lifecycle, high-DPI, Android/iOS/Web support and packaging.
 
