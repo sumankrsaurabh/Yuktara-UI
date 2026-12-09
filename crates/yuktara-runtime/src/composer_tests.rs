@@ -29,7 +29,7 @@ fn remember_reinitializes_when_slot_type_changes() {
 #[test]
 fn clear_releases_all_slots() {
     let mut composer = Composer::new();
-    composer.compose(|scope| { *scope.remember(|| vec![1, 2, 3]) });
+    composer.compose(|scope| { scope.remember(|| vec![1, 2, 3]).len() });
     assert_eq!(composer.slot_count(), 1);
     composer.clear();
     assert_eq!(composer.slot_count(), 0);
