@@ -154,6 +154,10 @@ where
     #[must_use]
     pub const fn node_count(&self) -> usize { self.last_node_count }
 
+    /// Returns the number of pending unique scheduler tasks.
+    #[must_use]
+    pub fn scheduler_pending(&self) -> usize { self.scheduler.pending_count() }
+
     /// Cancels subscriptions and pending invalidation work.
     pub fn shutdown(&mut self) {
         self.subscriptions.clear();
