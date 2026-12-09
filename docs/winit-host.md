@@ -12,15 +12,17 @@ use winit::window::Window;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     WinitHost::new("Yuktara UI", Size::new(1280.0, 800.0)).run(
-        |event, window: &Arc<Window>| match event {
+        |event, window: &Arc<Window>, host| match event {
             HostEvent::RedrawRequested => {
                 // Flush the Yuktara runtime and submit the current scene here.
                 // Renderer adapters can create a surface from this native window.
                 let _native_window = window;
+                let _host = host;
             }
             HostEvent::Input(input) => {
                 // Forward normalized input to UiRuntime::route_event.
                 let _input = input;
+                // Worker-thread state observers can clone `host` and call request_redraw().
             }
             HostEvent::Window(window_event) => {
                 // Forward resize/display changes to the runtime and renderer.
@@ -41,6 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 - Creates one resizable native window.
 - Uses wait-based event-loop scheduling; the framework should request redraws when dirty or when an animation clock requires a frame.
+- Exposes a cloneable thread-safe host handle. Worker threads can call `request_redraw()` to wake the sleeping event loop.
 - Exposes the native window as `Arc<Window>` for renderer surface creation.
 - Translates mouse movement/buttons, touch contacts, wheel/trackpad scroll, keyboard keys/modifiers, text input and IME preedit/commit into Yuktara platform events.
 - Reports resize, display scale changes, focus, surface invalidation and application lifecycle.
