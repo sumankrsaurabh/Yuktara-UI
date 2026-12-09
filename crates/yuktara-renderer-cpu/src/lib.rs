@@ -120,12 +120,16 @@ impl CpuRenderer {
     }
 
     fn blend(&mut self, x: usize, y: usize, color: Color, opacity: f32) {
-        let alpha = (color.a * opacity).clamp(0.0, 1.0);
+        let alpha = finite_channel(color.a) * finite_channel(opacity);
         if alpha <= 0.0 { return; }
         let offset = (y * self.width + x) * 4;
         let destination_alpha = f32::from(self.pixels[offset + 3]) / 255.0;
         let out_alpha = alpha + destination_alpha * (1.0 - alpha);
-        let source = [color.r, color.g, color.b];
+        let source = [
+            finite_channel(color.r),
+            finite_channel(color.g),
+            finite_channel(color.b),
+        ];
         for (channel, source_value) in source.into_iter().enumerate() {
             let destination = srgb_to_linear(f32::from(self.pixels[offset + channel]) / 255.0);
             let out = if out_alpha == 0.0 {
@@ -338,6 +342,10 @@ fn finite_dimension(value: f32) -> Result<usize, RenderError> {
     Ok(value.ceil() as usize)
 }
 
+fn finite_channel(value: f32) -> f32 {
+    if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 }
+}
+
 fn valid_scale(value: f32) -> f32 {
     if value.is_finite() && value > 0.0 { value } else { 1.0 }
 }
@@ -483,6 +491,19 @@ mod tests {
             origin: (0.0, 0.0), glyphs: Vec::new(), color: Color::rgba(1.0, 1.0, 1.0, 1.0),
         });
         assert_eq!(renderer.render(&scene), Err(RenderError::UnsupportedOperation("CPU glyph rasterization is not available yet")));
+    }
+
+    #[test]
+    fn alpha_compositing_preserves_transparency_and_sanitizes_invalid_channels() {
+        let mut renderer = CpuRenderer::new();
+        renderer.resize(frame(Size::new(1.0, 1.0), Size::new(1.0, 1.0), 1.0)).unwrap();
+        let mut scene = Scene::new();
+        scene.push(DrawCommand::FillRect {
+            rect: Rect::new(0.0, 0.0, 1.0, 1.0),
+            color: Color { r: f32::NAN, g: 1.0, b: -2.0, a: 0.5 },
+        });
+        renderer.render(&scene).unwrap();
+        assert_eq!(renderer.pixel(0, 0), Some([0, 255, 0, 128]));
     }
 
     #[test]
