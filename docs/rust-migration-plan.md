@@ -42,7 +42,7 @@ Start with a winit spike because it is a Rust-native low-level window/input foun
 - yuktara-layout: retained layout tree, measurement, arrangement, hit testing; Taffy adapter.
 - yuktara-runtime: lifecycle, reconciliation, state, scheduler, event routing.
 - yuktara-platform: normalized input, display, window lifecycle, IME and platform capability contracts.
-- yuktara-platform: windowing, display/DPI, input, clipboard, IME, drag-and-drop.
+- yuktara-host-* adapters: native windowing, display/DPI, clipboard, IME and drag-and-drop services.
 - yuktara-renderer: renderer contracts, scene recording, resources, CPU/GPU backends.
 - yuktara-text: shaping, paragraphs, font fallback, selection, caret, IME.
 - yuktara-animation: clocks, easing, springs, transitions, gestures.
