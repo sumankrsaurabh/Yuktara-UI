@@ -127,7 +127,10 @@ where
         self.scheduler.flush(10_000)?;
         if self.dirty.swap(false, Ordering::AcqRel) {
             let mut root = (self.builder)();
-            compute_layout(&mut root, self.viewport)?;
+            if let Err(error) = compute_layout(&mut root, self.viewport) {
+                self.dirty.store(true, Ordering::Release);
+                return Err(RuntimeError::Layout(error));
+            }
             self.last_node_count = count_nodes(&root);
             self.scene = (self.painter)(&root);
             self.root = Some(root);
