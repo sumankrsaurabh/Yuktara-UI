@@ -1,0 +1,17 @@
+[package]
+name = "yuktara-runtime"
+description = "Reactive application runtime and UI-thread scheduler for Yuktara UI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+yuktara-core = { path = "../yuktara-core" }
+yuktara-layout = { path = "../yuktara-layout" }
+yuktara-renderer = { path = "../yuktara-renderer" }
+
+[lints]
+workspace = true
