@@ -200,6 +200,45 @@ where
         self.event_router.set_focus_order(order);
     }
 
+    /// Registers a callback on an existing node and returns its stable handle.
+    pub fn add_event_handler(
+        &mut self,
+        node: NodeId,
+        kind: EventKind,
+        phase: EventPhase,
+        callback: impl for<'a> FnMut(&EventContext<'a>) -> EventControl + 'static,
+    ) -> Option<EventHandlerId> {
+        if !self.root.as_ref().is_some_and(|root| contains_node(root, node)) {
+            return None;
+        }
+        Some(self.event_dispatcher.add(node, kind, phase, callback))
+    }
+
+    /// Removes a previously registered callback.
+    pub fn remove_event_handler(&mut self, id: EventHandlerId) -> bool {
+        self.event_dispatcher.remove(id)
+    }
+
+    /// Resolves and dispatches an input event through capture, target and bubble phases.
+    pub fn dispatch_event(&mut self, event: &InputEvent) -> Option<DispatchResult> {
+        let route = self.route_event(event)?;
+        let result = self.event_dispatcher.dispatch(&route, event);
+        if !result.default_prevented {
+            if let InputEvent::KeyDown { key: Key::Tab, modifiers, .. } = event {
+                if let Some(root) = self.root.as_ref() {
+                    self.event_router.move_focus(root, modifiers.shift);
+                }
+            }
+        }
+        Some(result)
+    }
+
+    /// Returns the number of registered component event callbacks.
+    #[must_use]
+    pub fn event_handler_count(&self) -> usize {
+        self.event_dispatcher.handler_count()
+    }
+
     /// Returns the node currently holding keyboard focus.
     #[must_use]
     pub const fn focused_node(&self) -> Option<NodeId> {
