@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use yuktara_core::NodeId;
 use yuktara_layout::{LayoutNode, hit_test};
-use yuktara_platform::{InputEvent, Key, PointerId};
+use yuktara_platform::{InputEvent, PointerId};
 
 /// Resolved event target and its root-to-target propagation path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,10 +120,6 @@ impl EventRouter {
                         None
                     }
                 })
-            }
-            InputEvent::KeyDown { key: Key::Tab, modifiers, .. } => {
-                let target = self.move_focus(root, modifiers.shift)?;
-                build_route(root, target)
             }
             InputEvent::KeyDown { .. } | InputEvent::KeyUp { .. }
             | InputEvent::TextInput(_) | InputEvent::Ime(_) => {
@@ -241,21 +237,14 @@ mod tests {
     }
 
     #[test]
-    fn tab_and_shift_tab_move_focus_in_configured_order() {
+    fn explicit_focus_traversal_wraps_in_both_directions() {
         let root = tree();
         let mut router = EventRouter::new();
         router.set_focus_order(vec![NodeId(1), NodeId(2)]);
-        assert!(router.focus(&root, Some(NodeId(1))));
-        let tab = InputEvent::KeyDown {
-            code: KeyCode(9), key: Key::Tab, repeat: false,
-            modifiers: Modifiers::default(),
-        };
-        assert_eq!(router.route(&root, &tab).unwrap().target, NodeId(2));
-        let shift_tab = InputEvent::KeyDown {
-            code: KeyCode(9), key: Key::Tab, repeat: false,
-            modifiers: Modifiers { shift: true, ..Modifiers::default() },
-        };
-        assert_eq!(router.route(&root, &shift_tab).unwrap().target, NodeId(1));
+        assert_eq!(router.move_focus(&root, false), Some(NodeId(1)));
+        assert_eq!(router.move_focus(&root, false), Some(NodeId(2)));
+        assert_eq!(router.move_focus(&root, false), Some(NodeId(1)));
+        assert_eq!(router.move_focus(&root, true), Some(NodeId(2)));
     }
 
     #[test]
