@@ -205,8 +205,23 @@ impl ApplicationHandler<HostUserEvent> for WinitApplication {
             ));
         match event_loop.create_window(attributes) {
             Ok(window) => {
+                window.set_ime_allowed(true);
                 self.window = Some(Arc::new(window));
                 self.emit(HostEvent::Window(PlatformWindowEvent::Created { window_id: 1 }));
+                if let Some(window) = &self.window {
+                    let physical = window.inner_size();
+                    let scale = self.scale();
+                    let logical = Size::new(
+                        scale.to_logical(physical.width as f32),
+                        scale.to_logical(physical.height as f32),
+                    );
+                    let mut display = DisplayInfo::new(0, logical, scale);
+                    display.primary = true;
+                    self.emit(HostEvent::Window(PlatformWindowEvent::DisplayChanged {
+                        window_id: 1,
+                        display,
+                    }));
+                }
                 self.emit(HostEvent::Lifecycle(LifecycleEvent::Resumed));
             }
             Err(error) => {
