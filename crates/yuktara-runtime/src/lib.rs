@@ -2,6 +2,7 @@
 
 mod composer;
 mod event_router;
+mod event_dispatcher;
 mod reconcile;
 mod runtime;
 mod scheduler;
@@ -9,6 +10,7 @@ mod state;
 
 pub use composer::Composer;
 pub use event_router::{EventRoute, EventRouter};
+pub use event_dispatcher::{DispatchResult, EventControl, EventDispatcher, EventHandlerId, EventKind, EventPhase};
 pub use reconcile::{ReconcileError, ReconcileStats, reconcile};
 pub use runtime::{RuntimeError, UiRuntime};
 pub use scheduler::{ScheduleError, Scheduler};
