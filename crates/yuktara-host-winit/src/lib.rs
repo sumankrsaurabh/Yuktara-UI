@@ -297,9 +297,9 @@ impl ApplicationHandler for WinitApplication {
                 if event.state == ElementState::Pressed {
                     if !self.ime_active {
                         if let Some(text) = event.text {
-                        if !text.is_empty() {
-                            self.emit(HostEvent::Input(InputEvent::TextInput(text.to_string())));
-                        }
+                            if !text.is_empty() {
+                                self.emit(HostEvent::Input(InputEvent::TextInput(text.to_string())));
+                            }
                         }
                     }
                 }
