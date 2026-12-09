@@ -41,6 +41,7 @@ Start with a winit spike because it is a Rust-native low-level window/input foun
 - yuktara-core: IDs, geometry, colors, units, shared contracts.
 - yuktara-layout: retained layout tree, measurement, arrangement, hit testing; Taffy adapter.
 - yuktara-runtime: lifecycle, reconciliation, state, scheduler, event routing.
+- yuktara-platform: normalized input, display, window lifecycle, IME and platform capability contracts.
 - yuktara-platform: windowing, display/DPI, input, clipboard, IME, drag-and-drop.
 - yuktara-renderer: renderer contracts, scene recording, resources, CPU/GPU backends.
 - yuktara-text: shaping, paragraphs, font fallback, selection, caret, IME.
@@ -84,9 +85,10 @@ Implemented Rust crates:
 - `yuktara-core`: logical geometry, scale conversion and stable node IDs.
 - `yuktara-layout`: initial retained tree, logical sizing, row/column flow, alignment, spacing, padding and absolute positioning.
 - `yuktara-renderer`: backend-neutral scene commands, resource IDs, frame metrics, capability reporting and renderer trait.
-- `yuktara-runtime`: thread-safe observable state, cancellable subscriptions, keyed scheduler, UI-thread ownership, Compose-style remember slots, watched-state invalidation, frame build/layout/paint submission, resize and shutdown.
+- `yuktara-runtime`: thread-safe observable state, cancellable subscriptions, keyed scheduler, UI-thread ownership, Compose-style remember slots, stable-ID reconciliation, hit testing, focus traversal, pointer capture, watched-state invalidation, frame build/layout/paint submission, resize and shutdown.
+- `yuktara-platform`: normalized mouse/touch/stylus/keyboard/scroll/text/IME events, display scale and safe-area metrics, lifecycle events and explicit host capability flags.
 
-The GitHub Actions workspace pipeline currently passes cargo check, unit tests and Clippy for the foundation branch. The runtime is still a skeleton: keyed retained-tree reconciliation, full composition scopes/effects, event dispatch, animation clocks, text integration and the production platform host remain unimplemented. The Rust layout crate is not yet behavior-equivalent to the Python layout engine. No production renderer, window host, full component port, or platform parity is claimed.
+The GitHub Actions workspace pipeline currently passes cargo check, unit tests and Clippy for the foundation branch. The runtime is still an early foundation: handler registration and capture/bubble callback dispatch, full composition scopes/effects, animation clocks, text integration, concrete window/input adapters and the production platform host remain unimplemented. The Rust layout crate is not yet behavior-equivalent to the Python layout engine. No production renderer, window host, full component port, or platform parity is claimed.
 
 See [Rust runtime milestone](rust-runtime.md) for the implemented contracts and current limitations. The Python implementation remains untouched and is still the functional reference.
 
