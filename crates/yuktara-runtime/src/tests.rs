@@ -1,0 +1,121 @@
+use std::sync::{Arc, Mutex};
+use yuktara_core::{NodeId, Size, UiScale};
+use yuktara_layout::{LayoutNode, LayoutStyle};
+use yuktara_renderer::{FrameInfo, RenderError, Renderer, RendererCapabilities, Scene};
+use crate::{Scheduler, State, UiRuntime};
+
+#[derive(Default)]
+struct TestRenderer {
+    frames: Arc<Mutex<usize>>,
+    last_frame: Option<FrameInfo>,
+}
+
+impl Renderer for TestRenderer {
+    fn capabilities(&self) -> RendererCapabilities { RendererCapabilities::default() }
+    fn resize(&mut self, frame: FrameInfo) -> Result<(), RenderError> {
+        self.last_frame = Some(frame);
+        Ok(())
+    }
+    fn render(&mut self, _scene: &Scene) -> Result<(), RenderError> {
+        *self.frames.lock().unwrap() += 1;
+        Ok(())
+    }
+}
+
+fn root() -> LayoutNode {
+    LayoutNode::new(NodeId(1), LayoutStyle::default())
+}
+
+#[test]
+fn state_notifies_only_when_value_changes_and_drop_cancels() {
+    let state = State::new(1_u32);
+    let calls = Arc::new(Mutex::new(0));
+    let observed = Arc::clone(&calls);
+    let subscription = state.subscribe(move |_, _| *observed.lock().unwrap() += 1);
+    assert!(!state.set(1));
+    assert!(state.set(2));
+    assert_eq!(*calls.lock().unwrap(), 1);
+    drop(subscription);
+    state.set(3);
+    assert_eq!(*calls.lock().unwrap(), 1);
+}
+
+#[test]
+fn scheduler_coalesces_tasks_by_key_and_honors_batches() {
+    let scheduler = Scheduler::new();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let first = Arc::clone(&calls);
+    scheduler.schedule(7, move || first.lock().unwrap().push(1));
+    let second = Arc::clone(&calls);
+    scheduler.schedule(7, move || second.lock().unwrap().push(2));
+    scheduler.begin_batch();
+    assert_eq!(scheduler.flush(10).unwrap(), 0);
+    scheduler.end_batch().unwrap();
+    assert_eq!(scheduler.flush(10).unwrap(), 1);
+    assert_eq!(*calls.lock().unwrap(), vec![2]);
+}
+
+#[test]
+fn runtime_composes_lays_out_and_renders() {
+    let frames = Arc::new(Mutex::new(0));
+    let renderer = TestRenderer { frames: Arc::clone(&frames), last_frame: None };
+    let mut runtime = UiRuntime::new(
+        renderer,
+        root,
+        |_| Scene::new(),
+        Size::new(640.0, 480.0),
+        UiScale::new(2.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    assert_eq!(runtime.render_frame().unwrap(), 1);
+    assert_eq!(*frames.lock().unwrap(), 1);
+    assert_eq!(runtime.renderer().last_frame.unwrap().physical_size, Size::new(1280.0, 960.0));
+}
+
+#[test]
+fn watched_state_schedules_a_recomposition() {
+    let state = State::new(0_u32);
+    let builds = Arc::new(Mutex::new(0));
+    let build_count = Arc::clone(&builds);
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        move || {
+            *build_count.lock().unwrap() += 1;
+            root()
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.watch(&state);
+    runtime.render_frame().unwrap();
+    state.set(1);
+    runtime.render_frame().unwrap();
+    assert_eq!(*builds.lock().unwrap(), 2);
+}
+
+#[test]
+fn multiple_state_changes_coalesce_to_one_rebuild() {
+    let state = State::new(0_u32);
+    let builds = Arc::new(Mutex::new(0));
+    let build_count = Arc::clone(&builds);
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        move || {
+            *build_count.lock().unwrap() += 1;
+            root()
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.watch(&state);
+    runtime.render_frame().unwrap();
+    state.set(1);
+    state.set(2);
+    state.set(3);
+    runtime.render_frame().unwrap();
+    assert_eq!(*builds.lock().unwrap(), 2);
+}
