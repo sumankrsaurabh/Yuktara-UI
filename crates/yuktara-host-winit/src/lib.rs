@@ -406,3 +406,44 @@ fn map_logical_key(key: WinitKey<&str>) -> Key {
         WinitKey::Dead(_) | WinitKey::Unidentified(_) => Key::Unidentified,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winit::keyboard::{KeyCode as WinitKeyCode, PhysicalKey};
+
+    #[test]
+    fn desktop_capabilities_only_advertise_implemented_services() {
+        let capabilities = WinitHost::capabilities();
+        assert!(capabilities.pointer_hover);
+        assert!(capabilities.touch_input);
+        assert!(capabilities.hardware_keyboard);
+        assert!(capabilities.resizable_windows);
+        assert!(!capabilities.multiple_windows);
+        assert!(!capabilities.clipboard);
+        assert!(!capabilities.file_drop);
+        assert!(!capabilities.accessibility);
+    }
+
+    #[test]
+    fn physical_key_mapping_is_deterministic() {
+        let key = PhysicalKey::Code(WinitKeyCode::KeyA);
+        assert_eq!(map_physical_key(key), map_physical_key(key));
+        assert_ne!(map_physical_key(key), map_physical_key(PhysicalKey::Code(WinitKeyCode::KeyB)));
+    }
+
+    #[test]
+    fn logical_key_mapping_preserves_unicode_and_navigation() {
+        assert_eq!(map_logical_key(WinitKey::Character("क")), Key::Character("क".to_owned()));
+        assert_eq!(map_logical_key(WinitKey::Named(NamedKey::Escape)), Key::Escape);
+        assert_eq!(map_logical_key(WinitKey::Named(NamedKey::ArrowLeft)), Key::ArrowLeft);
+    }
+
+    #[test]
+    fn mouse_button_masks_do_not_overlap() {
+        let primary = map_mouse_button(MouseButton::Left);
+        let secondary = map_mouse_button(MouseButton::Right);
+        assert_eq!(button_mask(primary) & button_mask(secondary), 0);
+        assert_eq!(button_mask(primary), 1);
+    }
+}
