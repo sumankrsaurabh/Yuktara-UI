@@ -30,4 +30,4 @@ This milestone introduces the first executable reactive runtime layer in the Rus
 
 ## Validation
 
-The runtime tests cover state notification/cancellation, task coalescing and batching, initial composition/layout/render, scale conversion, and state-driven rebuild scheduling. Native window creation, capture/bubble callback execution, accessibility bridge actions, and real GPU rendering remain separate integration milestones.
+The runtime tests cover state notification/cancellation, task coalescing and batching, initial composition/layout/render, scale conversion, and state-driven rebuild scheduling. Accessibility bridge actions, full platform service adapters, and real GPU rendering remain separate integration milestones.
