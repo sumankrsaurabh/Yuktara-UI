@@ -102,7 +102,7 @@ fn multiple_state_changes_coalesce_to_one_rebuild() {
     let build_count = Arc::clone(&builds);
     let mut runtime = UiRuntime::new(
         TestRenderer::default(),
-        move || {
+        move |_| {
             *build_count.lock().unwrap() += 1;
             root()
         },
@@ -149,7 +149,7 @@ fn shutdown_cancels_state_subscriptions() {
     let state = State::new(0_u32);
     let mut runtime = UiRuntime::new(
         TestRenderer::default(),
-        root,
+        |_| root(),
         |_| Scene::new(),
         Size::new(100.0, 100.0),
         UiScale::new(1.0),
