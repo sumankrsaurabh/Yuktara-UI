@@ -15,7 +15,7 @@ use yuktara_platform::{
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{
-    ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent,
+    ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey, PhysicalKey};
@@ -56,6 +56,7 @@ impl WinitHost {
         PlatformCapabilities {
             multiple_windows: false,
             pointer_hover: true,
+            touch_input: true,
             clipboard: false,
             file_dialogs: false,
             file_drop: false,
@@ -316,6 +317,28 @@ impl ApplicationHandler for WinitApplication {
                 }
                 Ime::Enabled => { self.ime_active = true; }
             },
+            WindowEvent::Touch(touch) => {
+                let id = PointerId(touch.id);
+                let position = self.logical_position(touch.location);
+                let pointer = PointerEvent {
+                    id,
+                    kind: PointerKind::Touch,
+                    position,
+                    button: Some(PointerButton::Primary),
+                    buttons: if touch.phase == TouchPhase::Ended || touch.phase == TouchPhase::Cancelled { 0 } else { 1 },
+                    pressure: None,
+                    tilt_x: None,
+                    tilt_y: None,
+                    modifiers: self.modifiers(),
+                };
+                let normalized = match touch.phase {
+                    TouchPhase::Started => Some(InputEvent::PointerDown(pointer)),
+                    TouchPhase::Moved => Some(InputEvent::PointerMove(pointer)),
+                    TouchPhase::Ended => Some(InputEvent::PointerUp(pointer)),
+                    TouchPhase::Cancelled => Some(InputEvent::PointerCancel { id, kind: PointerKind::Touch }),
+                };
+                if let Some(event) = normalized { self.emit(HostEvent::Input(event)); }
+            }
             WindowEvent::RedrawRequested => self.emit(HostEvent::RedrawRequested),
             WindowEvent::DroppedFile(_) => {}
             _ => {}
