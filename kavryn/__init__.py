@@ -26,6 +26,13 @@ from yuktara_ui.native.reactivity.state import (
 )
 from yuktara_ui.native.widgets.text_input import TextField as _TextField
 
+try:
+    from ._native import engine_name as _engine_name
+    from ._native import snap_to_pixel as _snap_to_pixel
+except ImportError:
+    _engine_name = None
+    _snap_to_pixel = None
+
 T = TypeVar("T")
 
 # Friendly names for the first release of the API.
