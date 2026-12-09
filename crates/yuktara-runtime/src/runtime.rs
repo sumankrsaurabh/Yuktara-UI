@@ -200,6 +200,12 @@ where
         self.event_router.set_focus_order(order);
     }
 
+    /// Returns the node currently holding keyboard focus.
+    #[must_use]
+    pub const fn focused_node(&self) -> Option<NodeId> {
+        self.event_router.focused()
+    }
+
     /// Returns the renderer for host-specific diagnostics or resource loading.
     pub fn renderer(&self) -> &R { &self.renderer }
 
