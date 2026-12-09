@@ -25,9 +25,9 @@ This milestone introduces the first executable reactive runtime layer in the Rus
 - State notifications run outside the state mutex.
 - Subscription handles cancel automatically on drop.
 - Scheduler tasks are coalesced by key; UI work must be flushed on the bound thread.
-- The runtime currently uses a framework-provided scene painter. It provides positional `remember` slots and stable-NodeId tree reconciliation, but does not yet provide the final declarative Rust DSL, effects/disposal scopes, coroutine dispatchers, or the full animation clock.
+- The runtime currently uses a framework-provided scene painter. The platform crate defines normalized input contracts, and the runtime resolves events to retained-node routes with keyboard focus, tab traversal and pointer capture. Concrete winit/SDL3/mobile/browser adapters and component event callbacks are not yet implemented. It provides positional `remember` slots and stable-NodeId tree reconciliation, but does not yet provide the final declarative Rust DSL, effects/disposal scopes, coroutine dispatchers, or the full animation clock.
 - The initial layout engine is a baseline. It is not yet feature-equivalent to the Python engine's grid, wrap, intrinsic text, adaptive breakpoint, scrolling, clipping, and advanced constraints.
 
 ## Validation
 
-The runtime tests cover state notification/cancellation, task coalescing and batching, initial composition/layout/render, scale conversion, and state-driven rebuild scheduling. Desktop window creation and real GPU rendering remain separate integration milestones.
+The runtime tests cover state notification/cancellation, task coalescing and batching, initial composition/layout/render, scale conversion, and state-driven rebuild scheduling. Native window creation, capture/bubble callback execution, accessibility bridge actions, and real GPU rendering remain separate integration milestones.
