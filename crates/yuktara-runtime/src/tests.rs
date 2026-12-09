@@ -323,4 +323,48 @@ fn runtime_removes_handlers_when_nodes_leave_the_tree() {
     assert_eq!(runtime.event_handler_count(), 0);
 }
 
+
+#[test]
+fn tab_focus_is_default_action_and_can_be_prevented() {
+    use yuktara_core::Point;
+    use yuktara_layout::Position;
+    use yuktara_platform::{InputEvent, Key, KeyCode, Modifiers, PointerEvent, PointerId, PointerKind};
+    use crate::{EventControl, EventKind, EventPhase};
+
+    let mut runtime = UiRuntime::new(
+        TestRenderer::default(),
+        |_| {
+            let mut root = root();
+            let mut style = LayoutStyle::default();
+            style.position = Position::Absolute;
+            let mut child = LayoutNode::new(NodeId(2), style);
+            child.intrinsic_size = Size::new(40.0, 40.0);
+            root.push(child);
+            root
+        },
+        |_| Scene::new(),
+        Size::new(100.0, 100.0),
+        UiScale::new(1.0),
+    ).unwrap();
+    runtime.start().unwrap();
+    runtime.render_frame().unwrap();
+    runtime.set_focus_order(vec![NodeId(1), NodeId(2)]);
+    assert!(runtime.focus(Some(NodeId(1))));
+
+    let tab = InputEvent::KeyDown {
+        code: KeyCode(9), key: Key::Tab, repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    runtime.dispatch_event(&tab).unwrap();
+    assert_eq!(runtime.focused_node(), Some(NodeId(2)));
+
+    assert!(runtime.focus(Some(NodeId(1))));
+    runtime.add_event_handler(NodeId(1), EventKind::KeyDown, EventPhase::Target, |_| {
+        EventControl { stop_propagation: false, prevent_default: true }
+    }).unwrap();
+    let result = runtime.dispatch_event(&tab).unwrap();
+    assert!(result.default_prevented);
+    assert_eq!(runtime.focused_node(), Some(NodeId(1)));
+}
+
 }
