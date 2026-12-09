@@ -46,7 +46,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - Exposes a cloneable thread-safe host handle. Worker threads can call `request_redraw()` to wake the sleeping event loop.
 - Exposes the native window as `Arc<Window>` for renderer surface creation.
 - Translates mouse movement/buttons, touch contacts, wheel/trackpad scroll, keyboard keys/modifiers, text input and IME preedit/commit into Yuktara platform events.
-- Reports resize, display scale changes, focus, surface invalidation and application lifecycle.
+- Maps common physical keys to stable USB HID usage identifiers and keeps unknown native keys in a separate fallback namespace.
+- Reserves a separate pointer-ID namespace for touch contacts so a touch ID cannot collide with the mouse pointer.
+- Reports initial display metrics, resize, display scale changes, focus, surface invalidation and application lifecycle. Window focus loss is distinct from application suspension.
+- Enables native IME input and explicitly requests the first frame after window creation.
 - Reports only capabilities implemented by this host. Clipboard, file dialogs, file drop, multiple top-level windows, native accessibility and stylus are not advertised yet.
 
 ## Important limitations
