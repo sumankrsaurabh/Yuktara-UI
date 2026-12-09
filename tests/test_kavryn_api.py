@@ -9,6 +9,7 @@ from kavryn import (
     TextArea,
     TextField,
     mutable_state_of,
+    native_engine_available,
     remember_state,
 )
 from yuktara_ui.native.layout import LayoutNode
@@ -43,3 +44,7 @@ def test_remember_state_outside_composition_is_still_usable():
     assert state.value == "ready"
     state.value = "done"
     assert state.value == "done"
+
+
+def test_native_bridge_is_optional():
+    assert isinstance(native_engine_available(), bool)
