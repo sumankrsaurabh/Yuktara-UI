@@ -1,4 +1,4 @@
-name: Rust foundation
+name: Rust foundation # includes Kavryn Python and Rust checks
 
 on:
   push:
