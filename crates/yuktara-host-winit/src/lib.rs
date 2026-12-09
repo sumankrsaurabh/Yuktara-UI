@@ -195,6 +195,10 @@ impl ApplicationHandler<HostUserEvent> for WinitApplication {
         }
     }
 
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        self.emit(HostEvent::Lifecycle(LifecycleEvent::Paused));
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() { return; }
         let attributes = Window::default_attributes()
@@ -279,11 +283,6 @@ impl ApplicationHandler<HostUserEvent> for WinitApplication {
                 self.emit(HostEvent::Window(PlatformWindowEvent::FocusChanged {
                     window_id: 1, focused,
                 }));
-                if !focused {
-                    self.emit(HostEvent::Lifecycle(LifecycleEvent::Paused));
-                } else {
-                    self.emit(HostEvent::Lifecycle(LifecycleEvent::Resumed));
-                }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = self.logical_position(position);
