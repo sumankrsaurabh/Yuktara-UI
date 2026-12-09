@@ -10,6 +10,7 @@ from kavryn import (
     TextField,
     mutable_state_of,
     native_engine_available,
+    native_layout_column,
     remember_state,
 )
 from yuktara_ui.native.layout import LayoutNode
@@ -48,3 +49,11 @@ def test_remember_state_outside_composition_is_still_usable():
 
 def test_native_bridge_is_optional():
     assert isinstance(native_engine_available(), bool)
+
+
+def test_native_layout_helper_reports_missing_extension_cleanly():
+    if not native_engine_available():
+        import pytest
+
+        with pytest.raises(RuntimeError, match="optional Rust extension"):
+            native_layout_column([(40, 20)], width=200, height=100)
