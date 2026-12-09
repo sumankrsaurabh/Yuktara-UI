@@ -11,12 +11,13 @@ This milestone introduces the first executable reactive runtime layer in the Rus
 
 ## Runtime flow
 
-1. A platform host creates `UiRuntime` with a component-tree builder, scene painter, renderer, logical viewport and UI scale.
+1. A platform host creates `UiRuntime` with a component-tree builder that receives a persistent `Composer`, a scene painter, renderer, logical viewport and UI scale.
 2. The host calls `start()` on the UI thread.
 3. Application state is observed with `watch(&state)`. State can be updated from worker threads; callbacks enqueue a coalesced invalidation.
 4. The host calls `render_frame()` on the UI thread. Pending work is flushed, the tree is rebuilt only when dirty, layout is computed in logical pixels, a backend-neutral scene is generated, and the renderer receives the scene.
-5. On resize, the host calls `resize()` with the new logical viewport and scale factor.
-6. On shutdown, call `shutdown()` to cancel subscriptions and release the retained tree.
+5. `Composer::remember` preserves typed values by stable call order between rebuilds. Keep remember call order stable; conditional stateful branches should be split into their own composable functions.
+6. On resize, the host calls `resize()` with the new logical viewport and scale factor.
+7. On shutdown, call `shutdown()` to cancel subscriptions and release the retained tree.
 
 ## Deliberate constraints
 
