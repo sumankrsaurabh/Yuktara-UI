@@ -4,6 +4,7 @@ members = [
     "crates/yuktara-core",
     "crates/yuktara-layout",
     "crates/yuktara-renderer",
+    "crates/yuktara-renderer-cpu",
     "crates/yuktara-runtime",
     "crates/yuktara-platform",
     "crates/yuktara-host-winit",
