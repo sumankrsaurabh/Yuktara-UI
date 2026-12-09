@@ -60,7 +60,7 @@ impl<T: 'static> ErasedSubscription for Subscription<T> {}
 impl<R, B, P> UiRuntime<R, B, P>
 where
     R: Renderer,
-    B: FnMut() -> LayoutNode,
+    B: FnMut(&mut Composer) -> LayoutNode,
     P: FnMut(&LayoutNode) -> Scene,
 {
     /// Creates a runtime and configures the renderer's initial surface metrics.
