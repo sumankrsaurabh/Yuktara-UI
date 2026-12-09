@@ -567,7 +567,10 @@ mod tests {
         renderer.resize(frame(Size::new(1.0, 1.0), Size::new(1.0, 1.0), 1.0)).unwrap();
         let mut scene = Scene::new();
         scene.push(DrawCommand::GlyphRun {
-            origin: (0.0, 0.0), glyphs: Vec::new(), color: Color::rgba(1.0, 1.0, 1.0, 1.0),
+            font: ResourceId(1),
+            origin: (0.0, 0.0),
+            glyphs: Vec::new(),
+            color: Color::rgba(1.0, 1.0, 1.0, 1.0),
         });
         assert_eq!(renderer.render(&scene), Err(RenderError::UnsupportedOperation("CPU glyph rasterization is not available yet")));
     }
