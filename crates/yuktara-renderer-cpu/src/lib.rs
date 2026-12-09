@@ -139,9 +139,13 @@ impl CpuRenderer {
 
     fn fill_rect(&mut self, rect: Rect, clip: Rect, color: Color) {
         let Some((x0, y0, x1, y1)) = self.raster_bounds(rect, clip) else { return; };
+        let scale = valid_scale(self.frame.scale_factor);
         for y in y0..y1 {
             for x in x0..x1 {
-                self.blend(x, y, color, 1.0);
+                let point = Point::new((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+                if rect.contains(point) && clip.contains(point) {
+                    self.blend(x, y, color, 1.0);
+                }
             }
         }
     }
@@ -158,7 +162,10 @@ impl CpuRenderer {
                 let nearest_y = point.y.clamp(rect.origin.y + radius, rect.bottom() - radius);
                 let dx = point.x - nearest_x;
                 let dy = point.y - nearest_y;
-                if dx * dx + dy * dy <= radius_squared || radius == 0.0 {
+                if rect.contains(point)
+                    && clip.contains(point)
+                    && (dx * dx + dy * dy <= radius_squared || radius == 0.0)
+                {
                     self.blend(x, y, color, 1.0);
                 }
             }
@@ -177,7 +184,9 @@ impl CpuRenderer {
                     || rect.right() - point.x <= stroke
                     || point.y - rect.origin.y < stroke
                     || rect.bottom() - point.y <= stroke;
-                if on_edge { self.blend(x, y, color, 1.0); }
+                if rect.contains(point) && clip.contains(point) && on_edge {
+                    self.blend(x, y, color, 1.0);
+                }
             }
         }
     }
@@ -207,7 +216,10 @@ impl CpuRenderer {
                 };
                 let distance_x = px - dx * t;
                 let distance_y = py - dy * t;
-                if distance_x * distance_x + distance_y * distance_y <= half * half {
+                let point = Point::new((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+                if clip.contains(point)
+                    && distance_x * distance_x + distance_y * distance_y <= half * half
+                {
                     self.blend(x, y, color, 1.0);
                 }
             }
@@ -222,6 +234,10 @@ impl CpuRenderer {
             for x in x0..x1 {
                 let logical_x = (x as f32 + 0.5) / scale;
                 let logical_y = (y as f32 + 0.5) / scale;
+                let point = Point::new(logical_x, logical_y);
+                if !destination.contains(point) || !clip.contains(point) {
+                    continue;
+                }
                 let u = ((logical_x - destination.origin.x) / destination.size.width).clamp(0.0, 1.0);
                 let v = ((logical_y - destination.origin.y) / destination.size.height).clamp(0.0, 1.0);
                 let source_x = ((u * image.width as f32).floor() as usize).min(image.width as usize - 1);
