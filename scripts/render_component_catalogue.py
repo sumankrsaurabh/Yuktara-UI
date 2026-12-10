@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 sys.path.insert(0, str(EXAMPLES))
 
-from yuktara_ui import LayoutEngine, NativeTheme, Rect, Text, column  # noqa: E402
+from yuktara_ui import Grid, GridItem, LayoutEngine, NativeTheme, Rect, Text, column  # noqa: E402
 from yuktara_ui.native.rendering import LayoutTreePainter  # noqa: E402
 from yuktara_ui.native.rendering.renderer import (  # noqa: E402
     RenderSize,
@@ -65,17 +65,21 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
             role="caption",
         ),
         spacing=8,
-        padding=32,
     )
-    sections = [_render_tree(header, width, 320, theme)]
+    header_grid = Grid.for_viewport(
+        (GridItem(header, column_span=12),), width, theme=theme
+    ).build()
+    sections = [_render_tree(header_grid, width, 320, theme)]
     for page in PAGES:
         page_root = column(
             Text(page, role="h3"),
             gallery._page(page),
             spacing=16,
-            padding=32,
         )
-        sections.append(_render_tree(page_root, width, PAGE_HEIGHT, theme))
+        page_grid = Grid.for_viewport(
+            (GridItem(page_root, column_span=12),), width, theme=theme
+        ).build()
+        sections.append(_render_tree(page_grid, width, PAGE_HEIGHT, theme))
 
     background = sections[0].getpixel((0, 0))
     total_height = sum(section.height for section in sections)
