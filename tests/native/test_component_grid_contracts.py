@@ -28,7 +28,8 @@ def test_dropdown_options_use_the_shared_interaction_target():
     dropdown.build()
 
     assert all(
-        option.min_height == theme.minimum_touch_target
+        option.min_width == theme.minimum_touch_target
+        and option.min_height == theme.minimum_touch_target
         for option in dropdown._option_nodes()
     )
 
