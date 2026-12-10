@@ -134,7 +134,7 @@ def test_checkbox_paints_own_vector_indicator():
     assert "M20 6" in renderer.draw_svg.call_args.args[0]
 
 
-def test_checkbox_and_slider_use_shared_medium_control_height():
+def test_interactive_controls_use_shared_minimum_target_height():
     from yuktara_ui.native.widgets.dropdown import Dropdown
     from yuktara_ui.native.widgets.selection import SegmentedControl, Slider
     from yuktara_ui.native.widgets.text_input import TextField
@@ -145,17 +145,19 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     slider = Slider(width=240, theme=theme).build()
     button = Button("Action", theme=theme).build()
     text_field = TextField(theme=theme).build()
-    from yuktara_ui.native import RangeSlider
+    from yuktara_ui.native import RangeSlider, TabItem, Tabs
     range_slider = RangeSlider(theme=theme).build()
+    tabs = Tabs((TabItem("Overview"), TabItem("Activity")), theme=theme).build()
     dropdown = Dropdown(("One", "Two"), theme=theme).build()
     segmented = SegmentedControl(("One", "Two"), theme=theme).build()
 
     assert checkbox.min_height == theme.minimum_touch_target
     assert switch.children[0].height == theme.minimum_touch_target
-    assert slider.height == theme.control_height_medium
+    assert slider.height == theme.minimum_touch_target
     assert button.min_height == theme.minimum_touch_target
     assert text_field.min_height == theme.minimum_touch_target
     assert range_slider.height == theme.minimum_touch_target
+    assert all(tab.min_height == theme.minimum_touch_target for tab in tabs.children[0].children)
     assert text_field.radius == 12
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert dropdown.children[0].radius == theme.radius_small
