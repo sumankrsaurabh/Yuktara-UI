@@ -394,7 +394,7 @@ class DatePicker:
             raise TypeError("on_change must be callable")
         object.__setattr__(
             self, "width",
-            _positive_number(r.calendar_width if self.width is None else self.width, "DatePicker width"),
+            _positive_number(r.date_picker_width if self.width is None else self.width, "DatePicker width"),
         )
         if self.disabled:
             self.expanded = False
