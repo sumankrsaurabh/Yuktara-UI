@@ -622,6 +622,7 @@ class DataTable:
             )
             if action is not None:
                 row_node.min_width = t.minimum_touch_target
+                row_node.min_height = t.minimum_touch_target
             if row_idx < len(self.rows) - 1:
                 row_node.paint_callback = _paint_table_edge(
                     separator_color=t.outline_variant,
