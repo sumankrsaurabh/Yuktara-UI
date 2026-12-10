@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from yuktara_ui.native import ColumnGridMetrics, LayoutRules
+from yuktara_ui.native import ColumnGridMetrics, Grid, LayoutRules, NativeTheme
 
 
 @pytest.mark.parametrize(
@@ -77,3 +77,26 @@ def test_column_grid_handles_viewports_narrower_than_outer_margins():
     assert metrics.content_width == 0
     assert metrics.margin == 10
     assert metrics.column_width == 0
+
+
+
+@pytest.mark.parametrize(
+    ("viewport", "columns", "margin", "gutter"),
+    [
+        (390, 4, 16, 16),
+        (768, 8, 24, 16),
+        (1024, 12, 24, 24),
+        (1366, 12, 83, 24),
+        (1920, 12, 240, 24),
+    ],
+)
+def test_grid_widget_uses_the_same_resolved_page_grid(
+    viewport, columns, margin, gutter
+):
+    grid = Grid.for_viewport((), viewport, theme=NativeTheme()).build()
+
+    assert grid.width == viewport
+    assert grid.grid_columns == columns
+    assert grid.grid_column_gap == gutter
+    assert grid.padding.left == pytest.approx(margin)
+    assert grid.padding.right == pytest.approx(margin)
