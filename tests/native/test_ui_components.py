@@ -150,6 +150,7 @@ def test_interactive_controls_use_shared_minimum_target_height():
     tabs = Tabs((TabItem("Overview"), TabItem("Activity")), theme=theme).build()
     dropdown = Dropdown(("One", "Two"), theme=theme).build()
     segmented = SegmentedControl(("One", "Two"), theme=theme).build()
+    radio_group = RadioGroup(("One", "Two"), theme=theme).build()
     icon_button = IconButton("plus", "Add", theme=theme).build()
     chip = Chip("A", on_click=lambda: None, theme=theme).build()
 
@@ -172,11 +173,12 @@ def test_interactive_controls_use_shared_minimum_target_height():
     assert all(tab.min_height == theme.minimum_touch_target for tab in tabs.children[0].children)
     assert text_field.radius == 12
     assert dropdown.children[0].min_width == theme.minimum_touch_target
-    assert dropdown.children[0].min_width == theme.minimum_touch_target
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert dropdown.children[0].radius == theme.radius_small
     assert all(node.min_width == theme.minimum_touch_target for node in segmented.children)
     assert all(node.min_height == theme.minimum_touch_target for node in segmented.children)
+    assert all(node.min_width == theme.minimum_touch_target for node in radio_group.children)
+    assert all(node.min_height == theme.minimum_touch_target for node in radio_group.children)
 
 
 def test_radio_group_paints_circles_and_updates_selection_semantics():
