@@ -699,6 +699,8 @@ class DisclosureGroup:
             cross_align=Alignment.CENTER, accessibility_role="button",
             accessibility_label=self.title, accessibility_expanded=self.expanded,
         )
+        header.min_width = t.minimum_touch_target
+        header.min_height = t.minimum_touch_target
         header.on_click = lambda _event=None: self._toggle()
         _attach_activate_key(header, lambda: self._toggle())
         header.focus_ring_color = t.focus
