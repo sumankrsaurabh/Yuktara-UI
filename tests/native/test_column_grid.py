@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from yuktara_ui.design_rules import ColumnGridMetrics, LayoutRules
+from yuktara_ui.native import ColumnGridMetrics, LayoutRules
 
 
 @pytest.mark.parametrize(
