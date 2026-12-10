@@ -603,6 +603,7 @@ class DatePicker:
             accessibility_label=self.label or self.placeholder,
             accessibility_expanded=self.is_open,
         )
+        self._trigger.min_width = self.theme.minimum_touch_target
         self._trigger.on_click = self._toggle
         self._trigger.focus_ring_color = None if self.disabled else self.theme.focus
         self._trigger.focus_ring_width = 0 if self.disabled else 2
