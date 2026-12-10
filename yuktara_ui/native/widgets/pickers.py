@@ -75,11 +75,12 @@ class Calendar:
         r = _rules(self.theme)
         if isinstance(self.first_weekday, bool) or self.first_weekday not in range(7):
             raise ValueError("first_weekday must be between 0 (Monday) and 6 (Sunday)")
-        object.__setattr__(
-            self,
-            "width",
-            _positive_number(r.calendar_width if self.width is None else self.width, "Calendar width"),
+        requested_width = (
+            r.calendar_width
+            if self.width is None
+            else _positive_number(self.width, "Calendar width")
         )
+        object.__setattr__(self, "width", max(r.calendar_width, requested_width))
         for name, value in (
             ("value", self.value),
             ("month", self.month),
@@ -631,6 +632,11 @@ class DatePicker:
             self._message_node = None
         if self.is_open and self.overlay_manager is None:
             children.append(self._calendar_content())
+        self._root.width = (
+            max(self.width, _rules(self.theme).calendar_width)
+            if self.is_open and self.overlay_manager is None
+            else self.width
+        )
         self._root.children = children
         if self.is_open and self.overlay_manager is not None and self._overlay_handle is None:
             self._set_open(True)
