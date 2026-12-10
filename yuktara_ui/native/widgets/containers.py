@@ -151,6 +151,31 @@ class Grid:
     accessibility_label: str = "Grid"
     key: str | None = None
 
+    @classmethod
+    def for_viewport(
+        cls,
+        children: Sequence[object],
+        width: float,
+        *,
+        theme: NativeTheme | None = None,
+        accessibility_label: str = "Page grid",
+        key: str | None = None,
+    ) -> "Grid":
+        """Create a grid using the shared responsive page columns and margins."""
+        resolved_theme = theme or NativeTheme()
+        metrics = _rules(resolved_theme).column_grid(width)
+        return cls(
+            children=children,
+            columns=metrics.columns,
+            column_gap=metrics.gutter,
+            row_gap=_rules(resolved_theme).space(4),
+            width=metrics.viewport_width,
+            padding=Insets.symmetric(horizontal=metrics.margin),
+            theme=resolved_theme,
+            accessibility_label=accessibility_label,
+            key=key,
+        )
+
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
