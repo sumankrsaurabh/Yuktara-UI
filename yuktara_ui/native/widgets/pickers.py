@@ -279,6 +279,8 @@ class Calendar:
                     selected=selected,
                     on_click=None if disabled else (lambda _event=None, value=day: self._select(value)),
                 )
+                node.min_width = t.minimum_touch_target
+                node.min_height = t.minimum_touch_target
                 node.border_color = t.focus if focused else (t.on_primary if selected else t.primary) if today else None
                 node.border_width = 2 if focused else (1 if today else 0)
                 node.focus_ring_color = None if disabled else t.focus
@@ -300,8 +302,8 @@ class Calendar:
         days = Grid(
             children=day_nodes,
             columns=7,
-            column_gap=2,
-            row_gap=2,
+            column_gap=r.space(1),
+            row_gap=r.space(1),
             min_column_width=None,
             width=inner_width,
             accessibility_label="Month days",
