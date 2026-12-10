@@ -78,17 +78,17 @@ def test_component_gallery_pages_stay_inside_responsive_page_columns():
     theme = NativeTheme()
     engine = LayoutEngine()
 
-    def check_bounds(node, left, right, inside_scroll=False):
+    def check_bounds(node, left, right, context, inside_scroll=False):
         inside_scroll = inside_scroll or node.kind == "scroll"
         if not inside_scroll and node.bounds.width > 0:
             assert node.bounds.x >= left - 1, (
-                f"{node.accessibility_label or node.text or node.kind} crosses left page edge"
+                f"{context}: {node.accessibility_label or node.text or node.kind} crosses left page edge at {node.bounds}"
             )
             assert node.bounds.right <= right + 1, (
-                f"{node.accessibility_label or node.text or node.kind} crosses right page edge"
+                f"{context}: {node.accessibility_label or node.text or node.kind} crosses right page edge at {node.bounds}"
             )
         for child in node.children:
-            check_bounds(child, left, right, inside_scroll)
+            check_bounds(child, left, right, context, inside_scroll)
 
     for width in (390, 768, 1024, 1366, 1920):
         metrics = LayoutRules().column_grid(width)
@@ -101,4 +101,4 @@ def test_component_gallery_pages_stay_inside_responsive_page_columns():
             ).build()
             engine.layout(root, Rect(0, 0, width, 3000))
             for child in root.children:
-                check_bounds(child, metrics.margin, width - metrics.margin)
+                check_bounds(child, metrics.margin, width - metrics.margin, page)
