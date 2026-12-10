@@ -561,7 +561,7 @@ class DatePicker:
             max_date=self.max_date,
             on_change=self._picked,
             first_weekday=self.first_weekday,
-            width=self.width,
+            width=max(self.width, _rules(self.theme).calendar_width),
             theme=self.theme,
             on_dismiss=lambda: self._set_open(False),
         ).build()
