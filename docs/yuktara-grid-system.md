@@ -8,7 +8,7 @@ This document defines the shared page grid and the component-level geometry rule
 
 ## 1. Base spatial unit
 
-Let the base unit be (U = 4) logical pixels.
+Let the base unit be U = 4 logical pixels.
 
 Use the shared spacing scale:
 
@@ -43,43 +43,22 @@ Wide content is centered and capped at 1200px in the lg range and 1440px in the 
 
 ### Exact track equations
 
-Let:
+Let W be the viewport width, N the resolved column count, G the gutter,
+M0 the profile's base outer margin, and Cmax the optional content-width cap.
 
-- (W) = viewport width
-- (N) = resolved column count
-- (G) = column gutter
-- (M_0) = profile's base outer margin
-- (C_{max}) = optional maximum content width
+```
+C = max(0, W - 2 * M0)
+if Cmax exists:
+    C = min(C, Cmax)
 
-Then:
+M = (W - C) / 2
+T = (C - (N - 1) * G) / N
+column_x(i) = M + i * (T + G)
+span_width(s) = s * T + (s - 1) * G
+span_bounds(i, s) = (column_x(i), span_width(s))
+```
 
-[
-C = \max(0, \min(W - 2M_0, C_{max}))
-]
-
-When no maximum width applies, use (C = \max(0, W - 2M_0)).
-
-The centered effective margin and equal track width are:
-
-[
-M = \frac{W-C}{2}
-\qquad
-T = \frac{C-(N-1)G}{N}
-]
-
-The leading edge of column (i), zero-based, is:
-
-[
-x_i = M + i(T+G)
-]
-
-The width of a span of (s) adjacent columns is:
-
-[
-S_s = sT + (s-1)G
-]
-
-A span beginning at column (i) therefore occupies ((x_i, S_s)).
+M is the effective centered margin and T is the equal logical track width.
 
 ### Fractional track widths are intentional
 
