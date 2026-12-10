@@ -58,7 +58,9 @@ span_width(s) = s * T + (s - 1) * G
 span_bounds(i, s) = (column_x(i), span_width(s))
 ```
 
-M is the effective centered margin and T is the equal logical track width.
+M is the effective centered margin and T is the equal logical track width. If an
+extremely narrow viewport cannot fit the profile gutters, the runtime reduces
+the gutter only as much as needed to keep the grid within its content bounds.
 
 ### Fractional track widths are intentional
 
