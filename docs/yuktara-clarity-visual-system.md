@@ -129,6 +129,7 @@ All screens and gallery sections use the shared responsive page grid defined in
 The content cap is 1200px at lg and 1440px at xl. Components retain their
 intrinsic size; parent layouts assign their column spans. Shared edges are
 snapped at render time, while equal logical track widths may remain fractional.
+
 Density may change whitespace and row spacing; it must not silently shrink the minimum target size or make controls harder to operate. Custom dimensions remain supported as explicit caller overrides.
 
 ## 5. Component anatomy and contracts
