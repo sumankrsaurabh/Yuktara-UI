@@ -113,6 +113,7 @@ class Checkbox:
             label,
             spacing=rules.space(2),
             cross_align=Alignment.CENTER,
+            min_width=self.theme.minimum_touch_target,
             min_height=control_height,
             key=self.key,
             accessibility_role="checkbox",
@@ -546,6 +547,7 @@ class Slider:
         track_h = max(\n            rules.control_height("medium"),\n            self.theme.control_height_medium,\n            self.theme.minimum_touch_target,\n        )
         node = LayoutNode.box(
             width=self.width,
+            min_width=self.theme.minimum_touch_target,
             height=track_h,
             intrinsic_size=Size(self.width, track_h),
             key=self.key,
@@ -707,6 +709,7 @@ class SegmentedControl:
                 self.theme.control_height_medium,
                 self.theme.minimum_touch_target,
             )
+            node.min_width = self.theme.minimum_touch_target
             node.text_vertical_align = "center"
             node.focus_ring_color = self.theme.focus
             node.focus_ring_width = 2
@@ -915,6 +918,7 @@ class RadioGroup:
                 spacing=r.space(2),
                 padding=Insets.all(r.space(3)) if self.card_style else Insets.symmetric(horizontal=r.space(2), vertical=r.space(1)),
                 cross_align=Alignment.CENTER,
+                min_width=self.theme.minimum_touch_target,
                 min_height=max(r.control_height("medium"), self.theme.control_height_medium, self.theme.minimum_touch_target),
                 radius=self.theme.radius_small,
                 background=(self.theme.primary_soft if selected else self.theme.surface) if self.card_style else None,
