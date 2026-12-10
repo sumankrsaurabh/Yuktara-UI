@@ -145,7 +145,7 @@ class RangeSlider:
                        stroke_width=2, radius=radius)
 
     def build(self) -> LayoutNode:
-        height = max(self.theme.control_height_medium, 44.0)
+        height = max(self.theme.control_height_medium, self.theme.minimum_touch_target)
         node = LayoutNode.box(
             width=self.width, height=height, intrinsic_size=Size(self.width, height),
             key=self.key, on_pointer_down=None if self.disabled else self._pointer_down,
