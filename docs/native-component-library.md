@@ -318,7 +318,7 @@ The component catalogue now includes:
 - `FloatingActionButton`: small (48), regular (56) and large (96) action
   targets, plus an extended icon-and-label presentation. The accessible name
   remains the full action label in both forms.
-- `Chip`: compact 32 px visual treatments inside the 44 px interaction target.
+- `Chip`: compact 32 px visual treatments inside the 48 px interaction target.
   Selected filter chips show a leading check; assist, filter, filled and
   outlined styles follow their distinct selection and surface roles.
 - `Avatar`: small, medium and large initials presentation with centered,

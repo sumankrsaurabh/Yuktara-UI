@@ -435,7 +435,7 @@ class LayoutEngine:
             or child.grid_row_span > 1 or child.grid_column_span > 1
             for child in flow_children
         )
-        if not has_explicit_placement:
+        if not has_explicit_placement and not node.grid_preserve_columns:
             columns = max(1, min(columns, max(len(flow_children), 1)))
         else:
             required_columns = max(

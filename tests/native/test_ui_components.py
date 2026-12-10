@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Badge, Button, Card, Checkbox, Divider, Label, NativeTheme, ProgressBar,
+    Badge, Button, Card, Checkbox, Chip, Divider, IconButton, Label, NativeTheme, ProgressBar,
     RadioGroup, Switch, build_accessibility_tree, column, row,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -134,7 +134,7 @@ def test_checkbox_paints_own_vector_indicator():
     assert "M20 6" in renderer.draw_svg.call_args.args[0]
 
 
-def test_checkbox_and_slider_use_shared_medium_control_height():
+def test_interactive_controls_use_shared_minimum_target_height():
     from yuktara_ui.native.widgets.dropdown import Dropdown
     from yuktara_ui.native.widgets.selection import SegmentedControl, Slider
     from yuktara_ui.native.widgets.text_input import TextField
@@ -145,21 +145,40 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     slider = Slider(width=240, theme=theme).build()
     button = Button("Action", theme=theme).build()
     text_field = TextField(theme=theme).build()
+    from yuktara_ui.native import RangeSlider, TabItem, Tabs
+    range_slider = RangeSlider(theme=theme).build()
+    tabs = Tabs((TabItem("Overview"), TabItem("Activity")), theme=theme).build()
     dropdown = Dropdown(("One", "Two"), theme=theme).build()
     segmented = SegmentedControl(("One", "Two"), theme=theme).build()
+    radio_group = RadioGroup(("One", "Two"), theme=theme).build()
+    icon_button = IconButton("plus", "Add", theme=theme).build()
+    chip = Chip("A", on_click=lambda: None, theme=theme).build()
 
+    assert checkbox.min_width == theme.minimum_touch_target
     assert checkbox.min_height == theme.minimum_touch_target
     assert switch.children[0].height == theme.minimum_touch_target
-    assert slider.height == theme.control_height_medium
+    assert slider.min_width == theme.minimum_touch_target
+    assert slider.height == theme.minimum_touch_target
+    assert icon_button.width == theme.minimum_touch_target
+    assert icon_button.height == theme.minimum_touch_target
+    assert chip.min_width == theme.minimum_touch_target
+    assert chip.min_height == theme.minimum_touch_target
+    assert button.min_width == theme.minimum_touch_target
     assert button.min_height == theme.minimum_touch_target
-    assert text_field.min_height == 44
+    assert text_field.min_width == theme.minimum_touch_target
+    assert text_field.min_height == theme.minimum_touch_target
+    assert range_slider.min_width == theme.minimum_touch_target
+    assert range_slider.height == theme.minimum_touch_target
+    assert all(tab.min_width == theme.minimum_touch_target for tab in tabs.children[0].children)
+    assert all(tab.min_height == theme.minimum_touch_target for tab in tabs.children[0].children)
     assert text_field.radius == 12
+    assert dropdown.children[0].min_width == theme.minimum_touch_target
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert dropdown.children[0].radius == theme.radius_small
-    assert all(
-        node.min_height == theme.minimum_touch_target
-        for node in segmented.children
-    )
+    assert all(node.min_width == theme.minimum_touch_target for node in segmented.children)
+    assert all(node.min_height == theme.minimum_touch_target for node in segmented.children)
+    assert all(node.min_width == theme.minimum_touch_target for node in radio_group.children)
+    assert all(node.min_height == theme.minimum_touch_target for node in radio_group.children)
 
 
 def test_radio_group_paints_circles_and_updates_selection_semantics():
@@ -308,6 +327,8 @@ def test_interactive_card_has_accessible_button_state_and_pointer_feedback():
     node = card.build()
     assert node.accessibility_role == "button"
     assert node.accessibility_label == "Open project overview"
+    assert node.min_width >= card.theme.minimum_touch_target
+    assert node.min_height >= card.theme.minimum_touch_target
     assert node.focus_ring_color == card.theme.focus
     assert node.focus_ring_width >= 2
     node.on_pointer_enter(None)

@@ -30,7 +30,7 @@ def test_text_field_uses_medium_control_metrics_by_default():
     assert node.radius == 12
     assert node.padding.left == 16
     assert node.padding.top == 10
-    assert node.min_height == 44
+    assert node.min_height == 48
 
 
 def test_card_uses_canonical_container_radii():

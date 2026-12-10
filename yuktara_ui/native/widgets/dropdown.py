@@ -150,14 +150,20 @@ class Dropdown:
             popover_padding = _rules(self.theme).space(2)
             inner_width = max(1.0, self.width - popover_padding * 2.0)
             self._overlay_option_nodes = self._option_nodes(item_width=inner_width)
+            option_gap = _rules(self.theme).space(1)
+            option_height = self.theme.minimum_touch_target
             option_list = LayoutNode.column(
                 *self._overlay_option_nodes,
-                spacing=_rules(self.theme).space(1),
+                spacing=option_gap,
                 width=inner_width,
                 accessibility_role="listbox",
                 accessibility_label=self.placeholder,
             )
-            visible_height = min(280.0, max(40.0, len(self.options) * 38.0))
+            content_height = (
+                len(self.options) * option_height
+                + max(0, len(self.options) - 1) * option_gap
+            )
+            visible_height = min(280.0, max(option_height, content_height))
             scroll = LayoutNode.scroll(
                 option_list,
                 width=inner_width,
@@ -284,6 +290,8 @@ class Dropdown:
                 accessibility_selected=selected,
                 on_click=lambda _event=None, item=option: self._select(item),
             )
+            node.min_width = self.theme.minimum_touch_target
+            node.min_height = self.theme.minimum_touch_target
             node.on_key_down = lambda event, idx=index: self._key_down(event, idx)
             node.accessibility_focused = index == self._active_index
             nodes.append(node)
@@ -359,6 +367,7 @@ class Dropdown:
         )
         rules = getattr(self.theme, "rules", None)
         rule_height = rules.control_height("medium") if rules is not None else 40
+        self._header.min_width = self.theme.minimum_touch_target
         self._header.min_height = max(
             rule_height,
             self.theme.control_height_medium,

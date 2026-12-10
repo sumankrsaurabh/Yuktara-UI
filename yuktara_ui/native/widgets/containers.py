@@ -150,6 +150,7 @@ class Grid:
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     accessibility_label: str = "Grid"
     key: str | None = None
+    preserve_columns: bool = False
 
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
@@ -165,6 +166,8 @@ class Grid:
             or self.min_column_width <= 0
         ):
             raise ValueError("Grid min_column_width must be finite and positive")
+        if not isinstance(self.preserve_columns, bool):
+            raise TypeError("Grid preserve_columns must be a boolean")
         if isinstance(self.columns, bool) or not isinstance(self.columns, int) or self.columns < 1:
             raise ValueError("Grid columns must be a positive integer")
         object.__setattr__(
@@ -178,6 +181,38 @@ class Grid:
             _nonnegative_number(r.space(2) if self.row_gap is None else self.row_gap, "Grid row_gap"),
         )
         object.__setattr__(self, "padding", _insets(self.padding, "Grid padding"))
+
+    @classmethod
+    def for_viewport(
+        cls,
+        children: Sequence[object],
+        viewport_width: float,
+        *,
+        theme: NativeTheme | None = None,
+        row_gap: float | None = None,
+        accessibility_label: str = "Page grid",
+        key: str | None = None,
+    ) -> "Grid":
+        """Build a page grid using the canonical responsive column profile.
+
+        The returned grid spans the viewport; its horizontal padding applies
+        the resolved centered margins, while columns and gutters match
+        LayoutRules.column_grid() exactly.
+        """
+        resolved_theme = LocalTheme.current if theme is None else theme
+        metrics = _rules(resolved_theme).column_grid(viewport_width)
+        return cls(
+            children=children,
+            columns=metrics.columns,
+            preserve_columns=True,
+            column_gap=metrics.gutter,
+            row_gap=row_gap,
+            width=metrics.viewport_width,
+            padding=Insets.symmetric(horizontal=metrics.margin),
+            theme=resolved_theme,
+            accessibility_label=accessibility_label,
+            key=key,
+        )
 
     def _effective_columns(self) -> int:
         if self.min_column_width is None or self.width is None:
@@ -195,6 +230,7 @@ class Grid:
             children=[_node(child) for child in self.children],
             grid_columns=self.columns,
             grid_min_column_width=self.min_column_width,
+            grid_preserve_columns=self.preserve_columns,
             grid_column_gap=self.column_gap,
             grid_row_gap=self.row_gap,
             padding=self.padding,

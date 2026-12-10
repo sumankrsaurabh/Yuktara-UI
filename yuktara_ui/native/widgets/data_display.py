@@ -215,6 +215,7 @@ class Chip:
             *children,
             spacing=r.space(2),
             height=t.minimum_touch_target,
+            min_width=t.minimum_touch_target,
             min_height=t.minimum_touch_target,
             padding=Insets.symmetric(horizontal=r.space(3), vertical=r.space(1)),
             background=bg,
@@ -459,6 +460,7 @@ class Accordion:
                 accessibility_disabled=item.disabled,
                 on_click=None if action is None else (lambda _e=None, fn=action: fn()),
             )
+            header.min_width = t.minimum_touch_target
             _attach_activate_key(header, action)
             if action is not None:
                 header.focus_ring_color = t.focus
@@ -618,6 +620,9 @@ class DataTable:
                     if row_idx == len(self.rows) - 1 else 0.0
                 ),
             )
+            if action is not None:
+                row_node.min_width = t.minimum_touch_target
+                row_node.min_height = t.minimum_touch_target
             if row_idx < len(self.rows) - 1:
                 row_node.paint_callback = _paint_table_edge(
                     separator_color=t.outline_variant,

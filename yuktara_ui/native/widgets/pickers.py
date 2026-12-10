@@ -75,11 +75,12 @@ class Calendar:
         r = _rules(self.theme)
         if isinstance(self.first_weekday, bool) or self.first_weekday not in range(7):
             raise ValueError("first_weekday must be between 0 (Monday) and 6 (Sunday)")
-        object.__setattr__(
-            self,
-            "width",
-            _positive_number(r.calendar_width if self.width is None else self.width, "Calendar width"),
+        requested_width = (
+            r.calendar_width
+            if self.width is None
+            else _positive_number(self.width, "Calendar width")
         )
+        object.__setattr__(self, "width", max(r.calendar_width, requested_width))
         for name, value in (
             ("value", self.value),
             ("month", self.month),
@@ -226,8 +227,8 @@ class Calendar:
                 for name in names
             ],
             columns=7,
-            column_gap=2,
-            row_gap=2,
+            column_gap=r.space(1),
+            row_gap=r.space(1),
             width=inner_width,
             accessibility_label="Days of week",
         ).build()
@@ -278,6 +279,8 @@ class Calendar:
                     selected=selected,
                     on_click=None if disabled else (lambda _event=None, value=day: self._select(value)),
                 )
+                node.min_width = t.minimum_touch_target
+                node.min_height = t.minimum_touch_target
                 node.border_color = t.focus if focused else (t.on_primary if selected else t.primary) if today else None
                 node.border_width = 2 if focused else (1 if today else 0)
                 node.focus_ring_color = None if disabled else t.focus
@@ -299,8 +302,8 @@ class Calendar:
         days = Grid(
             children=day_nodes,
             columns=7,
-            column_gap=2,
-            row_gap=2,
+            column_gap=r.space(1),
+            row_gap=r.space(1),
             min_column_width=None,
             width=inner_width,
             accessibility_label="Month days",
@@ -394,7 +397,7 @@ class DatePicker:
             raise TypeError("on_change must be callable")
         object.__setattr__(
             self, "width",
-            _positive_number(r.calendar_width if self.width is None else self.width, "DatePicker width"),
+            _positive_number(r.date_picker_width if self.width is None else self.width, "DatePicker width"),
         )
         if self.disabled:
             self.expanded = False
@@ -561,7 +564,7 @@ class DatePicker:
             max_date=self.max_date,
             on_change=self._picked,
             first_weekday=self.first_weekday,
-            width=self.width,
+            width=max(self.width, _rules(self.theme).calendar_width),
             theme=self.theme,
             on_dismiss=lambda: self._set_open(False),
         ).build()
@@ -603,6 +606,7 @@ class DatePicker:
             accessibility_label=self.label or self.placeholder,
             accessibility_expanded=self.is_open,
         )
+        self._trigger.min_width = self.theme.minimum_touch_target
         self._trigger.on_click = self._toggle
         self._trigger.focus_ring_color = None if self.disabled else self.theme.focus
         self._trigger.focus_ring_width = 0 if self.disabled else 2
@@ -630,6 +634,11 @@ class DatePicker:
             self._message_node = None
         if self.is_open and self.overlay_manager is None:
             children.append(self._calendar_content())
+        self._root.width = (
+            max(self.width, _rules(self.theme).calendar_width)
+            if self.is_open and self.overlay_manager is None
+            else self.width
+        )
         self._root.children = children
         if self.is_open and self.overlay_manager is not None and self._overlay_handle is None:
             self._set_open(True)

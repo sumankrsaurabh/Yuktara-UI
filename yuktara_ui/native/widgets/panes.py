@@ -383,6 +383,8 @@ class ListDetailPane:
                 accessibility_selected=selected,
                 on_click=None if action is None else (lambda _event=None, fn=action: fn()),
             )
+            node.min_width = t.minimum_touch_target
+            node.min_height = t.minimum_touch_target
             _attach_activate_key(node, action)
             node.focus_ring_color = None
             if action is not None:
@@ -477,6 +479,8 @@ class ListDetailPane:
             label="Back to list",
             on_click=self._back_to_list,
         )
+        back_button.min_width = t.minimum_touch_target
+        back_button.min_height = t.minimum_touch_target
         _attach_activate_key(back_button, self._back_to_list)
         compact_title = _text_node(
             selected_item.label if selected_item else "Details",

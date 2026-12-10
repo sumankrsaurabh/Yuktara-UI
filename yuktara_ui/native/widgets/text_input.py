@@ -274,6 +274,7 @@ class TextField:
                 vertical=CONTROL_MD["pad_y"],
             ),
             text_vertical_align="start" if self.multiline else "center",
+            min_width=self.theme.minimum_touch_target,
             min_height=CONTROL_MD["hit"],
             background=self.theme.disabled_surface if self.disabled else self.theme.surface_container_lowest,
             radius=CONTROL_MD["radius"],

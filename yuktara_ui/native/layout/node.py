@@ -146,6 +146,7 @@ class LayoutNode:
     grid_column: Optional[int] = None
     grid_row_span: int = 1
     grid_column_span: int = 1
+    grid_preserve_columns: bool = False
     flex_lines: list = field(default_factory=list, init=False, repr=False)
     grid_placements: list = field(default_factory=list, init=False, repr=False)
     first_baseline: Optional[float] = field(default=None, init=False, repr=False)

@@ -145,9 +145,10 @@ class RangeSlider:
                        stroke_width=2, radius=radius)
 
     def build(self) -> LayoutNode:
-        height = max(self.theme.control_height_medium, 44.0)
+        height = max(self.theme.control_height_medium, self.theme.minimum_touch_target)
         node = LayoutNode.box(
-            width=self.width, height=height, intrinsic_size=Size(self.width, height),
+            width=self.width, min_width=self.theme.minimum_touch_target,
+            height=height, intrinsic_size=Size(self.width, height),
             key=self.key, on_pointer_down=None if self.disabled else self._pointer_down,
             on_pointer_move=None if self.disabled else self._pointer_move,
             on_pointer_up=None if self.disabled else self._pointer_up,
@@ -698,6 +699,8 @@ class DisclosureGroup:
             cross_align=Alignment.CENTER, accessibility_role="button",
             accessibility_label=self.title, accessibility_expanded=self.expanded,
         )
+        header.min_width = t.minimum_touch_target
+        header.min_height = t.minimum_touch_target
         header.on_click = lambda _event=None: self._toggle()
         _attach_activate_key(header, lambda: self._toggle())
         header.focus_ring_color = t.focus

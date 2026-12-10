@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 sys.path.insert(0, str(EXAMPLES))
 
-from yuktara_ui import LayoutEngine, NativeTheme, Rect, Text, column  # noqa: E402
+from yuktara_ui import Grid, LayoutEngine, NativeTheme, Rect, Text, column  # noqa: E402
 from yuktara_ui.native.rendering import LayoutTreePainter  # noqa: E402
 from yuktara_ui.native.rendering.renderer import (  # noqa: E402
     RenderSize,
@@ -53,6 +53,12 @@ def _render_tree(root, width: int, max_height: int, theme: NativeTheme) -> Image
     return rendered
 
 
+def _page_grid(content, width: int, theme: NativeTheme):
+    metrics = theme.rules.column_grid(width)
+    content.grid_column_span = metrics.columns
+    return Grid.for_viewport((content,), width, theme=theme).build()
+
+
 def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
     theme = NativeTheme()
     gallery = ComponentGallery()
@@ -67,7 +73,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
         spacing=8,
         padding=32,
     )
-    sections = [_render_tree(header, width, 320, theme)]
+    sections = [_render_tree(_page_grid(header, width, theme), width, 320, theme)]
     for page in PAGES:
         page_root = column(
             Text(page, role="h3"),
@@ -75,7 +81,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
             spacing=16,
             padding=32,
         )
-        sections.append(_render_tree(page_root, width, PAGE_HEIGHT, theme))
+        sections.append(_render_tree(_page_grid(page_root, width, theme), width, PAGE_HEIGHT, theme))
 
     background = sections[0].getpixel((0, 0))
     total_height = sum(section.height for section in sections)
