@@ -1,0 +1,45 @@
+name: Responsive grid and component contract
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [feat/unified-grid-mainline]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: responsive-grid-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  layout-contract:
+    name: Grid mathematics and component reflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install project and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Run responsive grid and component contract tests
+        run: |
+          python -m pytest -q \
+            tests/native/test_column_grid.py \
+            tests/native/test_design_math.py \
+            tests/native/test_design_math_components.py \
+            tests/native/test_ui_components.py \
+            tests/native/test_component_gallery_example.py
+
+      - name: Compile package and examples
+        run: python -m compileall -q yuktara_ui examples scripts
