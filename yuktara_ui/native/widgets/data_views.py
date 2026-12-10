@@ -381,6 +381,7 @@ class TreeView:
                 ),
             )
             row_node.min_height = self.theme.minimum_touch_target
+            row_node.min_width = self.theme.minimum_touch_target
             row_node.accessibility_expanded = is_expanded if has_children else None
             row_node.focus_ring_color = None
             if not item.disabled:
