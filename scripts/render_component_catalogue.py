@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 sys.path.insert(0, str(EXAMPLES))
 
-from yuktara_ui import Grid, GridItem, LayoutEngine, NativeTheme, Rect, Text, column  # noqa: E402
+from yuktara_ui import Grid, GridItem, LayoutEngine, LayoutRules, NativeTheme, Rect, Text, column  # noqa: E402
 from yuktara_ui.native.rendering import LayoutTreePainter  # noqa: E402
 from yuktara_ui.native.rendering.renderer import (  # noqa: E402
     RenderSize,
@@ -56,6 +56,7 @@ def _render_tree(root, width: int, max_height: int, theme: NativeTheme) -> Image
 def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
     theme = NativeTheme()
     gallery = ComponentGallery()
+    column_span = LayoutRules().column_grid(width).columns
 
     header = column(
         Text("Yuktara UI", role="headline"),
@@ -67,7 +68,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
         spacing=8,
     )
     header_grid = Grid.for_viewport(
-        (GridItem(header, column_span=12),), width, theme=theme
+        (GridItem(header, column_span=column_span),), width, theme=theme
     ).build()
     sections = [_render_tree(header_grid, width, 320, theme)]
     for page in PAGES:
@@ -77,7 +78,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
             spacing=16,
         )
         page_grid = Grid.for_viewport(
-            (GridItem(page_root, column_span=12),), width, theme=theme
+            (GridItem(page_root, column_span=column_span),), width, theme=theme
         ).build()
         sections.append(_render_tree(page_grid, width, PAGE_HEIGHT, theme))
 
