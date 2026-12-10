@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from yuktara_ui.native import ColumnGridMetrics, Grid, LayoutRules, NativeTheme
+from yuktara_ui.native import ColumnGridMetrics, Grid, LayoutRules, NativeTheme, Text
 from yuktara_ui.native.layout import LayoutEngine, Rect
 
 
@@ -94,7 +94,7 @@ def test_column_grid_handles_viewports_narrower_than_outer_margins():
 def test_grid_widget_uses_the_same_resolved_page_grid(
     viewport, columns, margin, gutter
 ):
-    grid = Grid.for_viewport((), viewport, theme=NativeTheme()).build()
+    grid = Grid.for_viewport((Text("First"), Text("Second")), viewport, theme=NativeTheme()).build()
     LayoutEngine().layout(grid, Rect(0, 0, viewport, 240))
 
     assert grid.content_bounds.x == pytest.approx(margin)
@@ -105,3 +105,11 @@ def test_grid_widget_uses_the_same_resolved_page_grid(
     assert grid.grid_column_gap == gutter
     assert grid.padding.left == pytest.approx(margin)
     assert grid.padding.right == pytest.approx(margin)
+
+
+
+def test_regular_grid_keeps_its_existing_auto_column_behavior():
+    grid = Grid((Text("First"), Text("Second")), columns=12).build()
+    LayoutEngine().layout(grid, Rect(0, 0, 1200, 200))
+
+    assert grid.grid_actual_columns == 2
