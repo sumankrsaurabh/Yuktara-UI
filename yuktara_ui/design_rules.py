@@ -203,7 +203,8 @@ class LayoutRules:
     list_pane_width: float = 320.0
     popover_width: float = 264.0
     context_menu_width: float = 224.0
-    calendar_width: float = 376.0\n    date_picker_width: float = 280.0
+    calendar_width: float = 376.0
+    date_picker_width: float = 280.0
     dialog_width_sm: float = 360.0
     dialog_width_md: float = 448.0
     dialog_width_lg: float = 560.0
