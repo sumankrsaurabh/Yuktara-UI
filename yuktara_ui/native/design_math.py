@@ -13,7 +13,7 @@ N: Final[float] = 5.0
 SIGMA: Final[float] = 0.6
 CONTROL_HEIGHTS: Final[dict[str, int]] = {"sm": 32, "md": 40, "lg": 48}
 CARD_RADII: Final[dict[str, int]] = {"sm": 12, "md": 16, "lg": 24, "xl": 28}
-SPACING_STEPS: Final[tuple[int, ...]] = (1, 2, 3, 4, 6, 8, 12, 16)
+SPACING_STEPS: Final[tuple[int, ...]] = (1, 2, 3, 4, 6, 8, 12, 16, 24)
 
 
 def _finite(value: float, name: str) -> float:
@@ -126,7 +126,7 @@ def control(height: int) -> dict[str, float | int]:
         "icon": line,
         "gap": pad_x / 2,
         "radius": 0.3 * height,
-        "hit": max(height, 44),
+        "hit": max(height, 48),
     }
 
 
