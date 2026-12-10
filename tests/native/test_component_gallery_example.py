@@ -68,3 +68,36 @@ def test_component_gallery_uses_adopted_expanded_breakpoint_and_reflows():
         engine.layout(root, Rect(0, 0, width, 900))
         assert root.bounds.width == width
         assert root.bounds.height == 900
+
+
+
+def test_component_gallery_pages_stay_inside_responsive_page_columns():
+    from yuktara_ui.native import Grid, GridItem, LayoutRules, NativeTheme
+
+    gallery = ComponentGallery()
+    theme = NativeTheme()
+    engine = LayoutEngine()
+
+    def check_bounds(node, left, right, inside_scroll=False):
+        inside_scroll = inside_scroll or node.kind == "scroll"
+        if not inside_scroll and node.bounds.width > 0:
+            assert node.bounds.x >= left - 1, (
+                f"{node.accessibility_label or node.text or node.kind} crosses left page edge"
+            )
+            assert node.bounds.right <= right + 1, (
+                f"{node.accessibility_label or node.text or node.kind} crosses right page edge"
+            )
+        for child in node.children:
+            check_bounds(child, left, right, inside_scroll)
+
+    for width in (390, 768, 1024, 1366, 1920):
+        metrics = LayoutRules().column_grid(width)
+        for page in PAGES:
+            page_root = column(Text(page), gallery._page(page), spacing=16)
+            root = Grid.for_viewport(
+                (GridItem(page_root, column_span=metrics.columns),),
+                width,
+                theme=theme,
+            ).build()
+            engine.layout(root, Rect(0, 0, width, 3000))
+            check_bounds(root, metrics.margin, width - metrics.margin)
