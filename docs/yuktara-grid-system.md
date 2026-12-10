@@ -81,11 +81,11 @@ All built-in components use the same spatial and interaction rules:
 | Chips | 32px visual height | Centered in a minimum 48px interactive target |
 | Cards and surfaces | 16px standard padding; 12px dense | Nested content follows the same 4px spacing scale |
 | Lists and navigation | 48px minimum interactive row | Leading icon, label baseline, and trailing accessory share stable columns |
-| Tables | 48px default row; 32px compact row | Header and body share the same column tracks; numeric content is trailing-aligned |
+| Tables | 48px default row; 32px compact row | Header and body share the same column tracks; numeric content is trailing-aligned |\n| Calendar | 48 × 48 date cells; 376px minimum surface | Seven equal columns with 4px gutters; date targets remain square |
 | Dialogs and popovers | Tokenized widths and padding | Title, body, and actions use consistent content edges |
 | Tabs and segmented controls | Shared control height and target rules | Labels and indicators are centered within equal or explicitly weighted tracks |
 
-A visual control may be smaller than its interactive target. The built-in touch target is at least 48 logical pixels; documented desktop pointer-only utilities may use the compact pointer target. Never shrink the target to make a layout fit—reflow, wrap, scroll, or change the composition instead.
+The calendar surface is 376px wide so seven 48px date targets and six 4px gutters fit inside its 8px side padding. The date-entry field remains 280px by default; its calendar popup uses the wider calendar surface.\n\nA visual control may be smaller than its interactive target. The built-in touch target is at least 48 logical pixels; documented desktop pointer-only utilities may use the compact pointer target. Never shrink the target to make a layout fit—reflow, wrap, scroll, or change the composition instead.
 
 ## 4. Alignment rules
 
