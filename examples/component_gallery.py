@@ -716,7 +716,7 @@ class ComponentGallery(Composable):
                 row(Chip("All", selected=True, variant="filter"), Chip("Inputs"),
                     Chip("Layout"), spacing=6, wrap=True)),
             self._numbered_specimen(18, "Indeterminate checkbox",
-                row(Text("−", role="title"), Checkbox("Select all", checked=False), spacing=8, wrap=True, wrap_spacing=8, )),
+                column(Text("−", role="title"), Checkbox("Select all", checked=False), spacing=8)),
             self._numbered_specimen(19, "Radio cards",
                 RadioGroup(("Compact", "Roomy"), value="Compact",
                            label="Density", card_style=True)),
