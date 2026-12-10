@@ -573,7 +573,7 @@ This file is intended to be the central, cumulative implementation record. Relea
 
 ## 3.10 — Content and floating action components
 
-- Added `FloatingActionButton` with small, regular, large and extended presentations; the small target is sized to preserve the framework's 44-unit minimum touch target.
+- Added `FloatingActionButton` with small, regular, large and extended presentations; the small target is sized to preserve the framework's 48-unit minimum touch target.
 - Added semantic `Chip` variants with selected/disabled and optional activation behavior.
 - Added `Avatar` with initials/glyph, size and semantic palette variants plus explicit accessible naming.
 - Added `ListTile` with leading/title/subtitle/trailing composition, selected/disabled states and row-wide pointer/keyboard activation.
