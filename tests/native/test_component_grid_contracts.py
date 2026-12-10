@@ -115,9 +115,12 @@ def test_disclosure_and_master_detail_rows_use_shared_targets():
     header = disclosure.children[0]
     assert header.min_width == theme.minimum_touch_target
     assert header.min_height == theme.minimum_touch_target
+    item_nodes = (
+        *pane_widget._item_nodes.values(),
+        *pane_widget._wide_item_nodes.values(),
+    )
     assert all(
         node.min_width == theme.minimum_touch_target
         and node.min_height == theme.minimum_touch_target
-        for nodes in pane_widget._item_nodes.values()
-        for node in nodes
+        for node in item_nodes
     )
