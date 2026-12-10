@@ -44,12 +44,17 @@ jobs:
         run: python -m pytest -q tests/native/test_skia_visual_regression.py
 
       - name: Render full-page native component catalogue
-        run: python scripts/render_component_catalogue.py --output artifacts/yuktara-ui-component-catalogue.png
+        run: |
+          for width in 390 768 1024 1366 1920; do
+            python scripts/render_component_catalogue.py \
+              --output "artifacts/yuktara-ui-component-catalogue-${width}.png" \
+              --width "$width"
+          done
 
       - name: Upload component catalogue PNG
         uses: actions/upload-artifact@v4
         with:
           name: yuktara-ui-component-catalogue
-          path: artifacts/yuktara-ui-component-catalogue.png
+          path: artifacts/yuktara-ui-component-catalogue-*.png
           if-no-files-found: error
           retention-days: 14
