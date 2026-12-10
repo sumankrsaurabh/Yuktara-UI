@@ -151,7 +151,7 @@ def _node(widget):
 
 
 def _sample(name: str, *widgets, description: str | None = None):
-    title = Text(name, role="title")
+    title = Text(name, role="title", size=18)
     title.width = "100%"
     children = [title]
     if description:
@@ -613,7 +613,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             _section(
-                "DRAWERS AND EMPTY STATES",
+                "DRAWERS & EMPTY STATES",
                 _sample("Navigation drawer", NavigationDrawer(items, selected="Overview")),
                 _sample(
                     "Empty state and skeleton",
@@ -633,7 +633,7 @@ class ComponentGallery(Composable):
     def _navigation(self):
         return column(
             _section(
-                "BREADCRUMBS AND PAGING",
+                "BREADCRUMBS & PAGING",
                 _sample(
                     "Breadcrumbs",
                     Breadcrumbs(("Workspace", "Design system", "Components")),
@@ -818,7 +818,7 @@ class ComponentGallery(Composable):
             _section(
                 "More components",
                 _sample("50 supplemental specimens",
-                        Text("Fifty additional component patterns, composed from the native widget library.",
+                        Text("Fifty more patterns built from native widgets.",
                              role="caption")),
                 Grid(
                     specimens,
@@ -1057,7 +1057,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             _section(
-                "CHOICES AND VALUE CONTROLS",
+                "CHOICES & VALUES",
                 _sample(
                     "Radio group",
                     RadioGroup(("Daily", "Weekly", "Monthly"), value="Monthly"),
