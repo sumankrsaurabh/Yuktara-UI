@@ -3,9 +3,13 @@ from __future__ import annotations
 from yuktara_ui.native import (
     Breadcrumbs,
     Calendar,
+    ContextMenu,
     Dropdown,
+    MenuItem,
     NativeTheme,
     ProgressSteps,
+    TreeItem,
+    TreeView,
 )
 
 
@@ -63,3 +67,20 @@ def test_calendar_uses_base_grid_gutters_and_touch_sized_day_cells():
         wrapper.children[0].height == theme.minimum_touch_target
         for wrapper in day_grid.children
     )
+
+
+
+def test_context_menu_and_tree_rows_use_the_shared_interaction_target():
+    theme = NativeTheme()
+    menu = ContextMenu(
+        (MenuItem("Copy", on_click=lambda: None),),
+        theme=theme,
+    ).build()
+    tree = TreeView(
+        (TreeItem("Documents"),),
+        on_select=lambda _item: None,
+        theme=theme,
+    ).build()
+
+    assert menu.children[0].min_height == theme.minimum_touch_target
+    assert tree.children[0].min_height == theme.minimum_touch_target
