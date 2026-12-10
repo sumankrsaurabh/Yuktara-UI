@@ -104,7 +104,7 @@ A visual control may be smaller than its interactive target. Every built-in touc
 
 ## 5. Runtime API
 
-Use `Grid.for_viewport` when building a real page layout. It applies the resolved margins, column count, and gutters to the existing grid layout node:
+Use `Grid.for_viewport` when building a real page layout. It applies the resolved margins, column count, and gutters to the existing grid layout node. It preserves the full 4/8/12 track count even when a screen has fewer child components. Call it again when the logical viewport width changes:
 
 ```python
 from yuktara_ui.native import Grid, LayoutRules
