@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Badge, Button, Card, Checkbox, Divider, Label, NativeTheme, ProgressBar,
+    Badge, Button, Card, Checkbox, Chip, Divider, IconButton, Label, NativeTheme, ProgressBar,
     RadioGroup, Switch, build_accessibility_tree, column, row,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -150,12 +150,18 @@ def test_interactive_controls_use_shared_minimum_target_height():
     tabs = Tabs((TabItem("Overview"), TabItem("Activity")), theme=theme).build()
     dropdown = Dropdown(("One", "Two"), theme=theme).build()
     segmented = SegmentedControl(("One", "Two"), theme=theme).build()
+    icon_button = IconButton("plus", "Add", theme=theme).build()
+    chip = Chip("A", on_click=lambda: None, theme=theme).build()
 
     assert checkbox.min_width == theme.minimum_touch_target
     assert checkbox.min_height == theme.minimum_touch_target
     assert switch.children[0].height == theme.minimum_touch_target
     assert slider.min_width == theme.minimum_touch_target
     assert slider.height == theme.minimum_touch_target
+    assert icon_button.width == theme.minimum_touch_target
+    assert icon_button.height == theme.minimum_touch_target
+    assert chip.min_width == theme.minimum_touch_target
+    assert chip.min_height == theme.minimum_touch_target
     assert button.min_width == theme.minimum_touch_target
     assert button.min_height == theme.minimum_touch_target
     assert text_field.min_width == theme.minimum_touch_target
@@ -165,6 +171,7 @@ def test_interactive_controls_use_shared_minimum_target_height():
     assert all(tab.min_width == theme.minimum_touch_target for tab in tabs.children[0].children)
     assert all(tab.min_height == theme.minimum_touch_target for tab in tabs.children[0].children)
     assert text_field.radius == 12
+    assert dropdown.children[0].min_width == theme.minimum_touch_target
     assert dropdown.children[0].min_width == theme.minimum_touch_target
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert dropdown.children[0].radius == theme.radius_small
