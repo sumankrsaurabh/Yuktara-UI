@@ -145,6 +145,7 @@ class Grid:
     column_gap: float | None = None
     row_gap: float | None = None
     min_column_width: float | None = None
+    preserve_columns: bool = False
     width: float | None = None
     padding: float | Insets = 0
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
@@ -201,6 +202,7 @@ class Grid:
         return cls(
             children=children,
             columns=metrics.columns,
+            preserve_columns=True,
             column_gap=metrics.gutter,
             row_gap=row_gap,
             width=metrics.viewport_width,
