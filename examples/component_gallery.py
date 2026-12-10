@@ -151,10 +151,18 @@ def _node(widget):
 
 
 def _sample(name: str, *widgets, description: str | None = None):
-    children = [Text(name, role="title")]
+    title = Text(name, role="title")
+    title.width = "100%"
+    children = [title]
     if description:
-        children.append(Text(description, role="caption"))
-    children.extend(_node(widget) for widget in widgets)
+        detail = Text(description, role="caption")
+        detail.width = "100%"
+        children.append(detail)
+    for widget in widgets:
+        node = _node(widget)
+        if node.kind == "text" and node.width is None:
+            node.width = "100%"
+        children.append(node)
     return Card(children, variant="filled", padding=16, spacing=12).build()
 
 
@@ -917,7 +925,7 @@ class ComponentGallery(Composable):
             _section(
                 "NEW VISUAL EFFECT API",
                 _sample(
-                    "Surface(elevation_level=3)",
+                    "Surface · elevation 3",
                     Surface(
                         (
                             Text("Raised surface", role="title"),
@@ -926,10 +934,10 @@ class ComponentGallery(Composable):
                         variant="high",
                         elevation_level=3,
                     ).build(),
-                    description="The Surface component uses the same retained-node elevation field as Modifier.shadow().",
+                    description="Shared retained-node elevation with Modifier.shadow().",
                 ),
                 _sample(
-                    "Modifier.shadow(ShadowStyle(...))",
+                    "Modifier · shadow style",
                     Modifier().shadow(
                         ShadowStyle(elevation=4, color="#40304768")
                     ).apply(
@@ -943,10 +951,10 @@ class ComponentGallery(Composable):
                             padding=20,
                         ).build()
                     ),
-                    description="Real Modifier chain applied to a built native Surface node.",
+                    description="Live Modifier.shadow() chain on a native Surface.",
                 ),
                 _sample(
-                    "Modifier.glass(GlassStyle(...))",
+                    "Modifier · glass style",
                     Modifier().glass(
                         GlassStyle(
                             blur=14,
@@ -966,7 +974,7 @@ class ComponentGallery(Composable):
                             padding=20,
                         ).build()
                     ),
-                    description="The actual GlassStyle and Modifier.glass() API, painted over the preceding catalogue content.",
+                    description="Live GlassStyle and Modifier.glass() API preview.",
                 ),
             ),
             _section(
