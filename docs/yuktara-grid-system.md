@@ -81,7 +81,8 @@ All built-in components use the same spatial and interaction rules:
 | Chips | 32px visual height | Centered in a minimum 48px interactive target |
 | Cards and surfaces | 16px standard padding; 12px dense | Nested content follows the same 4px spacing scale |
 | Lists and navigation | 48px minimum interactive row | Leading icon, label baseline, and trailing accessory share stable columns |
-| Tables | 48px default row; 32px compact row | Header and body share the same column tracks; numeric content is trailing-aligned |\n| Calendar | 48 × 48 date cells; 376px minimum surface | Seven equal columns with 4px gutters; date targets remain square |
+| Tables | 48px default row; 32px compact row | Header and body share the same column tracks; numeric content is trailing-aligned |
+| Calendar | 48 × 48 date cells; 376px minimum surface | Seven equal columns with 4px gutters; date targets remain square |
 | Dialogs and popovers | Tokenized widths and padding | Title, body, and actions use consistent content edges |
 | Tabs and segmented controls | Shared control height and target rules | Labels and indicators are centered within equal or explicitly weighted tracks |
 
