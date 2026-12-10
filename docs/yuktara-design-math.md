@@ -107,7 +107,8 @@ All coordinates remain in logical units through layout. Before rasterization, ed
 - [x] N=5, sigma=0.6 shared Skia superellipse path.
 - [x] Unit coverage for spacing, control metrics, type scale, radii and pixel snapping.
 - [x] CPU raster coverage for actual superellipse corner pixels.
-- [x] Button and TextField use shared control metrics; Card and Surface use shared spacing and shape tokens.\n- [ ] Complete the built-in component geometry audit and visual regression pass across all grid profiles.
+- [x] Button and TextField use shared control metrics; Card and Surface use shared spacing and shape tokens.
+- [ ] Complete the built-in component geometry audit and visual regression pass across all grid profiles.
 - [ ] Generate semantic light/dark OKLCH tonal palettes from source brand colors.
 - [ ] Standardize elevation/shadow tokens and render shadows from shared masks.
 - [ ] Apply device-pixel snapping to every renderer primitive and text baseline.
