@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import pytest
+
 from yuktara_ui.native import (
     Breadcrumbs,
     Calendar,
     ContextMenu,
+    DatePicker,
     Dropdown,
     MenuItem,
     NativeTheme,
@@ -11,6 +14,7 @@ from yuktara_ui.native import (
     TreeItem,
     TreeView,
 )
+from yuktara_ui.native.layout import LayoutEngine, Rect
 
 
 def test_dropdown_options_use_the_shared_interaction_target():
@@ -58,15 +62,19 @@ def test_calendar_uses_base_grid_gutters_and_touch_sized_day_cells():
     calendar = Calendar(theme=theme).build()
     weekday_grid = calendar.children[1]
     day_grid = calendar.children[2]
+    LayoutEngine().layout(calendar, Rect(0, 0, theme.rules.calendar_width, 520))
 
     assert weekday_grid.grid_column_gap == theme.rules.space(1)
     assert weekday_grid.grid_row_gap == theme.rules.space(1)
     assert day_grid.grid_column_gap == theme.rules.space(1)
     assert day_grid.grid_row_gap == theme.rules.space(1)
+    assert calendar.width == theme.rules.calendar_width == 376
+    assert day_grid.grid_column_widths == pytest.approx([48] * 7)
     assert all(
         wrapper.children[0].height == theme.minimum_touch_target
         for wrapper in day_grid.children
     )
+    assert DatePicker(theme=theme).width == theme.rules.date_picker_width == 280
 
 
 
