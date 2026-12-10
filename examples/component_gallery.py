@@ -929,7 +929,7 @@ class ComponentGallery(Composable):
                     Surface(
                         (
                             Text("Raised surface", role="title"),
-                            Text("Rendered by the shared Skia shadow pipeline.", role="body"),
+                            Text("Shared Skia shadow rendering.", role="body"),
                         ),
                         variant="high",
                         elevation_level=3,
@@ -967,7 +967,7 @@ class ComponentGallery(Composable):
                         Surface(
                             (
                                 Text("Natural glass", role="title"),
-                                Text("Blurred backdrop with translucent tint.", role="body"),
+                                Text("Blurred translucent backdrop.", role="body"),
                             ),
                             variant="base",
                             radius=20,
