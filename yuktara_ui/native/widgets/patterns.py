@@ -41,12 +41,14 @@ class Breadcrumbs:
         last_index = len(self.items) - 1
         for index, item in enumerate(self.items):
             current = index == last_index
-            children.append(_text_node(
+            crumb = _text_node(
                 item,
                 color=self.theme.on_surface if current else self.theme.primary,
                 size=self.theme.type_label_large,
                 weight="medium" if current else "normal",
                 font=self.theme.font,
+                padding=Insets.symmetric(vertical=self.theme.space_3),
+                vertical_align="center",
                 wrap=False,
                 role="text" if current or self.on_navigate is None else "link",
                 label=item,
@@ -55,7 +57,10 @@ class Breadcrumbs:
                     None if current or self.on_navigate is None
                     else lambda _event=None, page=index: self.on_navigate(page)
                 ),
-            ))
+            )
+            if not current and self.on_navigate is not None:
+                crumb.min_height = self.theme.minimum_touch_target
+            children.append(crumb)
             if not current:
                 children.append(lucide_icon_node(
                     self.separator, self.theme.rules.icon_sm, self.theme.muted
@@ -460,7 +465,7 @@ class ProgressSteps:
             complete = index < self.current
             active = index == self.current
             color = t.primary if complete or active else t.outline_variant
-            indicator = LayoutNode.box(
+            visual_indicator = LayoutNode.box(
                 _text_node(
                     str(index + 1),
                     color=t.on_primary if complete or active else t.muted,
@@ -476,6 +481,14 @@ class ProgressSteps:
                 min_height=32,
                 background=color,
                 radius=t.radius_pill,
+                align=Alignment.CENTER,
+            )
+            indicator = LayoutNode.box(
+                visual_indicator,
+                width=t.minimum_touch_target,
+                height=t.minimum_touch_target,
+                min_width=t.minimum_touch_target,
+                min_height=t.minimum_touch_target,
                 align=Alignment.CENTER,
                 accessibility_role="button" if self.on_change is not None else "image",
                 accessibility_label=label,
@@ -496,7 +509,7 @@ class ProgressSteps:
                         16, 16, color=fg,
                     )
 
-            indicator.paint_callback = paint_indicator
+            visual_indicator.paint_callback = paint_indicator
             caption = _text_node(
                 label,
                 color=t.on_surface if active else t.muted,
@@ -530,8 +543,8 @@ class ProgressSteps:
             if not callable(draw_line):
                 return
             for left, right in zip(node.children, node.children[1:]):
-                first = left.children[0].bounds
-                second = right.children[0].bounds
+                first = left.children[0].children[0].bounds
+                second = right.children[0].children[0].bounds
                 draw_line(
                     first.right,
                     first.y + first.height / 2,
