@@ -285,7 +285,8 @@ def test_button_text_baseline_is_centered_in_available_content_height():
 def test_full_width_button_keeps_its_label_centered():
     node = Button("Continue", full_width=True).build()
     assert node.weight == 1
-    assert node.min_width == node.height
+    assert node.min_width == NativeTheme().minimum_touch_target
+    assert node.height == 40
     assert node.text_align == "center"
 
 
