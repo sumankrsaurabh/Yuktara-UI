@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+from yuktara_ui.native import (
+    Breadcrumbs,
+    Calendar,
+    Dropdown,
+    NativeTheme,
+    ProgressSteps,
+)
+
+
+def test_dropdown_options_use_the_shared_interaction_target():
+    theme = NativeTheme()
+    dropdown = Dropdown(("One", "Two"), theme=theme)
+    dropdown.build()
+
+    assert all(
+        option.min_height == theme.minimum_touch_target
+        for option in dropdown._option_nodes()
+    )
+
+
+def test_clickable_breadcrumbs_have_full_target_height():
+    theme = NativeTheme()
+    crumbs = Breadcrumbs(
+        ("Home", "Settings"),
+        on_navigate=lambda _index: None,
+        theme=theme,
+    ).build()
+
+    assert crumbs.children[0].min_height == theme.minimum_touch_target
+    assert crumbs.children[-1].min_height == 0
+
+
+def test_progress_steps_keep_32px_visuals_inside_48px_targets():
+    theme = NativeTheme()
+    steps = ProgressSteps(
+        ("Account", "Review"),
+        on_change=lambda _index: None,
+        theme=theme,
+    ).build()
+
+    for step in steps.children:
+        target = step.children[0]
+        visual = target.children[0]
+        assert target.min_width == theme.minimum_touch_target
+        assert target.min_height == theme.minimum_touch_target
+        assert visual.width == 32
+        assert visual.height == 32
+
+
+def test_calendar_uses_base_grid_gutters_and_touch_sized_day_cells():
+    theme = NativeTheme()
+    calendar = Calendar(theme=theme).build()
+    weekday_grid = calendar.children[1]
+    day_grid = calendar.children[2]
+
+    assert weekday_grid.grid_column_gap == theme.rules.space(1)
+    assert weekday_grid.grid_row_gap == theme.rules.space(1)
+    assert day_grid.grid_column_gap == theme.rules.space(1)
+    assert day_grid.grid_row_gap == theme.rules.space(1)
+    assert all(
+        wrapper.children[0].height == theme.minimum_touch_target
+        for wrapper in day_grid.children
+    )
