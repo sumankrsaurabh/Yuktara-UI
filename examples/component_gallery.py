@@ -151,10 +151,18 @@ def _node(widget):
 
 
 def _sample(name: str, *widgets, description: str | None = None):
-    children = [Text(name, role="title")]
+    title = Text(name, role="title", size=18)
+    title.width = "100%"
+    children = [title]
     if description:
-        children.append(Text(description, role="caption"))
-    children.extend(_node(widget) for widget in widgets)
+        detail = Text(description, role="caption")
+        detail.width = "100%"
+        children.append(detail)
+    for widget in widgets:
+        node = _node(widget)
+        if node.kind == "text" and node.width is None:
+            node.width = "100%"
+        children.append(node)
     return Card(children, variant="filled", padding=16, spacing=12).build()
 
 
@@ -163,6 +171,7 @@ def _section(title: str, *samples):
         Text(title, role="h3"),
         *samples,
         spacing=12,
+        cross_align=Alignment.STRETCH,
     )
 
 
@@ -191,7 +200,7 @@ class ComponentGallery(Composable):
                 )
             ),
             spacing=12,
-        )
+        wrap=True, wrap_spacing=8, )
         return column(
             _section(
                 "Surfaces and typography",
@@ -218,7 +227,7 @@ class ComponentGallery(Composable):
                             )
                         ),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
                 _sample(
                     "Text styles",
@@ -233,7 +242,7 @@ class ComponentGallery(Composable):
                         Avatar("Avery Johnson", initials="AJ"),
                         Badge("All systems ready", variant="success"),
                         spacing=16,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
             ),
             _section(
@@ -254,7 +263,7 @@ class ComponentGallery(Composable):
                         FloatingActionButton("Create", icon="plus"),
                         FloatingActionButton("New project", icon="plus", extended=True),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
                 _sample(
                     "Chips",
@@ -286,6 +295,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     @staticmethod
@@ -363,6 +373,7 @@ class ComponentGallery(Composable):
                 _sample("Calendar", Calendar()),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _layout(self):
@@ -472,6 +483,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _data(self):
@@ -524,6 +536,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _patterns(self):
@@ -537,7 +550,7 @@ class ComponentGallery(Composable):
                         MetricCard("Components", 72, "Across the native library", icon="layout-grid").build(),
                         MetricCard("Runtime", "Native", "SDL3 and Skia", icon="activity").build(),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
                 _sample(
                     "Status and badges",
@@ -571,6 +584,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _structure(self):
@@ -599,7 +613,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             _section(
-                "DRAWERS AND EMPTY STATES",
+                "DRAWERS & EMPTY STATES",
                 _sample("Navigation drawer", NavigationDrawer(items, selected="Overview")),
                 _sample(
                     "Empty state and skeleton",
@@ -613,12 +627,13 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _navigation(self):
         return column(
             _section(
-                "BREADCRUMBS AND PAGING",
+                "BREADCRUMBS & PAGING",
                 _sample(
                     "Breadcrumbs",
                     Breadcrumbs(("Workspace", "Design system", "Components")),
@@ -630,6 +645,7 @@ class ComponentGallery(Composable):
                 _sample("Compose · Build · Ship", ProgressSteps(("Compose", "Build", "Ship"), current=1)),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _overlays(self):
@@ -664,6 +680,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     @staticmethod
@@ -678,11 +695,11 @@ class ComponentGallery(Composable):
         """
         specimens = [
             self._numbered_specimen(1, "Split button",
-                row(Button("Publish"), Dropdown(("Publish now", "Schedule"), value="Publish now"), spacing=4)),
+                row(Button("Publish"), Dropdown(("Publish now", "Schedule"), value="Publish now"), spacing=4, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(2, "Toggle button group",
                 SegmentedControl(("B", "I", "U"), value="B")),
             self._numbered_specimen(3, "Loading button",
-                row(CircularProgressIndicator(), Button("Saving…", disabled=True), spacing=8)),
+                row(CircularProgressIndicator(), Button("Saving…", disabled=True), spacing=8, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(4, "Floating action button",
                 FloatingActionButton("Create", icon="plus")),
             self._numbered_specimen(5, "Danger button",
@@ -690,21 +707,21 @@ class ComponentGallery(Composable):
             self._numbered_specimen(6, "Text link",
                 Text("Learn more  →", role="body")),
             self._numbered_specimen(7, "Number field with unit",
-                row(TextField(value="24"), Text("px", role="caption"), spacing=6)),
+                row(TextField(value="24"), Text("px", role="caption"), spacing=6, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(8, "Tag input",
                 row(Chip("Python"), Chip("SDL3"), Chip("Add tag", variant="assist"), spacing=6, wrap=True)),
             self._numbered_specimen(9, "PIN / OTP input",
-                row(*(TextField(value=value) for value in ("4", "2", "", "")), spacing=6)),
+                row(*(TextField(value=value) for value in ("4", "2", "", "")), spacing=6, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(10, "Date field",
                 DatePicker(placeholder="05 Dec 2026")),
             self._numbered_specimen(11, "Combobox suggestions",
                 SearchBar(value="Sk", placeholder="Search suggestions"),
-                row(Chip("Skia"), Chip("Skeleton"), spacing=6)),
+                row(Chip("Skia"), Chip("Skeleton"), spacing=6, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(12, "File drop zone",
                 FilePicker(_DialogPreview(), label="Drop files here or browse", disabled=True)),
             self._numbered_specimen(13, "Color swatches",
                 row(Badge("Navy", variant="primary"), Badge("Mint", variant="success"),
-                    Badge("Amber", variant="warning"), Badge("Error", variant="danger"), spacing=6)),
+                    Badge("Amber", variant="warning"), Badge("Error", variant="danger"), spacing=6, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(14, "Rating",
                 Text("★★★★★", role="title")),
             self._numbered_specimen(15, "Password strength",
@@ -716,7 +733,7 @@ class ComponentGallery(Composable):
                 row(Chip("All", selected=True, variant="filter"), Chip("Inputs"),
                     Chip("Layout"), spacing=6, wrap=True)),
             self._numbered_specimen(18, "Indeterminate checkbox",
-                row(Text("−", role="title"), Checkbox("Select all", checked=False), spacing=8)),
+                column(Text("−", role="title"), Checkbox("All", checked=False), spacing=8)),
             self._numbered_specimen(19, "Radio cards",
                 RadioGroup(("Compact", "Roomy"), value="Compact",
                            label="Density", card_style=True)),
@@ -736,13 +753,13 @@ class ComponentGallery(Composable):
             self._numbered_specimen(26, "Success alert",
                 Alert("Theme applied.", title="Done", variant="success")),
             self._numbered_specimen(27, "Notification badge",
-                row(IconButton("bell", "Notifications"), Badge("3", variant="danger"), spacing=6)),
+                row(IconButton("bell", "Notifications"), Badge("3", variant="danger"), spacing=6, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(28, "Status dots",
                 column(StatusIndicator("Online", status="success"),
                        StatusIndicator("Away", status="warning"),
                        StatusIndicator("Offline", status="neutral"), spacing=4)),
             self._numbered_specimen(29, "Avatar with status",
-                row(Avatar("Ada Lovelace", initials="A"), Badge("Online", variant="success"), spacing=8)),
+                row(Avatar("Ada Lovelace", initials="A"), Badge("Online", variant="success"), spacing=8, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(30, "Skeleton card",
                 Skeleton(240, 76), Skeleton(180, 12), Skeleton(120, 12)),
             self._numbered_specimen(31, "Bottom navigation",
@@ -770,15 +787,15 @@ class ComponentGallery(Composable):
             self._numbered_specimen(39, "Calendar",
                 Calendar()),
             self._numbered_specimen(40, "Stacked bar",
-                row(ProgressBar(value=48), ProgressBar(value=24), ProgressBar(value=28), spacing=3)),
+                row(ProgressBar(value=48), ProgressBar(value=24), ProgressBar(value=28), spacing=3, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(41, "Key-value list",
                 KeyValueList((("Renderer", "Skia"), ("Windowing", "SDL3")))),
             self._numbered_specimen(42, "Code block",
                 Card((Text("print('Hello, Yuktara')", role="body"),), variant="filled", padding=12)),
             self._numbered_specimen(43, "Keyboard keys",
-                row(Chip("Ctrl"), Text("+"), Chip("K"), spacing=6)),
+                row(Chip("Ctrl"), Text("+"), Chip("K"), spacing=6, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(44, "Labeled divider",
-                row(Divider(), Text("or continue with", role="caption"), Divider(), spacing=8)),
+                row(Divider(), Text("or continue with", role="caption"), Divider(), spacing=8, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(45, "Sparkline bars",
                 Text("▂ ▃ ▂ ▅ ▄ ▆ ▇", role="title")),
             self._numbered_specimen(46, "Media card",
@@ -793,23 +810,26 @@ class ComponentGallery(Composable):
             self._numbered_specimen(49, "Profile row",
                 row(Avatar("Ada Lovelace", initials="A"),
                     column(Text("Ada", role="title"), Text("Engineer", role="caption"), spacing=2),
-                    Spacer(), Button("Follow", variant="outline"), spacing=8)),
+                    Spacer(), Button("Follow", variant="outline"), spacing=8, wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(50, "Slider with value bubble",
                 Slider(value=60, label="Value · 60")),
         ]
-        grid_items = tuple(
-            GridItem(specimen, row=index // 3, column=index % 3)
-            for index, specimen in enumerate(specimens)
-        )
         return column(
             _section(
                 "More components",
                 _sample("50 supplemental specimens",
-                        Text("Fifty additional component patterns, composed from the native widget library.",
+                        Text("Fifty more patterns built from native widgets.",
                              role="caption")),
-                Grid(grid_items, columns=3, column_gap=12, row_gap=12),
+                Grid(
+                    specimens,
+                    columns=3,
+                    min_column_width=360,
+                    column_gap=12,
+                    row_gap=12,
+                ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _more(self):
@@ -861,11 +881,12 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _surfaces(self):
-        variants = row(
-            *(
+        variants = Grid(
+            tuple(
                 self._variant_card(title, description, variant)
                 for title, description, variant in (
                     ("Outlined", "Quiet border for dense layouts.", "outlined"),
@@ -873,10 +894,13 @@ class ComponentGallery(Composable):
                     ("Elevated", "Depth for focal content.", "elevated"),
                 )
             ),
-            spacing=12,
-        )
-        states = row(
-            *(
+            columns=3,
+            min_column_width=160,
+            column_gap=12,
+            row_gap=12,
+        ).build()
+        states = Grid(
+            tuple(
                 self._state_card(title, subtitle, **kwargs)
                 for title, subtitle, kwargs in (
                     ("Clickable", "Hover lifts the card", {
@@ -891,43 +915,46 @@ class ComponentGallery(Composable):
                     }),
                 )
             ),
-            spacing=12,
-        )
+            columns=3,
+            min_column_width=160,
+            column_gap=12,
+            row_gap=12,
+        ).build()
         return column(
             _section("SURFACES", _sample("Card variants", variants), _sample("Interaction states", states)),
             _section(
                 "NEW VISUAL EFFECT API",
                 _sample(
-                    "Surface(elevation_level=3)",
+                    "Surface · elevation 3",
                     Surface(
                         (
                             Text("Raised surface", role="title"),
-                            Text("Elevation is rendered by the shared Skia shadow pipeline.", role="body"),
+                            Text("Shared Skia shadow rendering.", role="body"),
                         ),
                         variant="high",
                         elevation_level=3,
                     ).build(),
-                    description="The Surface component uses the same retained-node elevation field as Modifier.shadow().",
+                    description="Shared elevation token with Modifier.shadow().",
                 ),
                 _sample(
-                    "Modifier.shadow(ShadowStyle(...))",
+                    "Shadow style",
                     Modifier().shadow(
                         ShadowStyle(elevation=4, color="#40304768")
                     ).apply(
                         Surface(
                             (
                                 Text("Layered shadow", role="title"),
-                                Text("Two-layer elevation with continuous rounded corners.", role="body"),
+                                Text("Two-layer shadow with soft corners.", role="body"),
                             ),
                             variant="base",
                             radius=20,
                             padding=20,
                         ).build()
                     ),
-                    description="Real Modifier chain applied to a built native Surface node.",
+                    description="Live Modifier.shadow() chain on a native Surface.",
                 ),
                 _sample(
-                    "Modifier.glass(GlassStyle(...))",
+                    "Glass style",
                     Modifier().glass(
                         GlassStyle(
                             blur=14,
@@ -940,14 +967,14 @@ class ComponentGallery(Composable):
                         Surface(
                             (
                                 Text("Natural glass", role="title"),
-                                Text("Backdrop blur, translucent tint, border and shadow.", role="body"),
+                                Text("Blurred translucent backdrop.", role="body"),
                             ),
                             variant="base",
                             radius=20,
                             padding=20,
                         ).build()
                     ),
-                    description="The actual GlassStyle and Modifier.glass() API, painted over the preceding catalogue content.",
+                    description="Live GlassStyle and Modifier.glass() API preview.",
                 ),
             ),
             _section(
@@ -955,12 +982,13 @@ class ComponentGallery(Composable):
                 _sample(
                     "Typography scale",
                     Label("A clear headline", role="headline"),
-                    Label("Title for sections and dialogs", role="title"),
-                    RichText("Body text keeps a comfortable measure and generous leading so long passages stay easy to read."),
+                    Label("Section/dialog title", role="title"),
+                    RichText("Readable text, comfortable line length."),
                     Text("Caption and helper text", role="caption"),
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _actions(self):
@@ -983,7 +1011,7 @@ class ComponentGallery(Composable):
                         FloatingActionButton("Create", icon="plus"),
                         FloatingActionButton("New project", icon="plus", extended=True),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
             ),
             _section(
@@ -1000,6 +1028,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _inputs(self):
@@ -1012,6 +1041,7 @@ class ComponentGallery(Composable):
                 _sample("Secure field", SecureField(value="example-password")),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _selection(self):
@@ -1027,7 +1057,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             _section(
-                "CHOICES AND VALUE CONTROLS",
+                "CHOICES & VALUES",
                 _sample(
                     "Radio group",
                     RadioGroup(("Daily", "Weekly", "Monthly"), value="Monthly"),
@@ -1045,6 +1075,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _page(self, name: str):

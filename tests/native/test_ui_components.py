@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Badge, Button, Card, Checkbox, Divider, Label, NativeTheme, ProgressBar,
+    Badge, Button, Card, Checkbox, Divider, Label, NativeTheme, ProgressBar, Surface,
     RadioGroup, Switch, build_accessibility_tree, column, row,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -139,7 +139,10 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     from yuktara_ui.native.widgets.selection import SegmentedControl, Slider
     from yuktara_ui.native.widgets.text_input import TextField
 
+    from yuktara_ui.native import RangeSlider
+
     theme = NativeTheme()
+    range_slider = RangeSlider(theme=theme).build()
     checkbox = Checkbox("Remember me", theme=theme).build()
     switch = Switch("Notifications", theme=theme).build()
     slider = Slider(width=240, theme=theme).build()
@@ -152,7 +155,7 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     assert switch.children[0].height == theme.minimum_touch_target
     assert slider.height == theme.control_height_medium
     assert button.min_height == theme.minimum_touch_target
-    assert text_field.min_height == 44
+    assert text_field.min_height == theme.minimum_touch_target
     assert text_field.radius == 12
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert dropdown.children[0].radius == theme.radius_small
@@ -431,3 +434,12 @@ def test_disabled_radio_group_is_not_a_keyboard_tab_stop():
     root = RadioGroup(("One", "Two"), disabled=True).build()
     assert root.accessibility_disabled is True
     assert InputDispatcher(root)._focusables() == []
+
+
+
+def test_card_and_surface_text_children_use_available_content_width():
+    card = Card((Label("A long card title", role="title"),)).build()
+    surface = Surface((Label("A long surface title", role="title"),)).build()
+
+    assert card.children[0].width == "100%"
+    assert surface.children[0].width == "100%"

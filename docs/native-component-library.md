@@ -208,7 +208,7 @@ semantic theme roles and the shared spacing, sizing and typography scales.
 - **Typography roles:** display, headline, title, body and label sizes use the
   shared 12-48px scale, with 16px body text and Inter/system fallbacks.
 - **Control metrics:** shared small, medium and large control heights and
-  icon-button dimensions, with a 44-unit default touch target.
+  icon-button dimensions, with a 48px minimum touch target.
 - **Dark palette:** `NativeTheme.dark()` supplies a complete matching semantic
   palette rather than simply inverting light colors.
 - **Color schemes:** `ColorTheme.for_scheme(...)` resolves light, dark and
