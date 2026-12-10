@@ -41,7 +41,7 @@ class LazyColumn:
 
     count: int
     item_content: Callable[[int], object]
-    item_height: float = 44.0
+    item_height: float = 48.0
     height: float = 400.0
     spacing: float | None = None
     overscan: int = 2
