@@ -348,6 +348,10 @@ class LayoutRules:
         if maximum is not None:
             content_width = min(content_width, maximum)
         margin = (viewport - content_width) / 2.0
+        if columns > 1:
+            gutter = min(gutter, content_width / (columns - 1))
+        else:
+            gutter = 0.0
         track_space = max(0.0, content_width - gutter * (columns - 1))
         column_width = track_space / columns
         return ColumnGridMetrics(
