@@ -68,6 +68,9 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
         spacing=8,
         cross_align=Alignment.STRETCH,
     )
+    for child in header.children:
+        if child.kind == "text":
+            child.width = "100%"
     header_grid = Grid.for_viewport(
         (GridItem(header, column_span=column_span),), width, theme=theme
     ).build()
