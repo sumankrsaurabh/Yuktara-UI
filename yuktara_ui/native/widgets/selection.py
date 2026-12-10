@@ -543,7 +543,7 @@ class Slider:
     def build(self) -> LayoutNode:
         self._animation_clock = LocalAnimationClock.current
         rules = _rules(self.theme)
-        track_h = max(rules.control_height("medium"), self.theme.control_height_medium)
+        track_h = max(\n            rules.control_height("medium"),\n            self.theme.control_height_medium,\n            self.theme.minimum_touch_target,\n        )
         node = LayoutNode.box(
             width=self.width,
             height=track_h,
