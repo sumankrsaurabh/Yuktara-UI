@@ -76,7 +76,8 @@ def test_calendar_uses_base_grid_gutters_and_touch_sized_day_cells():
     assert calendar.width == theme.rules.calendar_width == 376
     assert day_grid.grid_column_widths == pytest.approx([48] * 7)
     assert all(
-        wrapper.children[0].height == theme.minimum_touch_target
+        wrapper.children[0].min_width == theme.minimum_touch_target
+        and wrapper.children[0].min_height == theme.minimum_touch_target
         for wrapper in day_grid.children
     )
     assert DatePicker(theme=theme).width == theme.rules.date_picker_width == 280
