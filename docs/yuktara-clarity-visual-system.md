@@ -112,7 +112,24 @@ All measurements are logical pixels. The token source remains the single source 
 | Section gap | 24px |
 | Major section gap | 32px |
 
-Density may change whitespace and row spacing; it must not silently shrink the minimum target size or make controls harder to operate. Custom dimensions remain supported as explicit caller overrides.
+
+### Responsive page columns
+
+All screens and gallery sections use the shared responsive page grid defined in
+[Yuktara UI column and component alignment system](yuktara-grid-system.md):
+
+| Viewport | Columns | Margin | Gutter |
+|---|---:|---:|---:|
+| xs: below 600px | 4 | 16px | 16px |
+| sm: 600–904px | 8 | 24px | 16px |
+| md: 905–1239px | 12 | 24px | 24px |
+| lg: 1240–1599px | 12 | 32px | 24px |
+| xl: 1600px and above | 12 | 32px | 24px |
+
+The content cap is 1200px at lg and 1440px at xl. Components retain their
+intrinsic size; parent layouts assign their column spans. Shared edges are
+snapped at render time, while equal logical track widths may remain fractional.
+\nDensity may change whitespace and row spacing; it must not silently shrink the minimum target size or make controls harder to operate. Custom dimensions remain supported as explicit caller overrides.
 
 ## 5. Component anatomy and contracts
 
