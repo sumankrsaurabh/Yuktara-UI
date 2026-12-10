@@ -929,7 +929,7 @@ class ComponentGallery(Composable):
                     Surface(
                         (
                             Text("Raised surface", role="title"),
-                            Text("Elevation is rendered by the shared Skia shadow pipeline.", role="body"),
+                            Text("Rendered by the shared Skia shadow pipeline.", role="body"),
                         ),
                         variant="high",
                         elevation_level=3,
@@ -944,7 +944,7 @@ class ComponentGallery(Composable):
                         Surface(
                             (
                                 Text("Layered shadow", role="title"),
-                                Text("Two-layer elevation with continuous rounded corners.", role="body"),
+                                Text("Two-layer shadow with soft corners.", role="body"),
                             ),
                             variant="base",
                             radius=20,
@@ -967,7 +967,7 @@ class ComponentGallery(Composable):
                         Surface(
                             (
                                 Text("Natural glass", role="title"),
-                                Text("Backdrop blur, translucent tint, border and shadow.", role="body"),
+                                Text("Blurred backdrop with translucent tint.", role="body"),
                             ),
                             variant="base",
                             radius=20,
@@ -982,8 +982,8 @@ class ComponentGallery(Composable):
                 _sample(
                     "Typography scale",
                     Label("A clear headline", role="headline"),
-                    Label("Section and dialog title", role="title"),
-                    RichText("Comfortable measure and generous leading for readable text."),
+                    Label("Section/dialog title", role="title"),
+                    RichText("Readable text, comfortable line length."),
                     Text("Caption and helper text", role="caption"),
                 ),
             ),
