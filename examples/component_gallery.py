@@ -934,10 +934,10 @@ class ComponentGallery(Composable):
                         variant="high",
                         elevation_level=3,
                     ).build(),
-                    description="Shared retained-node elevation with Modifier.shadow().",
+                    description="Shared elevation token with Modifier.shadow().",
                 ),
                 _sample(
-                    "Modifier · shadow style",
+                    "Shadow style",
                     Modifier().shadow(
                         ShadowStyle(elevation=4, color="#40304768")
                     ).apply(
@@ -954,7 +954,7 @@ class ComponentGallery(Composable):
                     description="Live Modifier.shadow() chain on a native Surface.",
                 ),
                 _sample(
-                    "Modifier · glass style",
+                    "Glass style",
                     Modifier().glass(
                         GlassStyle(
                             blur=14,
@@ -982,8 +982,8 @@ class ComponentGallery(Composable):
                 _sample(
                     "Typography scale",
                     Label("A clear headline", role="headline"),
-                    Label("Title for sections and dialogs", role="title"),
-                    RichText("Body text keeps a comfortable measure and generous leading so long passages stay easy to read."),
+                    Label("Section and dialog title", role="title"),
+                    RichText("Comfortable measure and generous leading for readable text."),
                     Text("Caption and helper text", role="caption"),
                 ),
             ),
