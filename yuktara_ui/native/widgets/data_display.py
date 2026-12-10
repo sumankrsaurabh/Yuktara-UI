@@ -460,6 +460,7 @@ class Accordion:
                 accessibility_disabled=item.disabled,
                 on_click=None if action is None else (lambda _e=None, fn=action: fn()),
             )
+            header.min_width = t.minimum_touch_target
             _attach_activate_key(header, action)
             if action is not None:
                 header.focus_ring_color = t.focus
