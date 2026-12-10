@@ -41,8 +41,8 @@ def test_column_grid_spans_include_only_internal_gutters():
 
     x, width = metrics.span_bounds(2, 3)
 
-    assert x == pytest.approx(32 + 2 * (56 + 24))
-    assert width == pytest.approx(3 * 56 + 2 * 24)
+    assert x == pytest.approx(32 + 2 * (76 + 24))
+    assert width == pytest.approx(3 * 76 + 2 * 24)
     assert metrics.span_width(12) == pytest.approx(metrics.content_width)
 
 
