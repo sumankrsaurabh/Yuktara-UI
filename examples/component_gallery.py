@@ -163,6 +163,7 @@ def _section(title: str, *samples):
         Text(title, role="h3"),
         *samples,
         spacing=12,
+        cross_align=Alignment.STRETCH,
     )
 
 
@@ -286,6 +287,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     @staticmethod
