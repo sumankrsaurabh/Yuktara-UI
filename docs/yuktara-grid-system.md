@@ -100,15 +100,20 @@ A visual control may be smaller than its interactive target. The built-in touch 
 
 ## 5. Runtime API
 
-Resolve the grid through the same `LayoutRules` object used by built-in components:
+Use `Grid.for_viewport` when building a real page layout. It applies the resolved margins, column count, and gutters to the existing grid layout node:
 
 ```python
-from yuktara_ui.native import LayoutRules
+from yuktara_ui.native import Grid, LayoutRules
 
-grid = LayoutRules().column_grid(window_width)
+page_grid = Grid.for_viewport(
+    children=components,
+    viewport_width=window_width,
+)
+root = page_grid.build()
 
-# Example: place a three-column-wide region beginning at column 2.
-x, width = grid.span_bounds(start=2, span=3)
+# Use the same metrics when an explicit column span is needed.
+metrics = LayoutRules().column_grid(window_width)
+x, width = metrics.span_bounds(start=2, span=3)
 ```
 
 `ColumnGridMetrics` exposes the resolved breakpoint, column count, effective margin, gutter, content width, track width, column positions, and span bounds. The result is immutable and expressed in logical pixels.
