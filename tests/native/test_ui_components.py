@@ -1,7 +1,7 @@
 import pytest
 
 from yuktara_ui.native import (
-    Badge, Button, Card, Checkbox, Divider, Label, NativeTheme, ProgressBar,
+    Badge, Button, Card, Checkbox, Divider, Label, NativeTheme, ProgressBar, Surface,
     RadioGroup, Switch, build_accessibility_tree, column, row,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
@@ -434,3 +434,12 @@ def test_disabled_radio_group_is_not_a_keyboard_tab_stop():
     root = RadioGroup(("One", "Two"), disabled=True).build()
     assert root.accessibility_disabled is True
     assert InputDispatcher(root)._focusables() == []
+
+
+
+def test_card_and_surface_text_children_use_available_content_width():
+    card = Card((Label("A long card title", role="title"),)).build()
+    surface = Surface((Label("A long surface title", role="title"),)).build()
+
+    assert card.children[0].width == "100%"
+    assert surface.children[0].width == "100%"
