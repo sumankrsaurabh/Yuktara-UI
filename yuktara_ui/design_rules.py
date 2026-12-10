@@ -83,6 +83,42 @@ def _check_non_negative(value: float, name: str) -> float:
     return float(value)
 
 
+
+@dataclass(frozen=True)
+class ColumnGridMetrics:
+    """Exact responsive column-grid geometry in logical pixels."""
+
+    viewport_width: float
+    breakpoint: str
+    columns: int
+    margin: float
+    gutter: float
+    content_width: float
+    column_width: float
+
+    def column_x(self, index: int) -> float:
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise TypeError("column index must be an integer")
+        if not 0 <= index < self.columns:
+            raise ValueError("column index is outside the resolved grid")
+        return self.margin + index * (self.column_width + self.gutter)
+
+    def span_width(self, span: int) -> float:
+        if isinstance(span, bool) or not isinstance(span, int):
+            raise TypeError("column span must be an integer")
+        if not 1 <= span <= self.columns:
+            raise ValueError("column span is outside the resolved grid")
+        return span * self.column_width + (span - 1) * self.gutter
+
+    def span_bounds(self, start: int, span: int) -> tuple[float, float]:
+        if isinstance(start, bool) or not isinstance(start, int):
+            raise TypeError("column start must be an integer")
+        if isinstance(span, bool) or not isinstance(span, int):
+            raise TypeError("column span must be an integer")
+        if start < 0 or span < 1 or start + span > self.columns:
+            raise ValueError("column span is outside the resolved grid")
+        return self.column_x(start), self.span_width(span)
+
 def nested_radius(inner_radius: float, inset: float) -> float:
     """Keep nested surface corners concentric: outer radius = inner radius + inset."""
     inner = _check_non_negative(inner_radius, "inner_radius")
@@ -278,6 +314,35 @@ class LayoutRules:
         if name == "xl":
             return self.max_content_width_xl
         return None
+
+
+    def column_grid(self, width: float) -> ColumnGridMetrics:
+        """Resolve the canonical 4/8/12-column grid for a logical viewport."""
+        viewport = _check_non_negative(width, "width")
+        name = self.breakpoint(viewport)
+        profiles = {
+            "xs": (4, 16.0, 16.0),
+            "sm": (8, 24.0, 16.0),
+            "md": (12, 24.0, 24.0),
+            "lg": (12, 32.0, 24.0),
+            "xl": (12, 32.0, 24.0),
+        }
+        columns, base_margin, gutter = profiles[name]
+        content_width = max(0.0, viewport - 2.0 * base_margin)
+        maximum = self.max_content_width(viewport)
+        if maximum is not None:
+            content_width = min(content_width, maximum)
+        margin = (viewport - content_width) / 2.0
+        if columns > 1:
+            gutter = min(gutter, content_width / (columns - 1))
+        else:
+            gutter = 0.0
+        column_width = max(0.0, content_width - gutter * (columns - 1)) / columns
+        return ColumnGridMetrics(
+            viewport_width=viewport, breakpoint=name, columns=columns,
+            margin=margin, gutter=gutter, content_width=content_width,
+            column_width=column_width,
+        )
 
     def split_panes(self, container_width: float) -> tuple[float, float]:
         """Return grid-snapped (primary, secondary) widths honoring minimum bounds."""
