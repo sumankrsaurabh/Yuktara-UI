@@ -100,4 +100,5 @@ def test_component_gallery_pages_stay_inside_responsive_page_columns():
                 theme=theme,
             ).build()
             engine.layout(root, Rect(0, 0, width, 3000))
-            check_bounds(root, metrics.margin, width - metrics.margin)
+            for child in root.children:
+                check_bounds(child, metrics.margin, width - metrics.margin)
