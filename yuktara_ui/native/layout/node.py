@@ -136,7 +136,6 @@ class LayoutNode:
     measured_size: Size = field(default_factory=Size, init=False)
     grid_columns: int = 2
     grid_min_column_width: float | None = None
-    grid_preserve_columns: bool = False
     grid_column_gap: float = 8.0
     grid_row_gap: float = 8.0
     grid_actual_columns: int = field(default=2, init=False)
@@ -147,6 +146,7 @@ class LayoutNode:
     grid_column: Optional[int] = None
     grid_row_span: int = 1
     grid_column_span: int = 1
+    grid_preserve_columns: bool = False
     flex_lines: list = field(default_factory=list, init=False, repr=False)
     grid_placements: list = field(default_factory=list, init=False, repr=False)
     first_baseline: Optional[float] = field(default=None, init=False, repr=False)
