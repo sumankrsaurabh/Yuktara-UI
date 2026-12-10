@@ -866,8 +866,8 @@ class ComponentGallery(Composable):
         )
 
     def _surfaces(self):
-        variants = row(
-            *(
+        variants = Grid(
+            tuple(
                 self._variant_card(title, description, variant)
                 for title, description, variant in (
                     ("Outlined", "Quiet border for dense layouts.", "outlined"),
@@ -875,10 +875,13 @@ class ComponentGallery(Composable):
                     ("Elevated", "Depth for focal content.", "elevated"),
                 )
             ),
-            spacing=12,
-        wrap=True, wrap_spacing=8, )
-        states = row(
-            *(
+            columns=3,
+            min_column_width=160,
+            column_gap=12,
+            row_gap=12,
+        ).build()
+        states = Grid(
+            tuple(
                 self._state_card(title, subtitle, **kwargs)
                 for title, subtitle, kwargs in (
                     ("Clickable", "Hover lifts the card", {
@@ -893,8 +896,11 @@ class ComponentGallery(Composable):
                     }),
                 )
             ),
-            spacing=12,
-        wrap=True, wrap_spacing=8, )
+            columns=3,
+            min_column_width=160,
+            column_gap=12,
+            row_gap=12,
+        ).build()
         return column(
             _section("SURFACES", _sample("Card variants", variants), _sample("Interaction states", states)),
             _section(
