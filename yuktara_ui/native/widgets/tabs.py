@@ -228,6 +228,7 @@ class Tabs:
                 node.focus_ring_color = None
                 node.focus_ring_width = 0
             node.min_height = self.theme.minimum_touch_target
+            node.min_width = self.theme.minimum_touch_target
             self._tab_nodes[item.label] = node
             nodes.append(node)
         tablist = LayoutNode.row(
