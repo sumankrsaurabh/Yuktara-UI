@@ -145,6 +145,8 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     slider = Slider(width=240, theme=theme).build()
     button = Button("Action", theme=theme).build()
     text_field = TextField(theme=theme).build()
+    from yuktara_ui.native import RangeSlider
+    range_slider = RangeSlider(theme=theme).build()
     dropdown = Dropdown(("One", "Two"), theme=theme).build()
     segmented = SegmentedControl(("One", "Two"), theme=theme).build()
 
@@ -152,7 +154,8 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     assert switch.children[0].height == theme.minimum_touch_target
     assert slider.height == theme.control_height_medium
     assert button.min_height == theme.minimum_touch_target
-    assert text_field.min_height == 44
+    assert text_field.min_height == theme.minimum_touch_target
+    assert range_slider.height == theme.minimum_touch_target
     assert text_field.radius == 12
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert dropdown.children[0].radius == theme.radius_small
