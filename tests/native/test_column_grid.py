@@ -94,12 +94,15 @@ def test_column_grid_handles_viewports_narrower_than_outer_margins():
 def test_grid_widget_uses_the_same_resolved_page_grid(
     viewport, columns, margin, gutter
 ):
+    rules = LayoutRules()
+    metrics = rules.column_grid(viewport)
     grid = Grid.for_viewport((Text("First"), Text("Second")), viewport, theme=NativeTheme()).build()
     LayoutEngine().layout(grid, Rect(0, 0, viewport, 240))
 
     assert grid.content_bounds.x == pytest.approx(margin)
     assert grid.content_bounds.width == pytest.approx(viewport - 2 * margin)
     assert grid.grid_actual_columns == columns
+    assert grid.grid_column_widths == pytest.approx([metrics.column_width] * columns)
     assert grid.width == viewport
     assert grid.grid_columns == columns
     assert grid.grid_column_gap == gutter
