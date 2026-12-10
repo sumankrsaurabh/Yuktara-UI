@@ -164,8 +164,26 @@ class Grid:
         """Create a grid using the shared responsive page columns and margins."""
         resolved_theme = theme or NativeTheme()
         metrics = _rules(resolved_theme).column_grid(width)
+        placed_children = []
+        for index, child in enumerate(children):
+            if (
+                isinstance(child, GridItem)
+                or getattr(child, "grid_row", None) is not None
+                or getattr(child, "grid_column", None) is not None
+                or getattr(child, "grid_row_span", 1) != 1
+                or getattr(child, "grid_column_span", 1) != 1
+            ):
+                placed_children.append(child)
+            else:
+                placed_children.append(
+                    GridItem(
+                        child,
+                        row=index // metrics.columns,
+                        column=index % metrics.columns,
+                    )
+                )
         return cls(
-            children=children,
+            children=tuple(placed_children),
             columns=metrics.columns,
             column_gap=metrics.gutter,
             row_gap=_rules(resolved_theme).space(4),
