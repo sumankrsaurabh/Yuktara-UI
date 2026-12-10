@@ -151,20 +151,25 @@ def test_interactive_controls_use_shared_minimum_target_height():
     dropdown = Dropdown(("One", "Two"), theme=theme).build()
     segmented = SegmentedControl(("One", "Two"), theme=theme).build()
 
+    assert checkbox.min_width == theme.minimum_touch_target
     assert checkbox.min_height == theme.minimum_touch_target
     assert switch.children[0].height == theme.minimum_touch_target
+    assert slider.min_width == theme.minimum_touch_target
     assert slider.height == theme.minimum_touch_target
+    assert button.min_width == theme.minimum_touch_target
     assert button.min_height == theme.minimum_touch_target
+    assert text_field.min_width == theme.minimum_touch_target
     assert text_field.min_height == theme.minimum_touch_target
+    assert range_slider.min_width == theme.minimum_touch_target
     assert range_slider.height == theme.minimum_touch_target
+    assert all(tab.min_width == theme.minimum_touch_target for tab in tabs.children[0].children)
     assert all(tab.min_height == theme.minimum_touch_target for tab in tabs.children[0].children)
     assert text_field.radius == 12
+    assert dropdown.children[0].min_width == theme.minimum_touch_target
     assert dropdown.children[0].min_height == theme.minimum_touch_target
     assert dropdown.children[0].radius == theme.radius_small
-    assert all(
-        node.min_height == theme.minimum_touch_target
-        for node in segmented.children
-    )
+    assert all(node.min_width == theme.minimum_touch_target for node in segmented.children)
+    assert all(node.min_height == theme.minimum_touch_target for node in segmented.children)
 
 
 def test_radio_group_paints_circles_and_updates_selection_semantics():
@@ -313,6 +318,8 @@ def test_interactive_card_has_accessible_button_state_and_pointer_feedback():
     node = card.build()
     assert node.accessibility_role == "button"
     assert node.accessibility_label == "Open project overview"
+    assert node.min_width >= card.theme.minimum_touch_target
+    assert node.min_height >= card.theme.minimum_touch_target
     assert node.focus_ring_color == card.theme.focus
     assert node.focus_ring_width >= 2
     node.on_pointer_enter(None)
