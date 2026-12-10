@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 sys.path.insert(0, str(EXAMPLES))
 
-from yuktara_ui import Grid, GridItem, LayoutEngine, LayoutRules, NativeTheme, Rect, Text, column  # noqa: E402
+from yuktara_ui import Alignment, Grid, GridItem, LayoutEngine, LayoutRules, NativeTheme, Rect, Text, column  # noqa: E402
 from yuktara_ui.native.rendering import LayoutTreePainter  # noqa: E402
 from yuktara_ui.native.rendering.renderer import (  # noqa: E402
     RenderSize,
@@ -66,6 +66,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
             role="caption",
         ),
         spacing=8,
+        cross_align=Alignment.STRETCH,
     )
     header_grid = Grid.for_viewport(
         (GridItem(header, column_span=column_span),), width, theme=theme
@@ -76,6 +77,7 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
             Text(page, role="h3"),
             gallery._page(page),
             spacing=16,
+            cross_align=Alignment.STRETCH,
         )
         page_grid = Grid.for_viewport(
             (GridItem(page_root, column_span=column_span),), width, theme=theme
