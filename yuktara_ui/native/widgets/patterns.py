@@ -60,6 +60,7 @@ class Breadcrumbs:
             )
             if not current and self.on_navigate is not None:
                 crumb.min_height = self.theme.minimum_touch_target
+                crumb.min_width = self.theme.minimum_touch_target
             children.append(crumb)
             if not current:
                 children.append(lucide_icon_node(
