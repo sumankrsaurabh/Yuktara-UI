@@ -39,7 +39,7 @@ The page grid uses 4, 8, or 12 columns. Breakpoints are taken from the existing 
 | lg | 1240–1599 | 12 | 32 | 24 |
 | xl | 1600+ | 12 | 32 | 24 |
 
-Wide content is centered and capped at 1200px in the lg range and 1440px in the xl range. The effective margin grows equally on both sides when a maximum content width is active.
+Wide content is centered and capped at 1200px in the lg range and 1440px in the xl range. The profile's base margin and gutter are 4px-grid multiples. When a capped content width is centered in an arbitrary viewport, the effective margin can be fractional or not divisible by four; keep it exact and snap its shared edges only at render time.
 
 ### Exact track equations
 
