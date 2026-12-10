@@ -226,8 +226,8 @@ class Calendar:
                 for name in names
             ],
             columns=7,
-            column_gap=2,
-            row_gap=2,
+            column_gap=r.space(1),
+            row_gap=r.space(1),
             width=inner_width,
             accessibility_label="Days of week",
         ).build()
