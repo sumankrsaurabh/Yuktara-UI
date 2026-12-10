@@ -506,6 +506,9 @@ class Card:
             accessibility_selected=self.selected,
             on_click=None if self.on_click is None or self.disabled else lambda event: self.on_click(event),
         )
+        if self.on_click is not None:
+            node.min_width = t.minimum_touch_target
+            node.min_height = t.minimum_touch_target
         node.focus_ring_color = None
         if self.on_click is not None and not self.disabled:
             node.focus_ring_color = t.focus
