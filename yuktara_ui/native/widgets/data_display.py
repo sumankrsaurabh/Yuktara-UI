@@ -214,7 +214,9 @@ class Chip:
         pill = LayoutNode.row(
             *children,
             spacing=r.space(2),
+            width=max(t.minimum_touch_target, r.space(3) * 2),
             height=t.minimum_touch_target,
+            min_width=t.minimum_touch_target,
             min_height=t.minimum_touch_target,
             padding=Insets.symmetric(horizontal=r.space(3), vertical=r.space(1)),
             background=bg,
