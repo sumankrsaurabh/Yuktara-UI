@@ -46,14 +46,15 @@ if Cmax exists:
     C = min(C, Cmax)
 
 M = (W - C) / 2
-T = max(0, C - (N - 1) * G) / N
+G_effective = min(G, C / (N - 1))   # when N > 1
+T = (C - (N - 1) * G_effective) / N
 
-column_x(i) = M + i * (T + G)
+column_x(i) = M + i * (T + G_effective)
 span_width(s) = s * T + (s - 1) * G
 span_bounds(i, s) = (column_x(i), span_width(s))
 ```
 
-If the viewport is narrower than the nominal gutter budget, gutters are reduced proportionally so tracks never become negative. Equal track widths may be fractional. Do not round each track independently: keep logical geometry exact and snap shared rectangle edges at the device scale to prevent accumulated drift.
+If the viewport is narrower than the nominal gutter budget, the effective gutter is reduced to at most C / (N - 1), so tracks never become negative. Equal track widths may be fractional. Do not round each track independently: keep logical geometry exact and snap shared rectangle edges at the device scale to prevent accumulated drift.
 
 ### Python API
 
