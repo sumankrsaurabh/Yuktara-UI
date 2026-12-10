@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..design_rules import (
     INV_PHI,
     INV_PHI_COMPLEMENT,
+    ColumnGridMetrics,
     LayoutRules,
     PHI,
     golden_rect,
@@ -81,6 +82,7 @@ __all__ = [
     "INV_PHI",
     "INV_PHI_COMPLEMENT",
     "LayoutRules",
+    "ColumnGridMetrics",
     "snap_to_grid",
     "golden_split",
     "golden_rect",
