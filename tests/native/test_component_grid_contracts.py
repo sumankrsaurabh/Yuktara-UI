@@ -7,8 +7,11 @@ from yuktara_ui.native import (
     Calendar,
     ContextMenu,
     DatePicker,
+    DisclosureGroup,
     Dropdown,
     MenuItem,
+    ListDetailItem,
+    ListDetailPane,
     NativeTheme,
     ProgressSteps,
     TreeItem,
@@ -96,3 +99,25 @@ def test_context_menu_and_tree_rows_use_the_shared_interaction_target():
 
     assert menu.children[0].min_height == theme.minimum_touch_target
     assert tree.children[0].min_height == theme.minimum_touch_target
+
+
+
+def test_disclosure_and_master_detail_rows_use_shared_targets():
+    theme = NativeTheme()
+    disclosure = DisclosureGroup("Advanced", "Options", theme=theme).build()
+    pane_widget = ListDetailPane(
+        (ListDetailItem("Inbox", "Messages"),),
+        on_select=lambda _item: None,
+        theme=theme,
+    )
+    pane_widget.build()
+
+    header = disclosure.children[0]
+    assert header.min_width == theme.minimum_touch_target
+    assert header.min_height == theme.minimum_touch_target
+    assert all(
+        node.min_width == theme.minimum_touch_target
+        and node.min_height == theme.minimum_touch_target
+        for nodes in pane_widget._item_nodes.values()
+        for node in nodes
+    )
