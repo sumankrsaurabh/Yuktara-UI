@@ -75,6 +75,10 @@ def test_calendar_uses_base_grid_gutters_and_touch_sized_day_cells():
         for wrapper in day_grid.children
     )
     assert DatePicker(theme=theme).width == theme.rules.date_picker_width == 280
+    assert Calendar(width=320, theme=theme).width == 376
+    expanded_picker = DatePicker(expanded=True, theme=theme).build()
+    assert expanded_picker.width == 376
+    assert expanded_picker.children[-1].width == 376
 
 
 
