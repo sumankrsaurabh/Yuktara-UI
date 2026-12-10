@@ -6,9 +6,28 @@ All values are logical pixels until the renderer maps them to device pixels.
 ## Base grid and scale
 
 - Base unit: `U = 4 px`.
-- Spacing: `space(n) = U × n`, where `n ∈ {1, 2, 3, 4, 6, 8, 12, 16}`.
+- Spacing: `space(n) = U × n`, where `n ∈ {1, 2, 3, 4, 6, 8, 12, 16, 24}`.
 - Logical snapping: `snap(v) = U × round(v / U)`.
 - Device snapping: `pixel_snap(v, s) = round(v × s) / s`.
+
+## Responsive column grid
+
+The canonical page grid is 4 columns below 600px, 8 columns from 600px,
+and 12 columns from 905px. At 1240px and 1600px, content is capped at
+1200px and 1440px respectively. Profile margins and gutters are 4px-grid
+multiples. See [Yuktara UI column and component alignment system](yuktara-grid-system.md)
+for the exact profile table, span equations, and component contracts.
+
+For a resolved grid with content width C, N columns, and gutter G:
+
+```
+track_width = (C - (N - 1) * G) / N
+column_x(i) = effective_margin + i * (track_width + G)
+span_width(s) = s * track_width + (s - 1) * G
+```
+
+Track widths remain fractional when required by the viewport. Snap shared
+rectangle edges at the device scale; never round each track independently.
 
 ## Device-pixel geometry
 
@@ -35,7 +54,7 @@ padY   = (H - line) / 2
 icon   = line
 gap    = padX / 2
 radius = 0.3 H
-hit    = max(H, 44)
+hit    = max(H, 48)
 ```
 
 **Specification correction:** the supplied table says horizontal padding is 12/16/20 px, but the accompanying formula says `snap(0.1 H)`. That formula evaluates to 4/4/4 px on a 4 px grid, not the table values. Using `snap(0.375 H)` also fails at 48 px because 18 px is a half-step under Python's ties-to-even rounding. This implementation preserves the table's 12/16/20 px values with `snap(0.4 H)`. The table is treated as the intended visual contract.
@@ -88,7 +107,7 @@ All coordinates remain in logical units through layout. Before rasterization, ed
 - [x] N=5, sigma=0.6 shared Skia superellipse path.
 - [x] Unit coverage for spacing, control metrics, type scale, radii and pixel snapping.
 - [x] CPU raster coverage for actual superellipse corner pixels.
-- [ ] Migrate Button, TextField and Card metrics to these helpers.
+- [x] Button and TextField use shared control metrics; Card and Surface use shared spacing and shape tokens.\n- [ ] Complete the built-in component geometry audit and visual regression pass across all grid profiles.
 - [ ] Generate semantic light/dark OKLCH tonal palettes from source brand colors.
 - [ ] Standardize elevation/shadow tokens and render shadows from shared masks.
 - [ ] Apply device-pixel snapping to every renderer primitive and text baseline.
