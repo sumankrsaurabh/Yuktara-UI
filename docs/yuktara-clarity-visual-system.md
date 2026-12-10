@@ -112,6 +112,17 @@ All measurements are logical pixels. The token source remains the single source 
 | Section gap | 24px |
 | Major section gap | 32px |
 
+
+### Responsive page columns
+
+Every screen and gallery section uses the shared
+[Yuktara responsive grid and component alignment contract](yuktara-grid-system.md).
+The page grid resolves to 4 columns below 600px, 8 columns from 600px,
+and 12 columns from 905px. Wide content is capped at 1200px and 1440px
+for lg and xl viewports. Components retain intrinsic sizing; parents assign
+column spans. Fractional logical tracks are preserved until shared edges are
+snapped at the active device scale.
+
 Density may change whitespace and row spacing; it must not silently shrink the minimum target size or make controls harder to operate. Custom dimensions remain supported as explicit caller overrides.
 
 ## 5. Component anatomy and contracts
