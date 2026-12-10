@@ -5,6 +5,8 @@ import pytest
 from yuktara_ui.native import (
     Breadcrumbs,
     Calendar,
+    Card,
+    DataTable,
     ContextMenu,
     DatePicker,
     DisclosureGroup,
@@ -124,3 +126,26 @@ def test_disclosure_and_master_detail_rows_use_shared_targets():
         and node.min_height == theme.minimum_touch_target
         for node in item_nodes
     )
+
+
+
+def test_clickable_cards_and_selectable_table_rows_keep_minimum_targets():
+    theme = NativeTheme()
+    card = Card(
+        children=("Open",),
+        on_click=lambda _event: None,
+        accessibility_label="Open card",
+        theme=theme,
+    ).build()
+    table = DataTable(
+        columns=("Name",),
+        rows=(("A",),),
+        on_row_select=lambda _index: None,
+        theme=theme,
+    ).build()
+    table_row = table.children[1]
+
+    assert card.min_width >= theme.minimum_touch_target
+    assert card.min_height >= theme.minimum_touch_target
+    assert table_row.min_width >= theme.minimum_touch_target
+    assert table_row.min_height >= theme.minimum_touch_target
