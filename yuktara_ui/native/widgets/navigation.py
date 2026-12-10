@@ -199,6 +199,7 @@ class NavigationDrawer:
             _attach_activate_key(node, action)
             node.focus_ring_color = None
             node.min_height = max(t.minimum_touch_target, r.control_height("medium"))
+            node.min_width = t.minimum_touch_target
             if not item.disabled:
                 node.focus_ring_color = t.focus
                 node.focus_ring_width = 2.0
