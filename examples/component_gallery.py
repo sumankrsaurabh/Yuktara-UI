@@ -806,17 +806,19 @@ class ComponentGallery(Composable):
             self._numbered_specimen(50, "Slider with value bubble",
                 Slider(value=60, label="Value · 60")),
         ]
-        grid_items = tuple(
-            GridItem(specimen, row=index // 3, column=index % 3)
-            for index, specimen in enumerate(specimens)
-        )
         return column(
             _section(
                 "More components",
                 _sample("50 supplemental specimens",
                         Text("Fifty additional component patterns, composed from the native widget library.",
                              role="caption")),
-                Grid(grid_items, columns=3, column_gap=12, row_gap=12),
+                Grid(
+                    specimens,
+                    columns=3,
+                    min_column_width=240,
+                    column_gap=12,
+                    row_gap=12,
+                ),
             ),
             spacing=20,
             cross_align=Alignment.STRETCH,
