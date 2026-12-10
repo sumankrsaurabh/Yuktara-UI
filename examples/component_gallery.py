@@ -191,7 +191,7 @@ class ComponentGallery(Composable):
                 )
             ),
             spacing=12,
-        )
+        wrap=True, wrap_spacing=8, )
         return column(
             _section(
                 "Surfaces and typography",
@@ -218,7 +218,7 @@ class ComponentGallery(Composable):
                             )
                         ),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
                 _sample(
                     "Text styles",
@@ -233,7 +233,7 @@ class ComponentGallery(Composable):
                         Avatar("Avery Johnson", initials="AJ"),
                         Badge("All systems ready", variant="success"),
                         spacing=16,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
             ),
             _section(
@@ -254,7 +254,7 @@ class ComponentGallery(Composable):
                         FloatingActionButton("Create", icon="plus"),
                         FloatingActionButton("New project", icon="plus", extended=True),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
                 _sample(
                     "Chips",
@@ -537,7 +537,7 @@ class ComponentGallery(Composable):
                         MetricCard("Components", 72, "Across the native library", icon="layout-grid").build(),
                         MetricCard("Runtime", "Native", "SDL3 and Skia", icon="activity").build(),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
                 _sample(
                     "Status and badges",
@@ -678,11 +678,11 @@ class ComponentGallery(Composable):
         """
         specimens = [
             self._numbered_specimen(1, "Split button",
-                row(Button("Publish"), Dropdown(("Publish now", "Schedule"), value="Publish now"), spacing=4)),
+                row(Button("Publish"), Dropdown(("Publish now", "Schedule"), value="Publish now"), spacing=4wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(2, "Toggle button group",
                 SegmentedControl(("B", "I", "U"), value="B")),
             self._numbered_specimen(3, "Loading button",
-                row(CircularProgressIndicator(), Button("Saving…", disabled=True), spacing=8)),
+                row(CircularProgressIndicator(), Button("Saving…", disabled=True), spacing=8wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(4, "Floating action button",
                 FloatingActionButton("Create", icon="plus")),
             self._numbered_specimen(5, "Danger button",
@@ -690,21 +690,21 @@ class ComponentGallery(Composable):
             self._numbered_specimen(6, "Text link",
                 Text("Learn more  →", role="body")),
             self._numbered_specimen(7, "Number field with unit",
-                row(TextField(value="24"), Text("px", role="caption"), spacing=6)),
+                row(TextField(value="24"), Text("px", role="caption"), spacing=6wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(8, "Tag input",
                 row(Chip("Python"), Chip("SDL3"), Chip("Add tag", variant="assist"), spacing=6, wrap=True)),
             self._numbered_specimen(9, "PIN / OTP input",
-                row(*(TextField(value=value) for value in ("4", "2", "", "")), spacing=6)),
+                row(*(TextField(value=value) for value in ("4", "2", "", "")), spacing=6wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(10, "Date field",
                 DatePicker(placeholder="05 Dec 2026")),
             self._numbered_specimen(11, "Combobox suggestions",
                 SearchBar(value="Sk", placeholder="Search suggestions"),
-                row(Chip("Skia"), Chip("Skeleton"), spacing=6)),
+                row(Chip("Skia"), Chip("Skeleton"), spacing=6wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(12, "File drop zone",
                 FilePicker(_DialogPreview(), label="Drop files here or browse", disabled=True)),
             self._numbered_specimen(13, "Color swatches",
                 row(Badge("Navy", variant="primary"), Badge("Mint", variant="success"),
-                    Badge("Amber", variant="warning"), Badge("Error", variant="danger"), spacing=6)),
+                    Badge("Amber", variant="warning"), Badge("Error", variant="danger"), spacing=6wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(14, "Rating",
                 Text("★★★★★", role="title")),
             self._numbered_specimen(15, "Password strength",
@@ -716,7 +716,7 @@ class ComponentGallery(Composable):
                 row(Chip("All", selected=True, variant="filter"), Chip("Inputs"),
                     Chip("Layout"), spacing=6, wrap=True)),
             self._numbered_specimen(18, "Indeterminate checkbox",
-                row(Text("−", role="title"), Checkbox("Select all", checked=False), spacing=8)),
+                row(Text("−", role="title"), Checkbox("Select all", checked=False), spacing=8wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(19, "Radio cards",
                 RadioGroup(("Compact", "Roomy"), value="Compact",
                            label="Density", card_style=True)),
@@ -736,13 +736,13 @@ class ComponentGallery(Composable):
             self._numbered_specimen(26, "Success alert",
                 Alert("Theme applied.", title="Done", variant="success")),
             self._numbered_specimen(27, "Notification badge",
-                row(IconButton("bell", "Notifications"), Badge("3", variant="danger"), spacing=6)),
+                row(IconButton("bell", "Notifications"), Badge("3", variant="danger"), spacing=6wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(28, "Status dots",
                 column(StatusIndicator("Online", status="success"),
                        StatusIndicator("Away", status="warning"),
                        StatusIndicator("Offline", status="neutral"), spacing=4)),
             self._numbered_specimen(29, "Avatar with status",
-                row(Avatar("Ada Lovelace", initials="A"), Badge("Online", variant="success"), spacing=8)),
+                row(Avatar("Ada Lovelace", initials="A"), Badge("Online", variant="success"), spacing=8wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(30, "Skeleton card",
                 Skeleton(240, 76), Skeleton(180, 12), Skeleton(120, 12)),
             self._numbered_specimen(31, "Bottom navigation",
@@ -770,15 +770,15 @@ class ComponentGallery(Composable):
             self._numbered_specimen(39, "Calendar",
                 Calendar()),
             self._numbered_specimen(40, "Stacked bar",
-                row(ProgressBar(value=48), ProgressBar(value=24), ProgressBar(value=28), spacing=3)),
+                row(ProgressBar(value=48), ProgressBar(value=24), ProgressBar(value=28), spacing=3wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(41, "Key-value list",
                 KeyValueList((("Renderer", "Skia"), ("Windowing", "SDL3")))),
             self._numbered_specimen(42, "Code block",
                 Card((Text("print('Hello, Yuktara')", role="body"),), variant="filled", padding=12)),
             self._numbered_specimen(43, "Keyboard keys",
-                row(Chip("Ctrl"), Text("+"), Chip("K"), spacing=6)),
+                row(Chip("Ctrl"), Text("+"), Chip("K"), spacing=6wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(44, "Labeled divider",
-                row(Divider(), Text("or continue with", role="caption"), Divider(), spacing=8)),
+                row(Divider(), Text("or continue with", role="caption"), Divider(), spacing=8wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(45, "Sparkline bars",
                 Text("▂ ▃ ▂ ▅ ▄ ▆ ▇", role="title")),
             self._numbered_specimen(46, "Media card",
@@ -793,7 +793,7 @@ class ComponentGallery(Composable):
             self._numbered_specimen(49, "Profile row",
                 row(Avatar("Ada Lovelace", initials="A"),
                     column(Text("Ada", role="title"), Text("Engineer", role="caption"), spacing=2),
-                    Spacer(), Button("Follow", variant="outline"), spacing=8)),
+                    Spacer(), Button("Follow", variant="outline"), spacing=8wrap=True, wrap_spacing=8, )),
             self._numbered_specimen(50, "Slider with value bubble",
                 Slider(value=60, label="Value · 60")),
         ]
@@ -874,7 +874,7 @@ class ComponentGallery(Composable):
                 )
             ),
             spacing=12,
-        )
+        wrap=True, wrap_spacing=8, )
         states = row(
             *(
                 self._state_card(title, subtitle, **kwargs)
@@ -892,7 +892,7 @@ class ComponentGallery(Composable):
                 )
             ),
             spacing=12,
-        )
+        wrap=True, wrap_spacing=8, )
         return column(
             _section("SURFACES", _sample("Card variants", variants), _sample("Interaction states", states)),
             _section(
@@ -983,7 +983,7 @@ class ComponentGallery(Composable):
                         FloatingActionButton("Create", icon="plus"),
                         FloatingActionButton("New project", icon="plus", extended=True),
                         spacing=12,
-                    ),
+                    wrap=True, wrap_spacing=8, ),
                 ),
             ),
             _section(
