@@ -85,7 +85,9 @@ All built-in components use the same spatial and interaction rules:
 | Dialogs and popovers | Tokenized widths and padding | Title, body, and actions use consistent content edges |
 | Tabs and segmented controls | Shared control height and target rules | Labels and indicators are centered within equal or explicitly weighted tracks |
 
-The calendar surface is 376px wide so seven 48px date targets and six 4px gutters fit inside its 8px side padding. The date-entry field remains 280px by default; its calendar popup uses the wider calendar surface.\n\nA visual control may be smaller than its interactive target. The built-in touch target is at least 48 logical pixels; documented desktop pointer-only utilities may use the compact pointer target. Never shrink the target to make a layout fit—reflow, wrap, scroll, or change the composition instead.
+The calendar surface is 376px wide so seven 48px date targets and six 4px gutters fit inside its 8px side padding. The date-entry field remains 280px by default; its calendar popup uses the wider calendar surface.
+
+A visual control may be smaller than its interactive target. The built-in touch target is at least 48 logical pixels; documented desktop pointer-only utilities may use the compact pointer target. Never shrink the target to make a layout fit—reflow, wrap, scroll, or change the composition instead.
 
 ## 4. Alignment rules
 
