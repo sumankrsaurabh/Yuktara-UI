@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from yuktara_ui.native import ColumnGridMetrics, Grid, LayoutRules, NativeTheme
+from yuktara_ui.native.layout import LayoutEngine, Rect
 
 
 @pytest.mark.parametrize(
@@ -94,7 +95,11 @@ def test_grid_widget_uses_the_same_resolved_page_grid(
     viewport, columns, margin, gutter
 ):
     grid = Grid.for_viewport((), viewport, theme=NativeTheme()).build()
+    LayoutEngine().layout(grid, Rect(0, 0, viewport, 240))
 
+    assert grid.content_bounds.x == pytest.approx(margin)
+    assert grid.content_bounds.width == pytest.approx(viewport - 2 * margin)
+    assert grid.grid_actual_columns == columns
     assert grid.width == viewport
     assert grid.grid_columns == columns
     assert grid.grid_column_gap == gutter
