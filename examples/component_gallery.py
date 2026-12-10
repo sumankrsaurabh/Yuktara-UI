@@ -815,7 +815,7 @@ class ComponentGallery(Composable):
                 Grid(
                     specimens,
                     columns=3,
-                    min_column_width=240,
+                    min_column_width=360,
                     column_gap=12,
                     row_gap=12,
                 ),
