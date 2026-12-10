@@ -41,6 +41,7 @@ def test_clickable_breadcrumbs_have_full_target_height():
         theme=theme,
     ).build()
 
+    assert crumbs.children[0].min_width == theme.minimum_touch_target
     assert crumbs.children[0].min_height == theme.minimum_touch_target
     assert crumbs.children[-1].min_height == 0
 
@@ -100,7 +101,9 @@ def test_context_menu_and_tree_rows_use_the_shared_interaction_target():
         theme=theme,
     ).build()
 
+    assert menu.children[0].min_width == theme.minimum_touch_target
     assert menu.children[0].min_height == theme.minimum_touch_target
+    assert tree.children[0].min_width == theme.minimum_touch_target
     assert tree.children[0].min_height == theme.minimum_touch_target
 
 
