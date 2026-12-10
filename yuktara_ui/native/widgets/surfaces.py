@@ -81,8 +81,12 @@ class Surface:
         }
         outlined = self.variant == "outlined"
         glass = self.variant == "glass"
+        surface_children = [_node(child) for child in self.children]
+        for child in surface_children:
+            if child.kind == "text" and child.width is None:
+                child.width = "100%"
         node = LayoutNode.column(
-            *[_node(child) for child in self.children],
+            *surface_children,
             spacing=self.spacing,
             padding=self.padding,
             background=backgrounds[self.variant],
@@ -454,6 +458,9 @@ class Card:
             CARD_RADII["xl"] if variant == "glass" else CARD_RADII["lg"]
         )
         card_children = [_node(child) for child in self.children]
+        for child in card_children:
+            if child.kind == "text" and child.width is None:
+                child.width = "100%"
         if self.on_click is not None:
             interactive_roles = {
                 "button", "checkbox", "switch", "radio", "slider",
