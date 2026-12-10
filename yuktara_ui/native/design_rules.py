@@ -1,6 +1,7 @@
 """Compatibility exports for the package-wide deterministic design rules."""
 
 from ..design_rules import (
+    ColumnGridMetrics,
     INV_PHI,
     INV_PHI_COMPLEMENT,
     PHI,
@@ -19,6 +20,7 @@ __all__ = [
     "INV_PHI",
     "INV_PHI_COMPLEMENT",
     "LayoutRules",
+    "ColumnGridMetrics",
     "snap_to_grid",
     "golden_split",
     "golden_rect",
