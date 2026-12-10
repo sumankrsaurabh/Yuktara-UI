@@ -72,7 +72,7 @@ def test_component_gallery_uses_adopted_expanded_breakpoint_and_reflows():
 
 
 def test_component_gallery_pages_stay_inside_responsive_page_columns():
-    from yuktara_ui.native import Grid, GridItem, LayoutRules, NativeTheme
+    from yuktara_ui.native import Grid, GridItem, LayoutRules, NativeTheme, Text, column
 
     gallery = ComponentGallery()
     theme = NativeTheme()
