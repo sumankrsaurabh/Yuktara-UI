@@ -305,6 +305,7 @@ class ContextMenu:
                 accessibility_disabled=item.disabled,
                 on_click=None if item.disabled else item.on_click,
             )
+            node.min_height = t.minimum_touch_target
             if not item.disabled:
                 node.focus_ring_color = t.focus
                 node.focus_ring_width = 2.0
