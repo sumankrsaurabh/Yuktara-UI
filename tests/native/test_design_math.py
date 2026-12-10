@@ -11,8 +11,8 @@ from yuktara_ui.native.design_math import (
 
 def test_canonical_constants_and_spacing_steps():
     assert (U, N, SIGMA) == (4.0, 5.0, 0.6)
-    assert [space(n) for n in (1, 2, 3, 4, 6, 8, 12, 16)] == [
-        4, 8, 12, 16, 24, 32, 48, 64
+    assert [space(n) for n in (1, 2, 3, 4, 6, 8, 12, 16, 24)] == [
+        4, 8, 12, 16, 24, 32, 48, 64, 96
     ]
     assert CARD_RADII == {"sm": 12, "md": 16, "lg": 24, "xl": 28}
 
@@ -20,8 +20,8 @@ def test_canonical_constants_and_spacing_steps():
 @pytest.mark.parametrize(
     ("metrics", "expected"),
     [
-        (SM, (32, 12, 16, 12, 8, 16, 6, 9.6, 44)),
-        (MD, (40, 15, 20, 16, 10, 20, 8, 12, 44)),
+        (SM, (32, 12, 16, 12, 8, 16, 6, 9.6, 48)),
+        (MD, (40, 15, 20, 16, 10, 20, 8, 12, 48)),
         (LG, (48, 18, 24, 20, 12, 24, 10, 14.4, 48)),
     ],
 )
