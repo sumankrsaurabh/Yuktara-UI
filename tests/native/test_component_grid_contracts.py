@@ -18,6 +18,7 @@ from yuktara_ui.native import (
     ProgressSteps,
     TreeItem,
     TreeView,
+    Text,
 )
 from yuktara_ui.native.layout import LayoutEngine, Rect
 
@@ -44,7 +45,7 @@ def test_clickable_breadcrumbs_have_full_target_height():
 
     assert crumbs.children[0].min_width == theme.minimum_touch_target
     assert crumbs.children[0].min_height == theme.minimum_touch_target
-    assert crumbs.children[-1].min_height == 0
+    assert crumbs.children[-1].min_height is None
 
 
 def test_progress_steps_keep_32px_visuals_inside_48px_targets():
@@ -111,9 +112,9 @@ def test_context_menu_and_tree_rows_use_the_shared_interaction_target():
 
 def test_disclosure_and_master_detail_rows_use_shared_targets():
     theme = NativeTheme()
-    disclosure = DisclosureGroup("Advanced", "Options", theme=theme).build()
+    disclosure = DisclosureGroup("Advanced", Text("Options"), theme=theme).build()
     pane_widget = ListDetailPane(
-        (ListDetailItem("Inbox", "Messages"),),
+        (ListDetailItem("Inbox", Text("Messages")),),
         on_select=lambda _item: None,
         theme=theme,
     )
@@ -137,14 +138,14 @@ def test_disclosure_and_master_detail_rows_use_shared_targets():
 def test_clickable_cards_and_selectable_table_rows_keep_minimum_targets():
     theme = NativeTheme()
     card = Card(
-        children=("Open",),
+        children=(Text("Open"),),
         on_click=lambda _event: None,
         accessibility_label="Open card",
         theme=theme,
     ).build()
     table = DataTable(
         columns=("Name",),
-        rows=(("A",),),
+        rows=((Text("A"),),),
         on_row_select=lambda _index: None,
         theme=theme,
     ).build()
