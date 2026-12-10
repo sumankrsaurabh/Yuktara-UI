@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - rust/migration-foundation
+      - feat/kavryn-compose-foundation
 
 permissions:
   contents: read
