@@ -145,12 +145,12 @@ class Grid:
     column_gap: float | None = None
     row_gap: float | None = None
     min_column_width: float | None = None
-    preserve_columns: bool = False
     width: float | None = None
     padding: float | Insets = 0
     theme: NativeTheme = field(default_factory=lambda: LocalTheme.current)
     accessibility_label: str = "Grid"
     key: str | None = None
+    preserve_columns: bool = False
 
     def __post_init__(self):
         if not isinstance(self.theme, NativeTheme):
