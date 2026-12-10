@@ -365,6 +365,7 @@ class ComponentGallery(Composable):
                 _sample("Calendar", Calendar()),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _layout(self):
@@ -474,6 +475,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _data(self):
@@ -526,6 +528,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _patterns(self):
@@ -573,6 +576,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _structure(self):
@@ -615,6 +619,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _navigation(self):
@@ -632,6 +637,7 @@ class ComponentGallery(Composable):
                 _sample("Compose · Build · Ship", ProgressSteps(("Compose", "Build", "Ship"), current=1)),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _overlays(self):
@@ -666,6 +672,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     @staticmethod
@@ -812,6 +819,7 @@ class ComponentGallery(Composable):
                 Grid(grid_items, columns=3, column_gap=12, row_gap=12),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _more(self):
@@ -863,6 +871,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _surfaces(self):
@@ -969,6 +978,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _actions(self):
@@ -1008,6 +1018,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _inputs(self):
@@ -1020,6 +1031,7 @@ class ComponentGallery(Composable):
                 _sample("Secure field", SecureField(value="example-password")),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _selection(self):
@@ -1053,6 +1065,7 @@ class ComponentGallery(Composable):
                 ),
             ),
             spacing=20,
+            cross_align=Alignment.STRETCH,
         )
 
     def _page(self, name: str):
