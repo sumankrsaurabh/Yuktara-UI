@@ -139,7 +139,10 @@ def test_checkbox_and_slider_use_shared_medium_control_height():
     from yuktara_ui.native.widgets.selection import SegmentedControl, Slider
     from yuktara_ui.native.widgets.text_input import TextField
 
+    from yuktara_ui.native import RangeSlider
+
     theme = NativeTheme()
+    range_slider = RangeSlider(theme=theme).build()
     checkbox = Checkbox("Remember me", theme=theme).build()
     switch = Switch("Notifications", theme=theme).build()
     slider = Slider(width=240, theme=theme).build()
