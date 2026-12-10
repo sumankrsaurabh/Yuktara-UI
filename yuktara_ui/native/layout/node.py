@@ -136,6 +136,7 @@ class LayoutNode:
     measured_size: Size = field(default_factory=Size, init=False)
     grid_columns: int = 2
     grid_min_column_width: float | None = None
+    grid_preserve_columns: bool = False
     grid_column_gap: float = 8.0
     grid_row_gap: float = 8.0
     grid_actual_columns: int = field(default=2, init=False)
