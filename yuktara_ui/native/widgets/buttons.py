@@ -217,11 +217,12 @@ class Button:
             )
             node.text_line_height = metrics["line"]
             node.min_height = max(metrics["height"], t.minimum_touch_target)
+            node.min_width = max(height, t.minimum_touch_target)
             node.fit_background_to_content = True
             node.background_min_height = height
             if self.full_width:
                 node.weight = 1.0
-                node.min_width = height
+                node.min_width = max(height, t.minimum_touch_target)
             _attach_button_interactions(
                 node,
                 theme=t,
@@ -278,11 +279,12 @@ class Button:
             on_click=None if inactive else activate,
         )
         btn.min_height = metrics["hit"]
+        btn.min_width = max(height, t.minimum_touch_target)
         btn.fit_background_to_content = True
         btn.background_min_height = height
         if self.full_width:
             btn.weight = 1.0
-            btn.min_width = height
+            btn.min_width = max(height, t.minimum_touch_target)
         _attach_button_interactions(
             btn,
             theme=t,
