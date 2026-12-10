@@ -179,6 +179,37 @@ class Grid:
         )
         object.__setattr__(self, "padding", _insets(self.padding, "Grid padding"))
 
+    @classmethod
+    def for_viewport(
+        cls,
+        children: Sequence[object],
+        viewport_width: float,
+        *,
+        theme: NativeTheme | None = None,
+        row_gap: float | None = None,
+        accessibility_label: str = "Page grid",
+        key: str | None = None,
+    ) -> "Grid":
+        """Build a page grid using the canonical responsive column profile.
+
+        The returned grid spans the viewport; its horizontal padding applies
+        the resolved centered margins, while columns and gutters match
+        LayoutRules.column_grid() exactly.
+        """
+        resolved_theme = LocalTheme.current if theme is None else theme
+        metrics = _rules(resolved_theme).column_grid(viewport_width)
+        return cls(
+            children=children,
+            columns=metrics.columns,
+            column_gap=metrics.gutter,
+            row_gap=row_gap,
+            width=metrics.viewport_width,
+            padding=Insets.symmetric(horizontal=metrics.margin),
+            theme=resolved_theme,
+            accessibility_label=accessibility_label,
+            key=key,
+        )
+
     def _effective_columns(self) -> int:
         if self.min_column_width is None or self.width is None:
             return self.columns
