@@ -166,6 +166,8 @@ class Grid:
             or self.min_column_width <= 0
         ):
             raise ValueError("Grid min_column_width must be finite and positive")
+        if not isinstance(self.preserve_columns, bool):
+            raise TypeError("Grid preserve_columns must be a boolean")
         if isinstance(self.columns, bool) or not isinstance(self.columns, int) or self.columns < 1:
             raise ValueError("Grid columns must be a positive integer")
         object.__setattr__(
@@ -228,6 +230,7 @@ class Grid:
             children=[_node(child) for child in self.children],
             grid_columns=self.columns,
             grid_min_column_width=self.min_column_width,
+            grid_preserve_columns=self.preserve_columns,
             grid_column_gap=self.column_gap,
             grid_row_gap=self.row_gap,
             padding=self.padding,
