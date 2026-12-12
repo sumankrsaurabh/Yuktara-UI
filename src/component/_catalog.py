@@ -113,19 +113,20 @@ class CatalogComponent(Component):
             peak = max(clean_values, default=1.0) or 1.0
             bars = tuple(
                 LayoutNode.box(
-                    width=18,
-                    height=max(6, 84 * item / peak),
-                    radius=5,
+                    width=20,
+                    height=max(8, 84 * item / peak),
+                    radius=6,
                     background=t.primary if index == len(clean_values) - 1 else t.primary_soft,
                 )
                 for index, item in enumerate(clean_values)
             )
-            return LayoutNode.column(
+            chart_node = LayoutNode.column(
                 _text_node(str(title or type(self).__name__), color=t.foreground,
                     size=t.type_title_medium, weight="semibold", font=t.font,
                            wrap=False),
                 LayoutNode.row(*bars, spacing=8, height=96,
                                cross_align=Alignment.END),
+                spacing=t.space_2,
                 padding=Insets.all(t.space_3),
                 background=t.surface,
                 border_color=t.outline_variant,
@@ -135,6 +136,8 @@ class CatalogComponent(Component):
                 accessibility_role="image",
                 accessibility_label=str(title or type(self).__name__),
             )
+            chart_node.shadow_elevation = 1
+            return chart_node
 
         if self.role == "media":
             from .button import IconButton
@@ -208,16 +211,21 @@ class CatalogComponent(Component):
                 fg, bg = t.success, t.success_soft
             elif variant in {"warning", "pending"}:
                 fg, bg = t.warning_text, t.warning_soft
+            elif variant == "default" and self.role in {"chip", "tag"} and not selected:
+                fg, bg = t.foreground, t.surface_container_low
             if self.role == "badge":
                 node = _text_node(label, color=fg, size=t.type_label_small,
                                   weight="semibold", font=t.font, align="center",
-                                  vertical_align="center", padding=Insets.symmetric(vertical=2, horizontal=t.space_2),
+                                  vertical_align="center", padding=Insets.symmetric(vertical=3, horizontal=t.space_2),
                                   background=bg, radius=t.radius_pill, wrap=False,
                                   role="status", label=label, key=self.key)
             else:
                 node = _row(*body, spacing=t.space_1,
-                            padding=Insets.symmetric(vertical=t.space_1, horizontal=t.space_2),
-                            background=bg, radius=t.radius_pill,
+                            padding=Insets.symmetric(vertical=t.space_1, horizontal=t.space_3),
+                            background=t.primary_soft if selected else bg,
+                            border_color=t.primary if selected else (t.outline_variant if variant == "default" else None),
+                            border_width=1 if (selected or variant == "default") else 0,
+                            radius=t.radius_pill,
                             accessibility_role="button" if callback else "text",
                             accessibility_label=label, key=self.key)
             return _interactive(node, t, disabled=disabled, on_click=callback)
@@ -231,6 +239,7 @@ class CatalogComponent(Component):
         horizontal = self.role in {"row", "toolbar", "navigation", "list_item"}
         factory = LayoutNode.row if horizontal else LayoutNode.column
         panel = self.role in {"surface", "card", "panel", "dialog", "well", "list_item"}
+        is_dialog = self.role == "dialog"
         background = getattr(self, "background", None)
         if panel and background is None:
             background = t.surface
@@ -239,10 +248,10 @@ class CatalogComponent(Component):
             spacing=t.space_2,
             width=getattr(self, "width", None),
             height=getattr(self, "height", None),
-            padding=getattr(self, "padding", None) or Insets.all(t.space_3 if panel else 0),
+            padding=getattr(self, "padding", None) or Insets.all(t.space_4 if is_dialog else (t.space_3 if panel else 0)),
             cross_align=Alignment.CENTER if horizontal else Alignment.STRETCH,
             background=(t.primary_soft if selected and panel else background),
-            radius=t.radius_large if panel else t.radius_medium,
+            radius=t.radius_extra_large if is_dialog else (t.radius_large if panel else t.radius_medium),
             border_color=t.primary if selected and panel else t.outline_variant if panel else None,
             border_width=1 if panel else 0,
             key=self.key,
@@ -251,6 +260,10 @@ class CatalogComponent(Component):
             accessibility_disabled=disabled,
             accessibility_selected=selected if self.role in {"chip", "navigation", "list_item"} else None,
         )
+        if is_dialog:
+            node.shadow_elevation = 4
+        elif self.role in {"surface", "card", "panel"}:
+            node.shadow_elevation = 1
         if self.role in {"chip", "tag"}:
             node.background = t.primary_soft if selected else t.surface_container
             node.radius = t.radius_pill

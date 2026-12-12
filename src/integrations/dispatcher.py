@@ -40,6 +40,7 @@ class InputDispatcher:
     FOCUS_ROLES = frozenset({
         "button", "checkbox", "switch", "radio", "slider", "textbox",
         "combobox", "tab", "radio-group", "radiogroup", "segment",
+        "navigationitem",
     })
 
     def __init__(
@@ -148,9 +149,36 @@ class InputDispatcher:
             return False
         callback = getattr(node, name, None)
         if callback is not None:
-            callback(event)
-            return True
+            result = callback(event)
+            return True if result is None else bool(result)
         return False
+
+    def _resolve_interactive_target(self, target):
+        """Walk up from a decorative child hit to the nearest interactive ancestor."""
+        if target is None:
+            return None
+        pointer_attrs = (
+            "on_click", "on_pointer_down", "on_pointer_up",
+            "on_pointer_enter", "on_pointer_leave", "on_pointer_move",
+            "on_key_down", "on_text_input",
+        )
+        parent = {}
+        stack = list(self._roots())
+        if self.overlays is not None:
+            for entry in self.overlays.entries:
+                if entry.root not in stack:
+                    stack.append(entry.root)
+        while stack:
+            current = stack.pop()
+            for child in current.children:
+                parent[id(child)] = current
+                stack.append(child)
+        current = target
+        while current is not None:
+            if any(callable(getattr(current, attr, None)) for attr in pointer_attrs):
+                return current
+            current = parent.get(id(current))
+        return target
 
     @staticmethod
     def _walk(root):
@@ -212,6 +240,10 @@ class InputDispatcher:
         focusables = self._focusables()
         parent = {}
         stack = list(self._roots())
+        if self.overlays is not None:
+            for entry in self.overlays.entries:
+                if entry.root not in stack:
+                    stack.append(entry.root)
         while stack:
             current = stack.pop()
             for child in current.children:
@@ -388,7 +420,9 @@ class InputDispatcher:
             if self.focused is not None:
                 handled = self._invoke(self.focused, "on_key_down", event)
                 if not handled and key.keycode in (SDLK_RETURN, SDLK_SPACE):
+                    self._invoke(self.focused, "on_pointer_down", event)
                     handled = self._invoke(self.focused, "on_click", event)
+                    self._invoke(self.focused, "on_pointer_up", event)
                 return DispatchResult(target=self.focused, handled=handled)
             return DispatchResult()
 
@@ -421,6 +455,12 @@ class InputDispatcher:
                 target = hit_test(
                     self.root, p.x, p.y, minimum_target=minimum_target
                 )
+        if event.type in (
+            EventType.POINTER_MOTION,
+            EventType.POINTER_DOWN,
+            EventType.POINTER_UP,
+        ):
+            target = self._resolve_interactive_target(target)
         previous = self._hover.get(key)
 
         if event.type == EventType.POINTER_MOTION:

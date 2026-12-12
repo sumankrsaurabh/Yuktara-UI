@@ -1,9 +1,13 @@
 """Apple-style continuous corner path for all rounded Skia surfaces."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from math import cos, radians, sin, tan
 
 from rendering.design_math import SIGMA, continuous_corner_params
+
+_PATH_CACHE: OrderedDict[tuple[float, float, float, float], object] = OrderedDict()
+_MAX_CACHED_PATHS = 512
 
 
 def continuous_corner_path(skia, rect, radius: float, smoothing: float = SIGMA):
@@ -15,19 +19,24 @@ def continuous_corner_path(skia, rect, radius: float, smoothing: float = SIGMA):
     width, height = float(rect.width()), float(rect.height())
     if radius <= 0.0 or width <= 0.0 or height <= 0.0:
         return None
+    left, top = float(rect.left()), float(rect.top())
+    key = (round(width, 2), round(height, 2), round(float(radius), 2), round(float(smoothing), 4))
+    cached = _PATH_CACHE.get(key)
+    if cached is not None:
+        _PATH_CACHE.move_to_end(key)
+        copy = skia.Path(cached)
+        copy.offset(left, top)
+        return copy
     k = continuous_corner_params(radius, width, height, smoothing)
     r, p, a, b, c, d = (k[n] for n in ("radius", "p", "a", "b", "c", "d"))
     beta = radians(45.0 * k["smoothing"])
     theta = radians(k["arc_degrees"])
     handle = (4.0 / 3.0) * tan(theta / 4.0) * r
-    left, top, right, bottom = (
-        float(rect.left()), float(rect.top()), float(rect.right()), float(rect.bottom())
-    )
     corners = (
-        ((right - p, top), (1.0, 0.0), (0.0, 1.0)),
-        ((right, bottom - p), (0.0, 1.0), (-1.0, 0.0)),
-        ((left + p, bottom), (-1.0, 0.0), (0.0, -1.0)),
-        ((left, top + p), (0.0, -1.0), (1.0, 0.0)),
+        ((width - p, 0.0), (1.0, 0.0), (0.0, 1.0)),
+        ((width, height - p), (0.0, 1.0), (-1.0, 0.0)),
+        ((p, height), (-1.0, 0.0), (0.0, -1.0)),
+        ((0.0, p), (0.0, -1.0), (1.0, 0.0)),
     )
 
     def at(start, u, v, along, across):
@@ -65,7 +74,12 @@ def continuous_corner_path(skia, rect, radius: float, smoothing: float = SIGMA):
             *at(arc_end, u, v, d, a + b + c),
         )
     path.close()
-    return path
+    _PATH_CACHE[key] = path
+    if len(_PATH_CACHE) > _MAX_CACHED_PATHS:
+        _PATH_CACHE.popitem(last=False)
+    copy = skia.Path(path)
+    copy.offset(left, top)
+    return copy
 
 
 __all__ = ["continuous_corner_path"]

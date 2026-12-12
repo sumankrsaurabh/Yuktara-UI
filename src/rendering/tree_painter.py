@@ -49,13 +49,23 @@ class LayoutTreePainter:
     def paint(self, root, *, clear_color=None):
         if clear_color is not None:
             self.renderer.clear(parse_color(clear_color))
-        self._paint_node(root)
+        size = getattr(self.renderer, "size", None)
+        viewport = (
+            (0.0, 0.0, float(size.width), float(size.height))
+            if size is not None and getattr(size, "width", 0) > 0 and getattr(size, "height", 0) > 0
+            else None
+        )
+        self._paint_node(root, 1.0, viewport)
 
-    def _paint_node(self, node, parent_opacity=1.0):
+    def _paint_node(self, node, parent_opacity=1.0, viewport=None):
         if node.opacity <= 0.0 or parent_opacity <= 0.0:
             return
-
         r = node.bounds
+        if viewport is not None and node.position != "absolute" and r.width > 0 and r.height > 0:
+            vx0, vy0, vx1, vy1 = viewport
+            margin = 16.0
+            if r.right < vx0 - margin or r.x > vx1 + margin or r.bottom < vy0 - margin or r.y > vy1 + margin:
+                return
         save_layer = getattr(self.renderer, "save_layer", None)
         layered = callable(save_layer) and node.opacity < 1.0
         if layered:
@@ -95,6 +105,19 @@ class LayoutTreePainter:
                     apply_opacity(node.background, opacity),
                     radius=node.radius,
                 )
+                if node.backdrop_blur > 0:
+                    draw_glass = getattr(self.renderer, "draw_liquid_glass_overlay", None)
+                    if callable(draw_glass):
+                        bg_c = node.background
+                        lum = 0.2126 * ((bg_c >> 16) & 0xFF) + 0.7152 * ((bg_c >> 8) & 0xFF) + 0.0722 * (bg_c & 0xFF)
+                        draw_glass(
+                            background_bounds.x,
+                            background_bounds.y,
+                            background_bounds.width,
+                            background_bounds.height,
+                            radius=node.radius,
+                            dark=lum < 128.0,
+                        )
             if node.paint_callback is not None:
                 node.paint_callback(self.renderer, node)
 
@@ -121,13 +144,13 @@ class LayoutTreePainter:
                         clip_bounds.height,
                         node.radius,
                     )
-                    self._paint_children(node, child_opacity)
+                    self._paint_children(node, child_opacity, viewport)
                 finally:
                     self.renderer.restore()
             else:
-                self._paint_children(node, child_opacity)
+                self._paint_children(node, child_opacity, viewport)
             self._paint_node_border(node, background_bounds, opacity)
-            self._paint_focus_ring(node, opacity)
+            self._paint_focus_ring(node, background_bounds, opacity)
         finally:
             if layered:
                 self.renderer.restore()
@@ -276,34 +299,46 @@ class LayoutTreePainter:
             if clip:
                 self.renderer.restore()
 
-    def _paint_children(self, node, child_opacity):
+    def _paint_children(self, node, child_opacity, viewport=None):
         save = getattr(self.renderer, "save", None)
         clip_rect = getattr(self.renderer, "clip_rect", None)
         restore = getattr(self.renderer, "restore", None)
         can_clip = callable(save) and callable(clip_rect) and callable(restore)
 
+        def _intersect_vp(area):
+            if viewport is None:
+                return (area.x, area.y, area.right, area.bottom)
+            return (
+                max(viewport[0], area.x),
+                max(viewport[1], area.y),
+                min(viewport[2], area.right),
+                min(viewport[3], area.bottom),
+            )
+
         if node.kind == "scroll" and can_clip:
-            viewport = node.content_bounds
+            area = node.content_bounds
+            child_vp = _intersect_vp(area)
             save()
             try:
-                clip_rect(viewport.x, viewport.y, viewport.width, viewport.height)
+                clip_rect(area.x, area.y, area.width, area.height)
                 for child in node.children:
-                    self._paint_node(child, child_opacity)
+                    self._paint_node(child, child_opacity, child_vp)
             finally:
                 restore()
             self._paint_scrollbar(node, child_opacity)
         elif node.clip_children and can_clip:
             area = node.content_bounds
+            child_vp = _intersect_vp(area)
             save()
             try:
                 clip_rect(area.x, area.y, area.width, area.height)
                 for child in node.children:
-                    self._paint_node(child, child_opacity)
+                    self._paint_node(child, child_opacity, child_vp)
             finally:
                 restore()
         else:
             for child in node.children:
-                self._paint_node(child, child_opacity)
+                self._paint_node(child, child_opacity, viewport)
 
     def _paint_text_runs(self, line, line_x, origin_y, default_color, opacity):
         """Render per-span typography while retaining shared line geometry."""
@@ -415,21 +450,80 @@ class LayoutTreePainter:
             max(1.0, height), apply_opacity(node.text_caret_color, opacity),
         )
 
-    def _paint_focus_ring(self, node, opacity):
+    def _paint_focus_ring(self, node, bounds, opacity):
+        """Paint an Apple-style outer focus ring with an animated gradient halo."""
         draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
-        if not node.focus_visible or node.focus_ring_width <= 0 or not callable(draw_stroke):
+        draw_grad = getattr(self.renderer, "draw_gradient_stroke_rect", None)
+        if not node.focus_visible or node.focus_ring_width <= 0:
             return
-        r = node.bounds
+        r = bounds if bounds.width > 0 and bounds.height > 0 else node.bounds
         if r.width <= 0 or r.height <= 0 or opacity <= 0:
             return
-        inset = node.focus_ring_width / 2
+        ring_color = node.focus_ring_color or 0xFF0088FF
+        ring_w = float(node.focus_ring_width)
+        halo_offset = 2.5
+        crisp_offset = 1.5
+        halo_radius = (node.radius + halo_offset) if node.radius > 0 else 4.0
+        crisp_radius = (node.radius + crisp_offset) if node.radius > 0 else 3.0
+
+        if callable(draw_grad):
+            phase = getattr(node, "_focus_ring_phase", 0.0)
+            if not getattr(node, "_focus_ring_animating", False):
+                try:
+                    from compose.animations import LocalAnimationClock
+                    clock = LocalAnimationClock.current
+                    if not clock.reduced_motion:
+                        node._focus_ring_animating = True
+                        def _tick(dt, target=node):
+                            if not getattr(target, "focus_visible", False):
+                                target._focus_ring_animating = False
+                                return False
+                            target._focus_ring_phase = (getattr(target, "_focus_ring_phase", 0.0) + dt * 90.0) % 360.0
+                            return True
+                        clock.register(_tick)
+                except Exception:
+                    pass
+            spectrum = (
+                ring_color,
+                0xFF5856D6,
+                0xFFAF52DE,
+                0xFFFF2D55,
+                0xFFFF9500,
+                ring_color,
+            )
+            halo_colors = tuple(apply_opacity(c, opacity * 0.30) for c in spectrum)
+            crisp_colors = tuple(apply_opacity(c, opacity * 0.95) for c in spectrum)
+            draw_grad(
+                r.x - halo_offset, r.y - halo_offset,
+                r.width + halo_offset * 2, r.height + halo_offset * 2,
+                halo_colors, stroke_width=ring_w + 3.0, radius=halo_radius, angle_deg=phase,
+            )
+            draw_grad(
+                r.x - crisp_offset, r.y - crisp_offset,
+                r.width + crisp_offset * 2, r.height + crisp_offset * 2,
+                crisp_colors, stroke_width=ring_w, radius=crisp_radius, angle_deg=phase,
+            )
+            return
+
+        if not callable(draw_stroke):
+            return
         draw_stroke(
-            r.x + inset, r.y + inset,
-            max(0.0, r.width - node.focus_ring_width),
-            max(0.0, r.height - node.focus_ring_width),
-            apply_opacity(node.focus_ring_color, opacity),
-            stroke_width=node.focus_ring_width,
-            radius=node.radius + inset,
+            r.x - halo_offset,
+            r.y - halo_offset,
+            r.width + halo_offset * 2,
+            r.height + halo_offset * 2,
+            apply_opacity(ring_color, opacity * 0.28),
+            stroke_width=ring_w + 2.5,
+            radius=halo_radius,
+        )
+        draw_stroke(
+            r.x - crisp_offset,
+            r.y - crisp_offset,
+            r.width + crisp_offset * 2,
+            r.height + crisp_offset * 2,
+            apply_opacity(ring_color, opacity * 0.92),
+            stroke_width=ring_w,
+            radius=crisp_radius,
         )
 
     def _paint_scrollbar(self, node, opacity=1.0):

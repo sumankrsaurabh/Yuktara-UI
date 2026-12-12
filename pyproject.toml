@@ -87,7 +87,7 @@ namespaces = false
 
 [tool.setuptools.package-data]
 assets = [
-    "fonts/*.otf",
+    "fonts/*.ttf",
     "fonts/OFL.txt",
     "icons/lucide/*.svg",
     "icons/lucide/LICENSE",

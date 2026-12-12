@@ -6,6 +6,7 @@ from math import isfinite
 from typing import Any
 
 from layout import Alignment, Insets, LayoutNode, Size
+from rendering.design_math import tracking_em
 from ._base import Component, _text_node
 from ._lucide import canonical_icon_name, paint_lucide_icon
 
@@ -19,10 +20,12 @@ class Text(Component):
     weight: str = "normal"
     align: str = "start"
     wrap: bool = True
-    letter_spacing: float = 0.0
+    letter_spacing: float | None = None
     line_height: float | None = None
     max_lines: int | None = None
     font_family: str | None = None
+    truncate: bool = False
+    selectable: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -40,7 +43,7 @@ class Text(Component):
             isinstance(self.size, bool) or not isfinite(float(self.size)) or self.size <= 0
         ):
             raise ValueError("size must be finite and positive")
-        if isinstance(self.letter_spacing, bool) or not isfinite(float(self.letter_spacing)):
+        if self.letter_spacing is not None and (isinstance(self.letter_spacing, bool) or not isfinite(float(self.letter_spacing))):
             raise ValueError("letter_spacing must be finite")
         if self.line_height is not None and (
             not isfinite(float(self.line_height)) or self.line_height <= 0
@@ -119,6 +122,11 @@ class Text(Component):
             size,
             self.line_height or line_heights.get(self.role, round(size * 1.45)),
         )
+        spacing = (
+            self.letter_spacing
+            if self.letter_spacing is not None
+            else (round(size * 0.08, 2) if self.role == "overline" else round(size * tracking_em(size), 3))
+        )
         node = _text_node(
             self.text,
             color=t.foreground if self.color is None else self.color,
@@ -127,22 +135,24 @@ class Text(Component):
             font=t.text_font(size, weight=self.weight) if hasattr(t, "text_font") else t.font,
             align=self.align,
             vertical_align="center",
-            letter_spacing=self.letter_spacing,
-            wrap=self.wrap,
+            letter_spacing=spacing,
+            wrap=False if self.truncate else self.wrap,
             role="text",
             label=self.text,
             key=self.key,
         )
         node.font_family = self.font_family or node.font_family
         node.text_line_height = line_height
-        node.text_max_lines = self.max_lines
+        node.text_max_lines = 1 if self.truncate else self.max_lines
+        if self.truncate:
+            node.text_clip = True
         if self.role in {
             "display", "display-large", "display-medium", "display-small",
             "headline", "headline-large", "headline-medium", "headline-small",
             "h1", "h2", "h3", "h4", "title", "title-large", "title-medium",
         }:
             node.accessibility_role = "heading"
-        return node
+        return self.apply_modifier(node)
 
 
 @dataclass
@@ -289,19 +299,23 @@ class Avatar(Component):
     name: str = ""
     image: Any = None
     size: float = 40
+    status: str | None = None
 
     def build(self):
+        t = self.theme
         initials = "".join(part[:1] for part in self.name.split()[:2]).upper() or "?"
         node = _text_node(
             initials,
-            color=self.theme.primary,
+            color=t.primary,
             size=self.size * 0.34,
             weight="semibold",
-            font=self.theme.font,
+            font=t.font,
             align="center",
             vertical_align="center",
             wrap=False,
-            background=self.theme.primary_soft,
+            background=t.primary_soft,
+            border_color=t.outline_variant,
+            border_width=1,
             radius=self.size / 2,
             width=self.size,
             height=self.size,
@@ -309,7 +323,80 @@ class Avatar(Component):
             label=self.name or "Avatar",
             key=self.key,
         )
-        return node
+        if self.status in {"online", "busy", "away", "offline"}:
+            status_color = {
+                "online": t.success,
+                "busy": t.danger,
+                "away": t.warning,
+                "offline": t.muted,
+            }[self.status]
+            dot_size = max(8.0, round(self.size * 0.28))
+            dot = LayoutNode.box(
+                width=dot_size,
+                height=dot_size,
+                right=0,
+                bottom=0,
+                position="absolute",
+                background=status_color,
+                border_color=t.surface,
+                border_width=2,
+                radius=dot_size / 2,
+                accessibility_hidden=True,
+            )
+            wrapper = LayoutNode.stack(
+                node, dot,
+                width=self.size,
+                height=self.size,
+                key=self.key,
+                accessibility_role="image",
+                accessibility_label=f"{self.name or 'Avatar'} ({self.status})",
+            )
+            return self.apply_modifier(wrapper)
+        return self.apply_modifier(node)
+
+
+@dataclass
+class AvatarGroup(Component):
+    names: tuple[str, ...] = ()
+    size: float = 36
+    max_visible: int = 4
+
+    def build(self):
+        t = self.theme
+        visible = self.names[:self.max_visible]
+        overflow = max(0, len(self.names) - self.max_visible)
+        items = [Avatar(name=n, size=self.size, theme=t).build() for n in visible]
+        if overflow > 0:
+            items.append(
+                _text_node(
+                    f"+{overflow}",
+                    color=t.foreground,
+                    size=self.size * 0.34,
+                    weight="semibold",
+                    font=t.font,
+                    align="center",
+                    vertical_align="center",
+                    background=t.surface_container,
+                    border_color=t.surface,
+                    border_width=2,
+                    radius=self.size / 2,
+                    width=self.size,
+                    height=self.size,
+                    wrap=False,
+                )
+            )
+        step = max(16.0, self.size - 10.0)
+        positioned = []
+        for idx, item in enumerate(items):
+            item.position = "absolute"
+            item.left = idx * step
+            item.top = 0.0
+            positioned.append(item)
+        total_w = self.size + max(0, len(items) - 1) * step if items else self.size
+        return self.apply_modifier(
+            LayoutNode.stack(*positioned, width=total_w, height=self.size, key=self.key,
+                             accessibility_role="group", accessibility_label="Avatars")
+        )
 
 
 @dataclass
@@ -320,6 +407,8 @@ class Image(Component):
     alt: str = ""
     radius: float | None = None
     fit: str = "contain"
+    border: bool = False
+    elevation: int = 0
 
     def __post_init__(self):
         super().__post_init__()
@@ -331,14 +420,20 @@ class Image(Component):
             raise ValueError("height must be positive")
 
     def build(self):
+        t = self.theme
+        rad = t.radius_medium if self.radius is None else self.radius
         node = LayoutNode.box(
             width=self.width,
             height=self.height,
-            radius=self.theme.radius_medium if self.radius is None else self.radius,
+            background=t.surface_container_high if self.source is None else None,
+            border_color=t.outline_variant if (self.border or self.source is None) else None,
+            border_width=1 if (self.border or self.source is None) else 0,
+            radius=rad,
             accessibility_role="image",
             accessibility_label=self.alt,
             key=self.key,
         )
+        node.shadow_elevation = self.elevation
         node.image_source = self.source
         node.image_fit = self.fit
         if self.source is not None:
@@ -347,7 +442,11 @@ class Image(Component):
                 target.bounds.width, target.bounds.height,
                 fit=self.fit, radius=target.radius,
             )
-        return node
+        else:
+            node.paint_callback = lambda renderer, target: paint_lucide_icon(
+                renderer, "layout-grid", target.bounds, t.muted, min(28.0, min(target.bounds.width, target.bounds.height) * 0.35)
+            )
+        return self.apply_modifier(node)
 
 
 @dataclass
@@ -389,4 +488,4 @@ def _as_node(value):
 
 VerticalDivider = type("VerticalDivider", (Divider,), {"orientation": "vertical"})
 
-__all__ = ["AspectRatio", "AsyncImage", "Avatar", "BodyText", "Box", "CaptionText", "Center", "DisplayText", "Divider", "HeadlineText", "Icon", "Image", "Label", "OverlineText", "RichText", "Text", "TitleText", "VerticalDivider"]
+__all__ = ["AspectRatio", "AsyncImage", "Avatar", "AvatarGroup", "BodyText", "Box", "CaptionText", "Center", "DisplayText", "Divider", "HeadlineText", "Icon", "Image", "Label", "OverlineText", "RichText", "Text", "TitleText", "VerticalDivider"]

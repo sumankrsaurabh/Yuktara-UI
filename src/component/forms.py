@@ -22,22 +22,36 @@ class FormField(Component):
     helper_text: str | None = None
     error_text: str | None = None
     on_change: Callable[[str], None] | None = None
+    required: bool = False
+    prefix: str | None = None
+    suffix: str | None = None
+    leading_icon: str | None = None
+    trailing_icon: str | None = None
+    max_length: int | None = None
+    show_counter: bool = False
+    variant: str = "outlined"
+    width: float = 280
 
     def build(self):
-        t = self.theme
-        children = [Text(self.label, role="label", weight="medium", theme=t).build()]
-        children.append(TextField(value=self.value, placeholder=self.placeholder,
-                                  label=self.label, error=self.error_text,
-                                  on_change=self.on_change, theme=t).build())
-        if self.error_text or self.helper_text:
-            children.append(Text(self.error_text or self.helper_text,
-                                 role="caption",
-                                 color=t.danger if self.error_text else t.muted,
-                                 theme=t).build())
-        return LayoutNode.column(*children, spacing=t.space_1,
-                                 key=self.key, accessibility_role="group",
-                                 accessibility_label=self.label,
-                                 accessibility_invalid=bool(self.error_text))
+        return TextField(
+            value=self.value,
+            label=self.label,
+            placeholder=self.placeholder,
+            helper_text=self.helper_text,
+            error=self.error_text,
+            on_change=self.on_change,
+            required=self.required,
+            prefix=self.prefix,
+            suffix=self.suffix,
+            leading_icon=self.leading_icon,
+            trailing_icon=self.trailing_icon,
+            max_length=self.max_length,
+            show_counter=self.show_counter,
+            variant=self.variant,
+            width=self.width,
+            theme=self.theme,
+            key=self.key,
+        ).build()
 
 
 @dataclass

@@ -36,23 +36,25 @@ class Stepper(Component):
             if self.on_change:
                 self.on_change(value)
         minus = IconButton("minus", f"Decrease {self.label}", disabled=self.disabled,
-                           theme=t).build()
+                           shape="pill", theme=t).build()
         plus = IconButton("plus", f"Increase {self.label}", disabled=self.disabled,
-                          theme=t).build()
-        minus.background = None
-        plus.background = None
-        minus.border_color = None
-        plus.border_color = None
-        minus.on_click = None if self.disabled or (self.minimum is not None and self.value <= self.minimum) else lambda _e=None: update(-1)
-        plus.on_click = None if self.disabled or (self.maximum is not None and self.value >= self.maximum) else lambda _e=None: update(1)
-        value_node = Text(f"{self.value:g}", align="center", theme=t).build()
+                          shape="pill", theme=t).build()
+        minus_disabled = self.disabled or (self.minimum is not None and self.value <= self.minimum)
+        plus_disabled = self.disabled or (self.maximum is not None and self.value >= self.maximum)
+        _interactive(minus, t, disabled=minus_disabled, on_click=lambda _e=None: update(-1))
+        _interactive(plus, t, disabled=plus_disabled, on_click=lambda _e=None: update(1))
+        value_node = Text(f"{self.value:g}", weight="semibold", align="center", theme=t).build()
         value_node.width = 44
-        dividers = [LayoutNode.box(width=1, height=24, background=t.outline_variant) for _ in range(2)]
+        dividers = [LayoutNode.box(width=1, height=22, background=t.outline_variant) for _ in range(2)]
         root = _row(minus, dividers[0], value_node, dividers[1], plus,
-                    spacing=0, background=t.surface_variant, radius=t.radius_pill,
+                    spacing=0, background=t.surface,
+                    border_color=t.outline_variant, border_width=1,
+                    radius=t.radius_pill,
                     key=self.key, accessibility_role="group",
                     accessibility_label=self.label)
-        return root
+        if not self.disabled:
+            root.shadow_elevation = 1
+        return self.apply_modifier(root)
 
 
 @dataclass
@@ -69,13 +71,11 @@ class RangeSlider(Component):
                       theme=self.theme, key=self.key).build()
 
 
-CircularProgressIndicator = component_type("CircularProgressIndicator", "progress")
-StepProgress = component_type("StepProgress", "progress")
-Snackbar = component_type("Snackbar", "status")
-BottomSheet = component_type("BottomSheet", "surface")
-Section = component_type("Section", "surface")
+from .data_display import CircularProgressIndicator, StepProgress
+from .overlays import BottomSheet, Snackbar
+from .surfaces import GroupBox, Section
+
 Form = component_type("Form", "surface")
-GroupBox = component_type("GroupBox", "surface")
 Scaffold = component_type("Scaffold", "surface")
 DisclosureGroup = component_type("DisclosureGroup", "surface")
 

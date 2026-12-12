@@ -7,7 +7,7 @@ from typing import Callable
 
 from layout import Alignment, Insets, LayoutNode
 from rendering.design_math import tracking_em
-from ._base import Component, _row, _text_node
+from ._base import Component, _animate_node_border, _row, _text_node
 from ._lucide import paint_lucide_icon
 from ._keys import (
     _KEY_BACKSPACE, _KEY_DELETE, _KEY_END, _KEY_HOME, _KEY_LEFT,
@@ -36,6 +36,13 @@ class TextField(Component):
     on_submit: Callable[[str], None] | None = None
     cursor: int | None = None
     password_visible: bool = False
+    prefix: str | None = None
+    suffix: str | None = None
+    helper_text: str | None = None
+    required: bool = False
+    optional_text: str | None = None
+    show_counter: bool = False
+    success: bool | str | None = None
 
     def __post_init__(self):
         super().__post_init__()
@@ -49,13 +56,21 @@ class TextField(Component):
             raise TypeError("placeholder must be a string")
         if self.error is not None and not isinstance(self.error, str):
             raise TypeError("error must be a string or None")
+        if self.helper_text is not None and not isinstance(self.helper_text, str):
+            raise TypeError("helper_text must be a string or None")
+        if self.prefix is not None and not isinstance(self.prefix, str):
+            raise TypeError("prefix must be a string or None")
+        if self.suffix is not None and not isinstance(self.suffix, str):
+            raise TypeError("suffix must be a string or None")
+        if self.optional_text is not None and not isinstance(self.optional_text, str):
+            raise TypeError("optional_text must be a string or None")
         if isinstance(self.width, bool) or not isinstance(self.width, (int, float)):
             raise TypeError("width must be a finite positive number")
         if not isfinite(float(self.width)) or self.width <= 0:
             raise ValueError("width must be a finite positive number")
         if self.variant not in {"outlined", "filled", "underlined"}:
             raise ValueError("variant must be outlined, filled or underlined")
-        for name in ("disabled", "password", "password_visible", "multiline", "read_only"):
+        for name in ("disabled", "password", "password_visible", "multiline", "read_only", "required", "show_counter"):
             if not isinstance(getattr(self, name), bool):
                 raise TypeError(f"{name} must be a bool")
         if isinstance(self.letter_spacing, bool) or not isfinite(float(self.letter_spacing)):
@@ -78,19 +93,41 @@ class TextField(Component):
     def build(self):
         t = self.theme
         self._preedit_text = getattr(self, "_preedit_text", "")
+        focused_state = [False]
+        is_error = bool(self.error)
+        is_success = bool(self.success) and not is_error
         children = []
         if self.cursor is None:
             self.cursor = len(self.value)
         else:
             self.cursor = min(self.cursor, len(self.value))
         if self.leading_icon:
-            icon = LayoutNode.box(width=20, height=20)
-            icon.paint_callback = lambda r, n: paint_lucide_icon(r, self.leading_icon, n.bounds, t.muted, 18)
+            icon = LayoutNode.box(width=20, height=20, accessibility_hidden=True)
+            icon.paint_callback = lambda r, n: paint_lucide_icon(
+                r,
+                self.leading_icon,
+                n.bounds,
+                t.disabled_text if self.disabled else (t.danger if is_error else (t.primary if focused_state[0] else t.muted)),
+                18,
+            )
             children.append(icon)
+        if self.prefix:
+            children.append(
+                _text_node(
+                    self.prefix,
+                    color=t.disabled_text if self.disabled else t.muted,
+                    size=t.type_body_medium,
+                    weight="medium",
+                    font=t.font,
+                    wrap=False,
+                    role="text",
+                )
+            )
+        has_text = bool(self.value or self._preedit_text)
         editor = LayoutNode(
             "text",
-            text=self._display_value() if self.value or self._preedit_text else self.placeholder,
-            text_color=t.foreground if self.value or self._preedit_text else t.muted,
+            text=self._display_value() if has_text else self.placeholder,
+            text_color=t.disabled_text if self.disabled else (t.foreground if has_text else t.muted),
             font_family=t.font.family,
             font_size=t.type_body_medium,
             font_weight="normal",
@@ -103,9 +140,10 @@ class TextField(Component):
             accessibility_label=self.label or self.placeholder or "Text field",
             accessibility_disabled=self.disabled,
             accessibility_read_only=self.read_only,
+            accessibility_required=self.required,
             accessibility_value=self.value,
-            accessibility_invalid=bool(self.error),
-            accessibility_hint=self.error or None,
+            accessibility_invalid=is_error,
+            accessibility_hint=self.error or self.helper_text or None,
         )
         editor.weight = 1
         editor.on_text_input = self._input
@@ -115,19 +153,54 @@ class TextField(Component):
         editor.focus_ring_color = t.focus
         editor.focus_ring_width = 0
         children.append(editor)
-        if self.trailing_icon and (self.trailing_icon != "x" or self.value):
-            trailing = LayoutNode.box(width=36, height=36)
-            trailing.paint_callback = lambda r, n: paint_lucide_icon(
-                r,
-                ("eye" if self.password and not self.password_visible else
-                 "eye-off" if self.password else self.trailing_icon),
-                n.bounds, t.muted, 20,
+        if self.suffix:
+            children.append(
+                _text_node(
+                    self.suffix,
+                    color=t.disabled_text if self.disabled else t.muted,
+                    size=t.type_body_medium,
+                    weight="medium",
+                    font=t.font,
+                    wrap=False,
+                    role="text",
+                )
             )
+        effective_trailing = self.trailing_icon
+        if effective_trailing is None:
+            if is_error:
+                effective_trailing = "triangle-alert"
+            elif is_success:
+                effective_trailing = "circle-check"
+        if effective_trailing and (effective_trailing != "x" or self.value):
+            trailing = LayoutNode.box(width=32, height=32, align=Alignment.CENTER)
+            trailing_color = (
+                t.disabled_text if self.disabled
+                else (t.danger if effective_trailing == "triangle-alert" or is_error
+                      else (t.success if effective_trailing == "circle-check"
+                            else t.muted))
+            )
+            if effective_trailing == "x":
+                clear_pill = LayoutNode.box(
+                    width=18, height=18, radius=9,
+                    background=t.surface_container_high,
+                    accessibility_hidden=True,
+                )
+                clear_pill.paint_callback = lambda r, n: paint_lucide_icon(
+                    r, "x", n.bounds, trailing_color, 12,
+                )
+                trailing.children.append(clear_pill)
+            else:
+                trailing.paint_callback = lambda r, n: paint_lucide_icon(
+                    r,
+                    ("eye" if self.password and not self.password_visible else
+                     "eye-off" if self.password else effective_trailing),
+                    n.bounds, trailing_color, 18,
+                )
             if self.password and not self.disabled and not self.read_only:
                 trailing.accessibility_role = "button"
                 trailing.accessibility_label = "Show password" if not self.password_visible else "Hide password"
                 trailing.on_click = self._toggle_password
-            elif self.trailing_icon == "x" and self.value and not self.disabled and not self.read_only:
+            elif effective_trailing == "x" and self.value and not self.disabled and not self.read_only:
                 trailing.accessibility_role = "button"
                 trailing.accessibility_label = "Clear text"
                 trailing.on_click = self._clear
@@ -136,41 +209,73 @@ class TextField(Component):
                 trailing.focus_ring_width = 2
             children.append(trailing)
         background = (
-            t.surface_container_high if self.variant == "filled" else t.surface
+            t.disabled_surface if self.disabled
+            else (t.surface_container_low if self.read_only
+                  else (t.surface_container if self.variant == "filled" else t.surface))
         )
-        border_color = t.danger if self.error else t.outline_variant
-        border_width = 1.0 if self.variant == "outlined" else 0.0
-        has_label_or_error = bool(self.label or self.error)
+        border_color = (
+            t.border if self.disabled
+            else (t.danger if is_error
+                  else (t.success if is_success else t.outline_variant))
+        )
+        border_width = 1.0 if self.variant == "outlined" or is_error or is_success else 0.0
+        show_counter = self.show_counter and self.max_length is not None
+        success_msg = self.success if isinstance(self.success, str) and self.success.strip() else None
+        assistive_msg = self.error or success_msg or self.helper_text
+        has_wrapper = bool(self.label or assistive_msg or show_counter)
         input_node = _row(
             *children,
             spacing=t.space_2,
-            padding=Insets.symmetric(horizontal=t.space_2, vertical=t.space_1),
+            padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_1),
             width=self.width,
             height=44,
             min_height=44,
-            background=t.disabled_surface if self.disabled else background,
+            background=background,
             radius=t.radius_medium if self.variant != "underlined" else 0,
             border_color=border_color,
             border_width=border_width,
-            key=None if has_label_or_error else self.key,
-            accessibility_role=None if has_label_or_error else "group",
+            key=None if has_wrapper else self.key,
+            accessibility_role=None if has_wrapper else "group",
             accessibility_label=(
-                None if has_label_or_error else self.label or "Text field"
+                None if has_wrapper else self.label or "Text field"
             ),
-            accessibility_invalid=bool(self.error),
+            accessibility_invalid=is_error,
             accessibility_disabled=self.disabled,
         )
         input_node.children = children
+        input_node.focus_ring_color = t.danger if is_error else (t.success if is_success else t.focus)
+        input_node.focus_ring_width = 2.0 if self.variant != "underlined" else 0.0
+
         def focus(_event=None):
-            input_node.border_color = t.focus
-            input_node.border_width = 1 if self.variant != "underlined" else 0
+            if self.disabled:
+                return
+            focused_state[0] = True
+            if self.variant != "underlined":
+                input_node.focus_visible = True
+            _animate_node_border(input_node, t.danger if is_error else (t.success if is_success else t.focus), 0.12)
+            input_node.border_width = 1.5 if self.variant != "underlined" else 0.0
 
         def blur(_event=None):
-            input_node.border_color = border_color
+            focused_state[0] = False
+            input_node.focus_visible = False
+            _animate_node_border(input_node, border_color, 0.14)
             input_node.border_width = border_width
+
+        def hover_enter(_event=None):
+            if self.disabled or focused_state[0] or is_error or is_success:
+                return
+            if self.variant == "outlined":
+                _animate_node_border(input_node, t.outline, 0.12)
+
+        def hover_leave(_event=None):
+            if self.disabled or focused_state[0]:
+                return
+            _animate_node_border(input_node, border_color, 0.14)
 
         input_node.on_focus = focus
         input_node.on_blur = blur
+        input_node.on_pointer_enter = hover_enter
+        input_node.on_pointer_leave = hover_leave
         editor.on_focus = focus
         editor.on_blur = blur
         if self.variant == "underlined":
@@ -180,16 +285,17 @@ class TextField(Component):
                 target.bounds.right,
                 target.bounds.bottom - 1,
                 input_node.border_color,
-                stroke_width=1,
+                stroke_width=2.0 if focused_state[0] else 1.0,
             )
         root = input_node
-        if has_label_or_error:
+        counter_node = None
+        if has_wrapper:
             wrapper_children = []
             if self.label:
-                wrapper_children.append(
+                label_row_items = [
                     _text_node(
                         self.label,
-                        color=t.foreground,
+                        color=t.disabled_text if self.disabled else t.foreground,
                         size=t.type_label_large,
                         weight="semibold",
                         font=t.font,
@@ -197,21 +303,58 @@ class TextField(Component):
                         role="label",
                         label=self.label,
                     )
+                ]
+                if self.required:
+                    label_row_items.append(
+                        _text_node("*", color=t.danger, size=t.type_label_large,
+                                   weight="bold", font=t.font, wrap=False)
+                    )
+                elif self.optional_text:
+                    label_row_items.append(
+                        _text_node(f"({self.optional_text})", color=t.muted,
+                                   size=t.type_label_medium, weight="normal",
+                                   font=t.font, wrap=False)
+                    )
+                wrapper_children.append(
+                    label_row_items[0] if len(label_row_items) == 1
+                    else _row(*label_row_items, spacing=4)
                 )
             wrapper_children.append(input_node)
-            if self.error:
-                wrapper_children.append(
-                    _text_node(
-                        self.error,
-                        color=t.danger,
+            if assistive_msg or show_counter:
+                assistive_items = []
+                if assistive_msg:
+                    msg_color = t.danger if is_error else (t.success if is_success else t.muted)
+                    msg_node = _text_node(
+                        assistive_msg,
+                        color=msg_color,
                         size=t.type_label_medium,
-                        weight="medium",
+                        weight="medium" if (is_error or is_success) else "normal",
                         font=t.font,
-                        wrap=False,
-                        role="alert",
-                        label=self.error,
+                        wrap=True,
+                        role="alert" if is_error else "text",
+                        label=assistive_msg,
                     )
-                )
+                    msg_node.weight = 1
+                    assistive_items.append(msg_node)
+                else:
+                    spacer = LayoutNode.box(width=0, height=1)
+                    spacer.weight = 1
+                    assistive_items.append(spacer)
+                if show_counter:
+                    counter_color = (
+                        t.danger if len(self.value) >= self.max_length else t.muted
+                    )
+                    counter_node = _text_node(
+                        f"{len(self.value)}/{self.max_length}",
+                        color=counter_color,
+                        size=t.type_label_medium,
+                        weight="normal",
+                        font=t.font,
+                        align="end",
+                        wrap=False,
+                    )
+                    assistive_items.append(counter_node)
+                wrapper_children.append(_row(*assistive_items, spacing=t.space_2, width=self.width))
             root = LayoutNode.column(
                 *wrapper_children,
                 spacing=t.space_1,
@@ -219,8 +362,9 @@ class TextField(Component):
                 key=self.key,
                 accessibility_role="group",
                 accessibility_label=self.label or "Text field",
-                accessibility_invalid=bool(self.error),
-                accessibility_hint=self.error or None,
+                accessibility_invalid=is_error,
+                accessibility_required=self.required,
+                accessibility_hint=self.error or self.helper_text or None,
                 accessibility_disabled=self.disabled,
             )
             root.accessibility_value = self.value
@@ -228,8 +372,9 @@ class TextField(Component):
         root._input_node = input_node
         root._editor_node = editor
         self._editor_node = editor
+        self._counter_node = counter_node
         self._root_node = root
-        return root
+        return self.apply_modifier(root)
 
     def _input(self, event):
         if self.disabled or self.read_only:
@@ -283,6 +428,12 @@ class TextField(Component):
             root.accessibility_value = self.value
         if editor is not None:
             editor.accessibility_value = self.value
+        counter = getattr(self, "_counter_node", None)
+        if counter is not None and self.max_length is not None:
+            counter.text = f"{len(self.value)}/{self.max_length}"
+            counter.text_color = (
+                self.theme.danger if len(self.value) >= self.max_length else self.theme.muted
+            )
 
     def _toggle_password(self, _event=None):
         self.password_visible = not self.password_visible
@@ -399,6 +550,8 @@ class TextArea(TextField):
         node = super().build()
         input_node = node._input_node
         input_node.height = max(96, self.rows * self.theme.type_body_line_height)
+        input_node.padding = Insets.all(self.theme.space_3)
+        input_node.cross_align = Alignment.START
         node._editor_node.text_wrap = True
         node._editor_node.text_vertical_align = "start"
         return node
@@ -416,6 +569,13 @@ class SearchBar(TextField):
     leading_icon: str | None = "search"
     trailing_icon: str | None = "x"
     label: str | None = "Search"
+    variant: str = "filled"
+
+    def build(self):
+        node = super().build()
+        input_node = getattr(node, "_input_node", node)
+        input_node.radius = self.theme.radius_pill
+        return node
 
 
 @dataclass
@@ -424,6 +584,7 @@ class NumberField(TextField):
     placeholder: str = "0"
     decimal: bool = True
     allow_negative: bool = False
+    width: float = 180
 
     def filter_input(self, text: str) -> str:
         result = []
@@ -471,8 +632,16 @@ class DateInput(TextField):
 @dataclass
 class OTPField(TextField):
     label: str | None = "Verification code"
-    placeholder: str = "Enter code"
+    placeholder: str = "000000"
     max_length: int | None = 6
+    width: float = 180
+    letter_spacing: float = 6.0
+    show_counter: bool = True
+
+    def build(self):
+        node = super().build()
+        node._editor_node.text_align = "center"
+        return node
 
     def filter_input(self, text: str) -> str:
         return "".join(char for char in text if char.isdigit())

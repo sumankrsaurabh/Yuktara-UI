@@ -39,7 +39,7 @@ class NativeTheme:
 
     The visual direction favors quiet neutral surfaces, crisp hierarchy,
     restrained blue actions and generous geometry. Colors are ARGB integers.
-    Inter remains the only implicit typeface; FontConfig controls explicit
+    Source Sans 3 is the only implicit typeface; FontConfig controls explicit
     opt-in font customization.
     """
     name: str = "yuktara-blue-light"
@@ -125,7 +125,7 @@ class NativeTheme:
     icon_button_size_large: float = tokens.TOKEN_CONTROL_HEIGHT_LG
     minimum_touch_target: float = tokens.TOKEN_CONTROL_TARGET_TOUCH
 
-    # Typography roles, in logical pixels. Inter is the implicit font.
+    # Typography roles, in logical pixels. Source Sans 3 is the implicit font.
     type_display_large: float = tokens.TOKEN_TYPOGRAPHY_DISPLAY
     type_display_medium: float = tokens.TOKEN_TYPOGRAPHY_H1
     type_headline_large: float = tokens.TOKEN_TYPOGRAPHY_H1
@@ -155,7 +155,7 @@ class NativeTheme:
     elevation_3: float = tokens.TOKEN_ELEVATION_LEVEL_3
     elevation_4: float = tokens.TOKEN_ELEVATION_LEVEL_4
 
-    font: FontConfig = FontConfig(family="Yuktara UI Sans")
+    font: FontConfig = FontConfig(family="Source Sans 3")
     rules: LayoutRules = field(default_factory=LayoutRules)
 
     def __post_init__(self) -> None:
@@ -281,8 +281,8 @@ class NativeTheme:
             surface_container=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER,
             surface_container_high=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGH,
             surface_container_highest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGHEST,
-            glass_surface=tokens.TOKEN_COLOR_DARK_GLASS_SURFACE,
-            glass_border=tokens.TOKEN_COLOR_DARK_GLASS_BORDER,
+            glass_surface=0x681D2636,
+            glass_border=0x42FFFFFF,
             outline=tokens.TOKEN_COLOR_DARK_OUTLINE,
             outline_variant=tokens.TOKEN_COLOR_DARK_OUTLINE_VARIANT,
             inverse_surface=tokens.TOKEN_COLOR_DARK_INVERSE_SURFACE,

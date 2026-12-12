@@ -33,7 +33,7 @@ class OverlayEntry:
 class OverlayManager:
     PLACEMENTS = frozenset({"bottom", "top", "left", "right"})
 
-    def __init__(self, *, on_change=None, scrim_color=TOKEN_COLOR_LIGHT_SCRIM):
+    def __init__(self, *, on_change=None, scrim_color=0x99000000):
         self._ids = count(1)
         self._entries: list[OverlayEntry] = []
         self.on_change = on_change
@@ -86,9 +86,22 @@ class OverlayManager:
         handle = OverlayHandle(next(self._ids))
         root = node
         if modal:
-            root = LayoutNode.stack(node, width=self.width or None, height=self.height or None,
-                                    align=Alignment.CENTER, background=self.scrim_color,
-                                    accessibility_role="dialog-overlay")
+            if placement == "bottom" and anchor is None and position is None and kind != "dialog":
+                pass
+            if getattr(node, "accessibility_role", None) == "dialog" and placement == "bottom" and kind == "custom":
+                root = LayoutNode.column(
+                    LayoutNode.box(width=0, height=0, weight=1),
+                    node,
+                    width=self.width or None,
+                    height=self.height or None,
+                    cross_align=Alignment.CENTER,
+                    background=self.scrim_color,
+                    accessibility_role="dialog-overlay",
+                )
+            else:
+                root = LayoutNode.stack(node, width=self.width or None, height=self.height or None,
+                                        align=Alignment.CENTER, background=self.scrim_color,
+                                        accessibility_role="dialog-overlay")
             if dismiss_on_outside:
                 root.on_click = lambda event, h=handle, child=node: self._dismiss_scrim(h, child, event)
         self._entries.append(OverlayEntry(handle, kind, node, root, anchor, position,
@@ -99,9 +112,13 @@ class OverlayManager:
         return handle
 
     def _dismiss_scrim(self, handle, child, event):
-        x, y = getattr(event, "x", None), getattr(event, "y", None)
-        if x is not None and y is not None and child.bounds.contains(x, y):
-            return
+        pointer = getattr(event, "pointer", None)
+        x = getattr(pointer, "x", getattr(event, "x", None))
+        y = getattr(pointer, "y", getattr(event, "y", None))
+        if x is not None and y is not None:
+            b = child.bounds
+            if b.x <= x <= b.right and b.y <= y <= b.bottom:
+                return
         self.dismiss(handle, reason="outside")
 
     def show_dialog(self, content, **kwargs):
@@ -148,8 +165,10 @@ class OverlayManager:
 
     def dismiss_outside(self, x, y):
         top = self.top
-        if top and top.dismiss_on_outside and not top.root.bounds.contains(x, y):
-            return self.dismiss(top.handle, reason="outside")
+        if top and top.dismiss_on_outside:
+            b = top.root.bounds
+            if not (b.x <= x <= b.right and b.y <= y <= b.bottom):
+                return self.dismiss(top.handle, reason="outside")
         return False
 
     def focus_roots(self, fallback):
@@ -173,21 +192,34 @@ class OverlayManager:
                 entry.root.width, entry.root.height = width, height
                 engine.layout(entry.root, Rect(0, 0, width, height))
                 continue
+            measured = engine.measure(entry.root, Constraints(max_width=width, max_height=height))
+            mw, mh = min(width, measured.width), min(height, measured.height)
             if entry.position is not None:
                 x, y = entry.position
             elif entry.anchor is not None:
                 anchor = entry.anchor.bounds if isinstance(entry.anchor, LayoutNode) else entry.anchor
+                gap = 6.0
                 x = anchor.x
-                y = anchor.bottom if entry.placement == "bottom" else max(0, anchor.y - entry.node.measured_size.height)
-                if entry.placement in {"left", "right"}:
-                    x = max(0, anchor.x - entry.node.measured_size.width) if entry.placement == "left" else anchor.right
+                if entry.placement == "bottom":
+                    y = anchor.bottom + gap
+                    if y + mh > height and anchor.y - mh - gap >= 0:
+                        y = anchor.y - mh - gap
+                elif entry.placement == "top":
+                    y = max(0.0, anchor.y - mh - gap)
+                elif entry.placement == "left":
+                    x = max(0.0, anchor.x - mw - gap)
                     y = anchor.y
+                else:
+                    x = anchor.right + gap
+                    y = anchor.y
+            elif entry.kind == "toast":
+                x = max(0.0, (width - mw) / 2.0)
+                y = 20.0 if entry.placement == "top" else max(0.0, height - mh - 48.0)
             else:
-                x, y = 0, 0
-            entry.root.position = "absolute"
-            entry.root.left = min(max(0, x), max(0, width - entry.node.measured_size.width))
-            entry.root.top = min(max(0, y), max(0, height - entry.node.measured_size.height))
-            engine.layout(entry.root, Rect(0, 0, width, height))
+                x, y = 0.0, 0.0
+            x = min(max(0.0, x), max(0.0, width - mw))
+            y = min(max(0.0, y), max(0.0, height - mh))
+            engine.layout(entry.root, Rect(x, y, mw, mh))
 
     def advance_time(self, delta_ms):
         dismissed = False

@@ -8,10 +8,10 @@ import os
 from pathlib import Path
 from typing import Any
 
-DEFAULT_FONT_FAMILY = "Inter"
-# Inter is the sole implicit font. Additional families must be explicitly
-# supplied through FontConfig.fallback_families / font_files or selected as
-# FontConfig.family by the application.
+DEFAULT_FONT_FAMILY = "Source Sans 3"
+# Source Sans 3 is the sole implicit font. Additional families must be
+# explicitly supplied through FontConfig.fallback_families / font_files or
+# selected as FontConfig.family by the application.
 FALLBACK_FONT_FAMILIES: tuple[str, ...] = ()
 
 _SUPPORTED_WEIGHTS = frozenset({"normal", "medium", "semibold", "bold"})
@@ -168,22 +168,17 @@ class FontResolver:
 
     @staticmethod
     def _bundled_font_path(family: str, config: FontConfig) -> str | None:
-        """Find the matching bundled/opt-in Yuktara UI Sans face for this style."""
-        if family not in {"Yuktara UI Sans", "Yuktara UI Sans Display"}:
+        """Find the matching bundled Source Sans 3 face for this style."""
+        if family != "Source Sans 3":
             return None
-        stem = (
-            "YuktaraUISans"
-            if family == "Yuktara UI Sans"
-            else "YuktaraUISansDisplay"
-        )
         style_candidates = {
             ("normal", False): ("Regular",),
             ("medium", False): ("Medium", "Regular"),
             ("semibold", False): ("SemiBold", "Bold", "Regular"),
             ("bold", False): ("Bold", "Regular"),
             ("normal", True): ("Italic", "Regular"),
-            ("medium", True): ("Italic", "BoldItalic", "Regular"),
-            ("semibold", True): ("BoldItalic", "Italic", "SemiBold", "Regular"),
+            ("medium", True): ("MediumItalic", "Italic", "Medium", "Regular"),
+            ("semibold", True): ("SemiBoldItalic", "BoldItalic", "Italic", "SemiBold", "Regular"),
             ("bold", True): ("BoldItalic", "Italic", "Bold", "Regular"),
         }.get((config.weight, config.italic), ("Regular",))
 
@@ -197,7 +192,7 @@ class FontResolver:
         search_dirs.append(Path(__file__).resolve().parents[1] / "assets" / "fonts")
 
         for style in style_candidates:
-            filename = f"{stem}-{style}.otf"
+            filename = f"SourceSans3-{style}.ttf"
             for directory in search_dirs:
                 candidate = directory / filename
                 if candidate.is_file():
@@ -238,7 +233,7 @@ class FontResolver:
                 return face
         raise RuntimeError(
             f"Required font family {config.family!r} is unavailable. "
-            "Install Inter or explicitly configure another font family."
+            "Install Source Sans 3 or explicitly configure another font family."
         )
 
     @staticmethod
@@ -285,7 +280,7 @@ class FontResolver:
         if not faces:
             raise RuntimeError(
                 f"Required font family {config.family!r} is unavailable. "
-                "Install Inter or explicitly configure another font family."
+                "Install Source Sans 3 or explicitly configure another font family."
             )
         selected = []
         for start, end in grapheme_spans(text):

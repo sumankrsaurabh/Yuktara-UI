@@ -69,7 +69,7 @@ class LayoutNode:
     text: Optional[str] = None
     text_color: object = TOKEN_COLOR_LIGHT_FOREGROUND
     font_size: float = 16.0
-    font_family: str = "Inter"
+    font_family: str = "Source Sans 3"
     font_weight: str = "normal"
     text_selection: Optional[tuple[int, int]] = None
     text_composition: Optional[tuple[int, int]] = None

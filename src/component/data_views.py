@@ -42,8 +42,9 @@ class Table(Component):
                     cell.weight=float(self.column_widths[index])
                 header_cells.append(cell)
             content.append(_row(*header_cells,
-                                spacing=t.space_3, padding=Insets.all(t.space_2),
-                                background=t.surface_container, radius=t.radius_small,
+                                spacing=t.space_3,
+                                padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_2),
+                                background=t.surface_container, radius=0,
                                 accessibility_role="row"))
             for cell in content[-1].children:
                 cell.accessibility_role="columnheader"
@@ -56,17 +57,22 @@ class Table(Component):
                     cell.weight=float(self.column_widths[index])
                 row_cells.append(cell)
             content.append(_row(*row_cells,
-                                spacing=t.space_3, padding=Insets.all(t.space_2),
+                                spacing=t.space_3,
+                                padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_2),
                                 background=(t.surface if self.striped and row_index%2==0 else t.surface_container_low if self.striped else t.surface),
                                 border_color=t.outline_variant, border_width=0,
                                 accessibility_role="row"))
             for cell in content[-1].children:
                 cell.accessibility_role="cell"
                 cell.background=content[-1].background
-        return LayoutNode.column(*content, spacing=1, key=self.key,
-                                 accessibility_role="table",
-                                 background=t.surface_container_low,
-                                 radius=t.radius_small)
+        table = LayoutNode.column(*content, spacing=1, key=self.key,
+                                  accessibility_role="table",
+                                  background=t.outline_variant,
+                                  border_color=t.outline_variant,
+                                  border_width=1,
+                                  radius=t.radius_large)
+        table.shadow_elevation = 1
+        return self.apply_modifier(table)
 
 
 @dataclass
@@ -79,7 +85,11 @@ class TreeItem(Component):
 
     def build(self):
         t = self.theme
-        row = ListTile(self.label, leading=Text("⌄" if self.expanded else "›", theme=t),
+        chevron = LayoutNode.box(width=18, height=18, accessibility_hidden=True)
+        chevron.paint_callback = lambda r, n: paint_lucide_icon(
+            r, "chevron-down" if self.expanded else "chevron-right", n.bounds, t.muted, 16
+        )
+        row = ListTile(self.label, leading=chevron,
                        on_click=self.on_click, theme=t).build()
         descendants = [_as_node(child) for child in self.children] if self.expanded else []
         return LayoutNode.column(row, *descendants, spacing=t.space_1,
@@ -113,11 +123,14 @@ class TreeView(Component):
             else:
                 rows.append(_as_node(item))
         root=LayoutNode.column(*rows, spacing=self.theme.space_1,
+                               padding=Insets.all(self.theme.space_1),
                                key=self.key, accessibility_role="tree",
                                background=self.theme.surface_container_low,
-                               radius=self.theme.radius_small)
+                               border_color=self.theme.outline_variant,
+                               border_width=1,
+                               radius=self.theme.radius_large)
         self._root=root
-        return root
+        return self.apply_modifier(root)
 
     def _build_item(self,item,depth):
         t=self.theme
@@ -177,6 +190,73 @@ class TreeView(Component):
         self._root.children=rows
 
 
+@dataclass
+class GroupedList(Component):
+    items: Sequence[Any] = ()
+    title: str | None = None
+
+    def build(self):
+        t = self.theme
+        rows = [_as_node(it) for it in self.items]
+        if not rows:
+            rows = [
+                ListTile("Wi-Fi", subtitle="Connected", theme=t).build(),
+                ListTile("Bluetooth", subtitle="On", theme=t).build(),
+            ]
+        card = LayoutNode.column(
+            *rows, spacing=1,
+            background=t.outline_variant,
+            border_color=t.outline_variant,
+            border_width=1,
+            radius=t.radius_large,
+            accessibility_role="list",
+        )
+        for row in rows:
+            if row.background is None:
+                row.background = t.surface
+        if not self.title:
+            return self.apply_modifier(card)
+        return self.apply_modifier(
+            LayoutNode.column(
+                Text(self.title, role="overline", color=t.muted, weight="semibold", theme=t).build(),
+                card, spacing=t.space_1 + 2, key=self.key,
+            )
+        )
+
+
+@dataclass
+class Carousel(Component):
+    items: Sequence[Any] = ()
+    active: int = 0
+    title: str | None = None
+
+    def build(self):
+        t = self.theme
+        cards = [_as_node(it) for it in self.items]
+        if not cards:
+            from .surfaces import Card
+            cards = [
+                Card(title="Card 1", subtitle="First slide", theme=t).build(),
+                Card(title="Card 2", subtitle="Second slide", theme=t).build(),
+            ]
+        strip = _row(*cards, spacing=t.space_3)
+        dots = _row(
+            *[
+                LayoutNode.box(
+                    width=16 if idx == self.active else 6, height=6, radius=3,
+                    background=t.primary if idx == self.active else t.outline_variant,
+                )
+                for idx in range(len(cards))
+            ],
+            spacing=6,
+        )
+        return self.apply_modifier(
+            LayoutNode.column(strip, LayoutNode.box(dots, align=Alignment.CENTER),
+                              spacing=t.space_2, key=self.key, accessibility_role="group",
+                              accessibility_label=self.title or "Carousel")
+        )
+
+
 TableRow = component_type("TableRow", "row")
 TableCell = component_type("TableCell", "text")
 TableHeader = component_type("TableHeader", "row")
@@ -185,4 +265,4 @@ TreeTable = Table
 DataGrid = Table
 
 
-__all__ = ["DataGrid", "Table", "TableCell", "TableFooter", "TableHeader", "TableRow", "TreeItem", "TreeTable", "TreeView"]
+__all__ = ["Carousel", "DataGrid", "GroupedList", "Table", "TableCell", "TableFooter", "TableHeader", "TableRow", "TreeItem", "TreeTable", "TreeView"]

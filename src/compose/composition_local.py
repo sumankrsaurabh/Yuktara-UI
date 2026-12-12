@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
-from typing import Callable, Generic, Iterator, Mapping, TypeVar
+from typing import Any, Callable, Generic, Iterator, Mapping, TypeVar
 
 from core.design_rules import LayoutRules
 from core.theme import NativeTheme
@@ -52,3 +52,4 @@ def CompositionLocalProvider(*providers: object) -> Iterator[None]:
 
 LocalTheme: CompositionLocal[NativeTheme] = CompositionLocal(NativeTheme)
 LocalRules: CompositionLocal[LayoutRules] = CompositionLocal(LayoutRules)
+LocalOverlayManager: CompositionLocal[Any] = CompositionLocal(lambda: None)

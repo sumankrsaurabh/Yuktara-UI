@@ -61,7 +61,10 @@ def render_catalogue(output: Path, width: int = 1440) -> tuple[int, int]:
 
     header = column(
         Text("Yuktara UI", role="headline"),
-        Text("Native component catalogue · all seven gallery categories", role="body"),
+        Text(
+            f"Native component catalogue · all {len(PAGES)} gallery categories",
+            role="body",
+        ),
         Text(
             "Skia CPU render · default light theme · representative component examples",
             role="caption",

@@ -175,7 +175,8 @@ class NativeRuntime:
         self._diagnostics = RuntimeDiagnostics()
 
     def _build_root(self):
-        with LocalAnimationClock.provides(self.animation_clock):
+        from .composition_local import LocalOverlayManager
+        with LocalAnimationClock.provides(self.animation_clock), LocalOverlayManager.provides(self.overlays):
             root = self._root_builder()
         scope = getattr(root, "_recompose_scope", None)
         if scope is not None:
@@ -572,6 +573,7 @@ class NativeRuntime:
         passes = 0
         frame_started_ns = perf_counter_ns()
         try:
+            from .composition_local import LocalOverlayManager
             while True:
                 self._pending_render = False
                 measure_calls_before = self.layout_engine.measure_calls
@@ -587,9 +589,10 @@ class NativeRuntime:
                 arrange_calls = self.layout_engine.arrange_calls - arrange_calls_before
 
                 paint_started_ns = perf_counter_ns()
-                self.painter.paint(self.root, clear_color=self.clear_color)
-                for entry in self.overlays.entries:
-                    self.painter.paint(entry.root)
+                with LocalAnimationClock.provides(self.animation_clock), LocalOverlayManager.provides(self.overlays):
+                    self.painter.paint(self.root, clear_color=self.clear_color)
+                    for entry in self.overlays.entries:
+                        self.painter.paint(entry.root)
                 paint_ns = perf_counter_ns() - paint_started_ns
                 self.frame_count += 1
                 passes += 1
@@ -711,14 +714,16 @@ class NativeRuntime:
         event = self._normalize_input_event(event)
         self._dispatching = True
         try:
-            result = self.dispatcher.dispatch(event)
-            self._apply_interaction_motion(result, event)
+            from .composition_local import LocalOverlayManager
+            with LocalAnimationClock.provides(self.animation_clock), LocalOverlayManager.provides(self.overlays):
+                result = self.dispatcher.dispatch(event)
+                self._apply_interaction_motion(result, event)
         finally:
             self._dispatching = False
         if self._event_batch_depth == 0:
             self._flush_recompositions()
         pointer = event.pointer
-        should_render = self._pending_render
+        should_render = self._pending_render or bool(self.animation_clock._animations)
         if pointer is not None:
             should_render = should_render or event.type in {
                 EventType.POINTER_UP, EventType.POINTER_CANCEL, EventType.POINTER_WHEEL

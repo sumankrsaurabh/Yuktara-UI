@@ -4,12 +4,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from core.design_rules import inner_radius
 from layout import Alignment, Insets, LayoutNode, MainAxisAlignment, Size
-from ._base import Component, _interactive, _row, _text_node
+from ._base import Component, _animate_node_bg, _blend_colors, _interactive, _row, _state_colors, _text_node
+from ._button_support import ButtonColors, ButtonInteractionSource
 from ._lucide import lucide_icon_node
 
 BUTTON_MIN_TOUCH_TARGET = 44
-_HEIGHTS = {"small": 32, "medium": 40, "large": 48}
+_HEIGHTS = {"xs": 32, "small": 36, "medium": 40, "large": 48, "xl": 56}
+_ICON_SIZES = {"xs": 16, "small": 18, "medium": 20, "large": 22, "xl": 24}
+_FONT_SIZES = {"xs": 12, "small": 13, "medium": 14, "large": 16, "xl": 18}
+_H_PADDING = {"xs": 12, "small": 16, "medium": 18, "large": 24, "xl": 28}
 
 
 def _spinner(size: float, color: int) -> LayoutNode:
@@ -62,9 +67,28 @@ class Button(Component):
     minimum_touch_target: float | None = None
     elevation: int = 0
     accessibility_hint: str | None = None
+    role: str = "default"
+    sizing: str = "automatic"
+    colors: ButtonColors | None = None
+    interaction_source: ButtonInteractionSource | None = None
+    gradient_colors: tuple[int, ...] | None = None
 
-    VARIANTS = frozenset({"primary", "secondary", "tertiary", "outline", "ghost", "text", "link", "danger"})
-    STYLE_ALIASES = {"filled": "primary", "tinted": "secondary", "outlined": "outline", "destructive": "danger"}
+    VARIANTS = frozenset({
+        "primary", "secondary", "tertiary", "outline", "ghost",
+        "text", "link", "danger", "elevated", "glass", "gradient",
+    })
+    STYLE_ALIASES = {
+        "filled": "primary",
+        "tinted": "secondary",
+        "outlined": "outline",
+        "plain": "ghost",
+        "borderless": "ghost",
+        "bordered": "outline",
+        "bordered_prominent": "primary",
+        "destructive": "danger",
+    }
+    ROLES = frozenset({"default", "destructive", "cancel"})
+    SIZING_MODES = frozenset({"automatic", "fitted", "flexible"})
 
     def __post_init__(self):
         super().__post_init__()
@@ -77,6 +101,10 @@ class Button(Component):
             raise ValueError(f"Unsupported button variant: {self.variant!r}")
         if self.size not in _HEIGHTS:
             raise ValueError(f"Unsupported button size: {self.size!r}")
+        if self.role not in self.ROLES:
+            raise ValueError(f"Unsupported button role: {self.role!r}")
+        if self.sizing not in self.SIZING_MODES:
+            raise ValueError(f"Unsupported button sizing: {self.sizing!r}")
         if self.enabled is not None and not isinstance(self.enabled, bool):
             raise TypeError("enabled must be a bool or None")
         if self.selected_variant is not None:
@@ -101,6 +129,7 @@ class Button(Component):
         t = self.theme
         palette = {
             "primary": (t.primary, t.on_primary, None, 0),
+            "elevated": (t.surface_container_low, t.primary, t.outline_variant, 1),
             "secondary": (t.primary_soft, t.primary, None, 0),
             "tertiary": (t.surface_container, t.foreground, None, 0),
             "outline": (t.surface, t.foreground, t.outline_variant, 1),
@@ -108,16 +137,44 @@ class Button(Component):
             "text": (None, t.primary, None, 0),
             "link": (None, t.primary, None, 0),
             "danger": (t.danger, t.on_danger, None, 0),
+            "glass": (t.glass_surface, t.foreground, t.glass_border, 1),
+            "gradient": (t.primary, t.on_primary, None, 0),
         }
         inactive = self.disabled or self.enabled is False or self.loading
 
         def style_for(selected):
             variant = self.selected_variant if selected and self.selected_variant else self.variant
             background, foreground, border, border_width = palette[variant]
+            if self.role == "destructive" and variant not in {"primary", "danger"}:
+                foreground = t.danger
+                if background == t.primary_soft:
+                    background = t.danger_soft
+                if border is not None:
+                    border = t.danger
+            elif self.role == "destructive" and variant == "primary":
+                background, foreground, border, border_width = palette["danger"]
+            elif self.role == "cancel" and variant in {"ghost", "text"}:
+                foreground = t.muted
+            if self.colors is not None:
+                if self.colors.background is not None:
+                    background = self.colors.background
+                if self.colors.foreground is not None:
+                    foreground = self.colors.foreground
+                if self.colors.border is not None:
+                    border = self.colors.border
+                    border_width = max(1, border_width)
             if inactive and not self.loading:
-                foreground = t.disabled_text
+                foreground = (
+                    self.colors.disabled_foreground
+                    if self.colors and self.colors.disabled_foreground is not None
+                    else t.disabled_text
+                )
                 if background is not None:
-                    background = t.disabled_surface
+                    background = (
+                        self.colors.disabled_background
+                        if self.colors and self.colors.disabled_background is not None
+                        else t.disabled_surface
+                    )
                 if border is not None:
                     border = t.border
             return background, foreground, border, border_width
@@ -125,8 +182,8 @@ class Button(Component):
         background, foreground, border, border_width = style_for(self.selected)
 
         height = _HEIGHTS[self.size]
-        icon_size = {"small": 18, "medium": 22, "large": 24}[self.size]
-        font_size = {"small": 13, "medium": 14, "large": 16}[self.size]
+        icon_size = _ICON_SIZES[self.size]
+        font_size = _FONT_SIZES[self.size]
         content = []
         if self.loading:
             content.append(_spinner(icon_size, foreground))
@@ -155,18 +212,24 @@ class Button(Component):
 
         pad = self.content_padding or Insets.symmetric(
             vertical=t.space_1,
-            horizontal=t.space_2,
+            horizontal=_H_PADDING[self.size],
         )
-        radius = height / 2 if self.shape in {"pill", "capsule", "rounded"} else min(t.radius_large, height / 2)
+        resting_radius = (
+            height / 2
+            if self.shape in {"pill", "capsule"}
+            else min(t.radius_medium, height / 2)
+        )
+        pressed_radius = resting_radius
         if len(content) == 1:
             node = text
             node.height = height
             node.padding = pad
             node.background = background
-            node.radius = radius
+            node.radius = resting_radius
             node.border_color = border
             node.border_width = border_width
         else:
+            text.accessibility_hidden = True
             node = _row(
                 *content,
                 spacing=t.space_2,
@@ -175,7 +238,7 @@ class Button(Component):
                 padding=pad,
                 main_align=MainAxisAlignment.CENTER,
                 background=background,
-                radius=radius,
+                radius=resting_radius,
                 border_color=border,
                 border_width=border_width,
                 accessibility_role="button",
@@ -186,14 +249,52 @@ class Button(Component):
                 accessibility_hint=self.accessibility_hint,
                 key=self.key,
             )
+        if self.role == "cancel":
+            node.accessibility_role_description = "cancel button"
+        elif self.role == "destructive":
+            node.accessibility_role_description = "destructive button"
         node.width = self.width
         node.min_width = self.min_width
         node.max_width = self.max_width
         node.min_height = max(height, self.minimum_touch_target or t.minimum_touch_target)
         node.fit_background_to_content = True
         node.background_min_height = height
-        node.shadow_elevation = self.elevation
-        if self.full_width:
+        if self.variant == "glass" and not inactive:
+            node.backdrop_blur = 16.0
+        if self.variant == "gradient" and not inactive:
+            grad_palette = self.gradient_colors or (t.primary, 0xFF5856D6, 0xFFAF52DE, 0xFFFF2D55)
+            phase_box = [0.0]
+            try:
+                from compose.animations import LocalAnimationClock
+                clock = LocalAnimationClock.current
+                if not clock.reduced_motion:
+                    def _tick_grad(dt):
+                        phase_box[0] = (phase_box[0] + dt * 0.45) % 1.0
+                        return True
+                    clock.register(_tick_grad)
+            except Exception:
+                pass
+            def _paint_grad(r, target):
+                draw_lg = getattr(r, "draw_linear_gradient_rect", None)
+                if not callable(draw_lg):
+                    return
+                b = target.background_bounds if target.fit_background_to_content and target.background_bounds.height > 0 else target.bounds
+                n_colors = len(grad_palette)
+                shift = phase_box[0] * n_colors
+                shifted = []
+                for idx in range(n_colors):
+                    c0 = grad_palette[int(shift + idx) % n_colors]
+                    c1 = grad_palette[(int(shift + idx) + 1) % n_colors]
+                    frac = shift - int(shift)
+                    shifted.append(_blend_colors(c0, c1, frac))
+                draw_lg(b.x, b.y, b.width, b.height, tuple(shifted), radius=target.radius)
+            node.paint_callback = _paint_grad
+        base_elevation = (
+            self.elevation if self.elevation > 0
+            else (0 if inactive else (2 if self.variant in {"elevated", "glass"} else 0))
+        )
+        node.shadow_elevation = base_elevation
+        if self.full_width or self.sizing == "flexible":
             node.weight = 1
         callback = self.on_click
         if self.on_selected_change:
@@ -201,41 +302,76 @@ class Button(Component):
                 if inactive:
                     return
                 self.selected = not self.selected
-                background, foreground, border, border_width = style_for(self.selected)
-                node.background = background
-                node.border_color = border
-                node.border_width = border_width
+                bg, fg, brd, brd_w = style_for(self.selected)
+                node.background = bg
+                node.border_color = brd
+                node.border_width = brd_w
                 node.accessibility_selected = self.selected
-                text.text_color = foreground
+                text.text_color = fg
                 text.accessibility_selected = self.selected
                 for icon_node in icon_nodes:
-                    icon_node.text_color = foreground
+                    icon_node.text_color = fg
                 self.on_selected_change(self.selected)
                 if callback:
                     callback(event)
         else:
             activate = callback
-        _interactive(node, t, disabled=inactive, on_click=activate)
-        if self.on_selected_change and not inactive:
-            node.on_pointer_enter = lambda _event=None: setattr(
-                node, "background", t.primary_soft
-            )
-            node.on_pointer_leave = lambda _event=None: setattr(
-                node, "background", style_for(self.selected)[0]
-            )
-            node.on_pointer_down = lambda _event=None: setattr(
-                node, "background", t.surface_container_highest
-            )
+        _interactive(node, t, disabled=inactive, on_click=activate, tint=foreground)
+        if not inactive:
+            source = self.interaction_source
 
-            def pointer_up(event=None):
+            def _state_layer(resting_bg, fg, alpha):
+                # M3 state layer: content ("on") color at 8% hover / 12% press over resting container.
+                return _blend_colors(resting_bg, fg, alpha)
+
+            def _on_enter(_event=None):
+                resting_bg, fg, _, _ = style_for(self.selected)
+                _animate_node_bg(node, _state_layer(resting_bg, fg, 0.08), 0.12)
+                if self.variant == "elevated":
+                    node.shadow_elevation = min(5, base_elevation + 1)
+                if source is not None:
+                    source.hovered = True
+
+            def _on_leave(_event=None):
+                resting_bg, _, _, _ = style_for(self.selected)
+                _animate_node_bg(node, resting_bg, 0.14)
+                node.radius = resting_radius
+                node.shadow_elevation = base_elevation
+                if source is not None:
+                    source.hovered = False
+                    source.pressed = False
+
+            def _on_down(_event=None):
+                resting_bg, fg, _, _ = style_for(self.selected)
+                _animate_node_bg(node, _state_layer(resting_bg, fg, 0.12), 0.08)
+                node.radius = pressed_radius
+                if base_elevation > 0:
+                    node.shadow_elevation = max(0, base_elevation - 1)
+                if source is not None:
+                    source.pressed = True
+
+            def _on_up(event=None):
                 pointer = getattr(event, "pointer", None)
-                background = style_for(self.selected)[0]
-                if getattr(pointer, "source", "mouse") != "touch":
-                    background = t.primary_soft
-                node.background = background
+                is_touch = getattr(pointer, "source", "mouse") == "touch"
+                resting_bg, fg, _, _ = style_for(self.selected)
+                target_bg = resting_bg if is_touch else _state_layer(resting_bg, fg, 0.08)
+                _animate_node_bg(node, target_bg, 0.12)
+                node.radius = resting_radius
+                node.shadow_elevation = (
+                    min(5, base_elevation + 1) if (self.variant == "elevated" and not is_touch)
+                    else base_elevation
+                )
+                if source is not None:
+                    source.pressed = False
 
-            node.on_pointer_up = pointer_up
-        return node
+            node.on_pointer_enter = _on_enter
+            node.on_pointer_leave = _on_leave
+            node.on_pointer_down = _on_down
+            node.on_pointer_up = _on_up
+            if source is not None:
+                node.on_focus = lambda _e=None: setattr(source, "focused", True)
+                node.on_blur = lambda _e=None: setattr(source, "focused", False)
+        return self.apply_modifier(node)
 
 
 @dataclass
@@ -245,28 +381,72 @@ class IconButton(Component):
     on_click: Callable | None = None
     variant: str = "standard"
     disabled: bool = False
-    shape: str = "rounded"
-    icon_size: float = 22
+    shape: str = "circular"
+    size: str = "medium"
+    icon_size: float | None = None
     minimum_touch_target: float = 44
+    selected: bool = False
+    selected_variant: str = "filled"
+    on_selected_change: Callable[[bool], None] | None = None
+    role: str | None = None
+    loading: bool = False
+    accessibility_hint: str | None = None
 
     def build(self) -> LayoutNode:
         t = self.theme
-        if self.variant not in {"standard", "ghost", "filled", "tonal", "outlined"}:
+        valid_variants = {"standard", "plain", "ghost", "filled", "tonal", "tinted", "outlined", "elevated", "glass"}
+        if self.variant not in valid_variants:
             raise ValueError(f"Unsupported IconButton variant: {self.variant!r}")
-        target = max(44, self.minimum_touch_target)
-        styles = {
-            "standard": (None, t.foreground, None, 0),
-            "ghost": (None, t.primary, None, 0),
-            "filled": (t.primary, t.on_primary, None, 0),
-            "tonal": (t.primary_soft, t.primary, None, 0),
-            "outlined": (t.surface, t.foreground, t.outline_variant, 1),
-        }
-        background, foreground, border, border_width = styles[self.variant]
-        if self.disabled:
-            foreground = t.disabled_text
-            background = t.disabled_surface if background is not None else None
-            border = t.border if border is not None else None
-        radius = target / 2 if self.shape in {"pill", "circular"} else min(14, target / 2)
+        if self.size not in _HEIGHTS:
+            raise ValueError(f"Unsupported IconButton size: {self.size!r}")
+        inactive = self.disabled or self.loading
+        visual_sizes = {"xs": 32, "small": 36, "medium": 40, "large": 44}
+        visual_size = visual_sizes[self.size]
+        target = max(visual_size, self.minimum_touch_target)
+        resolved_icon_size = self.icon_size if self.icon_size is not None else _ICON_SIZES[self.size] + 2
+
+        def _style_for(is_selected: bool):
+            active_variant = self.selected_variant if is_selected else self.variant
+            if active_variant == "tinted":
+                active_variant = "tonal"
+            if self.role == "destructive":
+                if active_variant in {"plain", "ghost", "standard"}:
+                    return None, t.danger, None, 0
+                if active_variant == "tonal":
+                    return t.danger_soft, t.danger, None, 0
+                if active_variant == "outlined":
+                    return t.surface, t.danger, t.danger, 1
+                return t.danger, t.on_danger, None, 0
+            styles = {
+                "standard": (None, t.foreground, None, 0),
+                "plain": (None, t.primary, None, 0),
+                "ghost": (None, t.primary, None, 0),
+                "filled": (t.primary, t.on_primary, None, 0),
+                "tonal": (t.primary_soft, t.primary, None, 0),
+                "outlined": (t.surface, t.foreground, t.outline_variant, 1),
+                "elevated": (t.surface, t.primary, None, 0),
+                "glass": (t.glass_surface, t.foreground, t.glass_border, 1),
+            }
+            bg, fg, brd, brd_w = styles[active_variant]
+            if inactive:
+                fg = t.disabled_text
+                bg = t.disabled_surface if bg is not None else None
+                brd = t.border if brd is not None else None
+            return bg, fg, brd, brd_w
+
+        background, foreground, border, border_width = _style_for(self.selected)
+        radius = target / 2 if self.shape in {"pill", "circular", "capsule"} else min(t.radius_medium, target / 2)
+        state = {"fg": foreground, "selected": self.selected}
+
+        def _paint(renderer, target_node):
+            if self.loading:
+                spinner = _spinner(resolved_icon_size, state["fg"])
+                spinner.bounds = target_node.bounds
+                if callable(spinner.paint_callback):
+                    spinner.paint_callback(renderer, target_node)
+                return
+            paint_icon(renderer, self.icon, target_node.bounds, state["fg"], resolved_icon_size)
+
         node = LayoutNode.box(
             width=target,
             height=target,
@@ -277,14 +457,73 @@ class IconButton(Component):
             border_color=border,
             border_width=border_width,
             key=self.key,
-            paint_callback=lambda renderer, target_node: paint_icon(
-                renderer, self.icon, target_node.bounds, foreground, self.icon_size
-            ),
+            paint_callback=_paint,
             accessibility_role="button",
             accessibility_label=self.label,
-            accessibility_disabled=self.disabled,
+            accessibility_disabled=inactive,
+            accessibility_selected=self.selected if self.on_selected_change is not None else None,
+            accessibility_value="Loading" if self.loading else None,
+            accessibility_hint=self.accessibility_hint,
         )
-        return _interactive(node, t, disabled=self.disabled, on_click=self.on_click)
+        if self.variant == "glass" and not inactive:
+            node.backdrop_blur = 16.0
+        base_elevation = 0 if inactive else (2 if self.variant in {"elevated", "glass"} else (1 if self.variant == "filled" else 0))
+        node.shadow_elevation = base_elevation
+
+        callback = self.on_click
+        if self.on_selected_change is not None:
+            def activate(event=None):
+                if inactive:
+                    return
+                self.selected = not self.selected
+                state["selected"] = self.selected
+                bg, fg, brd, brd_w = _style_for(self.selected)
+                state["fg"] = fg
+                node.background = bg
+                node.border_color = brd
+                node.border_width = brd_w
+                node.accessibility_selected = self.selected
+                self.on_selected_change(self.selected)
+                if callback:
+                    callback(event)
+        else:
+            activate = callback
+
+        _interactive(node, t, disabled=inactive, on_click=activate, tint=foreground)
+        if not inactive:
+            def _enter(_e=None):
+                bg, fg, _, _ = _style_for(state["selected"])
+                hover, _ = _state_colors(bg, t, tint=fg)
+                _animate_node_bg(node, hover, 0.12)
+                if self.variant in {"elevated", "filled"}:
+                    node.shadow_elevation = min(4, base_elevation + 1)
+
+            def _leave(_e=None):
+                bg, _, _, _ = _style_for(state["selected"])
+                _animate_node_bg(node, bg, 0.14)
+                node.shadow_elevation = base_elevation
+
+            def _down(_e=None):
+                bg, fg, _, _ = _style_for(state["selected"])
+                _, pressed = _state_colors(bg, t, tint=fg)
+                _animate_node_bg(node, pressed, 0.08)
+                if base_elevation > 0:
+                    node.shadow_elevation = max(0, base_elevation - 1)
+
+            def _up(e=None):
+                pointer = getattr(e, "pointer", None)
+                bg, fg, _, _ = _style_for(state["selected"])
+                hover, _ = _state_colors(bg, t, tint=fg)
+                target_bg = bg if getattr(pointer, "source", "mouse") == "touch" else hover
+                _animate_node_bg(node, target_bg, 0.12)
+                node.shadow_elevation = base_elevation
+
+            node.on_pointer_enter = _enter
+            node.on_pointer_leave = _leave
+            node.on_pointer_down = _down
+            node.on_pointer_up = _up
+
+        return self.apply_modifier(node)
 
 
 def paint_icon(renderer, icon: str, bounds, color: int, size: float = 22) -> None:
@@ -335,17 +574,36 @@ class SplitButton(Component):
                          disabled=self.disabled, theme=t).build()
         menu = IconButton("chevron-down", self.menu_label, on_click=self.on_menu_click,
                           variant="filled" if self.variant == "primary" else "outlined",
+                          minimum_touch_target=40,
                           disabled=self.disabled, theme=t).build()
+        menu.height = 40
+        menu.min_height = 40
+        menu.min_width = 40
+        menu.width = 40
         menu.background = primary.background
+        menu.border_width = 0
+        menu.shadow_elevation = 0
+        primary.shadow_elevation = 0
         menu.radius = primary.radius
-        divider = LayoutNode.box(width=1, height=24, background=t.outline_variant)
+        divider_color = (
+            _blend_colors(None, t.on_primary, 0.28)
+            if self.variant == "primary" and not self.disabled
+            else t.outline_variant
+        )
+        divider = LayoutNode.box(width=1, height=22, background=divider_color)
         pill_radius = primary.radius
         root = _row(primary, divider, menu, spacing=0, radius=pill_radius,
-                    background=primary.background, key=self.key,
+                    background=primary.background,
+                    border_color=primary.border_color,
+                    border_width=primary.border_width,
+                    key=self.key,
                     accessibility_role="group", accessibility_label=self.label)
+        if not self.disabled and self.variant == "primary":
+            root.shadow_elevation = 1
+        primary.border_width = 0
         primary.radius = pill_radius
         menu.radius = pill_radius
-        return root
+        return self.apply_modifier(root)
 
 
 @dataclass
@@ -363,20 +621,34 @@ class FloatingActionButton(Component):
         if self.extended:
             return Button(self.label, on_click=self.on_click, icon=self.icon,
                           size="large" if self.size == "large" else "medium",
+                          elevation=0 if self.disabled else 2,
                           disabled=self.disabled, theme=t, key=self.key).build()
         if not self.icon:
             raise ValueError("a circular floating action button needs an icon")
         fg = t.disabled_text if self.disabled else t.on_primary
+        circle_radius = diameter / 2
         node = LayoutNode.box(width=diameter, height=diameter,
                               min_width=diameter, min_height=diameter,
                               background=t.disabled_surface if self.disabled else t.primary,
-                              radius=diameter / 2, key=self.key,
+                              radius=circle_radius, key=self.key,
                               paint_callback=lambda renderer, target: paint_icon(
-                                  renderer, self.icon, target.bounds, fg, 24),
+                                  renderer, self.icon, target.bounds, fg, 28 if self.size == "large" else 24),
                               accessibility_role="button",
                               accessibility_label=self.label,
                               accessibility_disabled=self.disabled)
-        return _interactive(node, t, disabled=self.disabled, on_click=self.on_click)
+        if not self.disabled:
+            node.shadow_elevation = 2
+        _interactive(node, t, disabled=self.disabled, on_click=self.on_click)
+        if not self.disabled:
+            orig_enter = node.on_pointer_enter
+            orig_leave = node.on_pointer_leave
+            orig_down = node.on_pointer_down
+            orig_up = node.on_pointer_up
+            node.on_pointer_enter = lambda e=None: (orig_enter(e), setattr(node, "shadow_elevation", 3))
+            node.on_pointer_leave = lambda e=None: (orig_leave(e), setattr(node, "shadow_elevation", 2))
+            node.on_pointer_down = lambda e=None: (orig_down(e), setattr(node, "shadow_elevation", 1))
+            node.on_pointer_up = lambda e=None: (orig_up(e), setattr(node, "shadow_elevation", 3))
+        return self.apply_modifier(node)
 
 
 @dataclass
@@ -434,10 +706,27 @@ class ButtonGroup(Component):
     connected: bool = False
 
     def build(self):
+        t = self.theme
         nodes = [button.build() for button in self.buttons]
-        spacing = 0 if self.connected else self.theme.space_2
-        return _row(*nodes, spacing=spacing, key=self.key,
+        if not self.connected:
+            return self.apply_modifier(_row(*nodes, spacing=t.space_2, key=self.key,
+                        accessibility_role="group", accessibility_label="Actions"))
+        outer_r = t.radius_large
+        pad = 2.0
+        inner_r = inner_radius(outer_r, pad, minimum=t.radius_small)
+        grouped = []
+        for idx, item in enumerate(nodes):
+            item.shadow_elevation = 0
+            item.radius = inner_r
+            if idx > 0:
+                grouped.append(LayoutNode.box(width=1, height=22, background=t.outline_variant))
+            grouped.append(item)
+        root = _row(*grouped, spacing=0, padding=Insets.all(pad),
+                    background=t.surface_container_low,
+                    border_color=t.outline_variant, border_width=1,
+                    radius=outer_r, key=self.key,
                     accessibility_role="group", accessibility_label="Actions")
+        return self.apply_modifier(root)
 
 
 __all__ = [

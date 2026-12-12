@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from dataclasses import dataclass
 from math import cos, isfinite, pi, sin
+import re
 from typing import Any
 
 from core.typography import FontConfig, FontResolver
@@ -331,8 +332,35 @@ class SkiaRenderer:
         if not spec.layers:
             return
         skia = self._module()
-        rect = skia.Rect.MakeXYWH(x, y, width, height)
         clamped_radius = min(radius, width / 2.0, height / 2.0)
+        if not self.is_gpu_backed:
+            # Fast perimeter-stroke shadow on CPU: avoids filling huge interiors covered by the surface.
+            base_alpha = (int(shadow_color) >> 24) & 0xFF
+            rgb = int(shadow_color) & 0x00FFFFFF
+            for layer in spec.layers:
+                alpha = round(base_alpha * layer.alpha * 0.65)
+                if alpha <= 0:
+                    continue
+                sw = max(1.5, min(6.0, layer.sigma * 1.1))
+                spread = sw * 0.35
+                rect = skia.Rect.MakeXYWH(
+                    x - spread, y + layer.offset_y - spread * 0.4,
+                    width + spread * 2.0, height + spread * 1.4,
+                )
+                r = min(clamped_radius + spread, rect.width() / 2.0, rect.height() / 2.0) if clamped_radius else 0.0
+                paint = skia.Paint(
+                    AntiAlias=True,
+                    Color=(alpha << 24) | rgb,
+                    Style=skia.Paint.kStroke_Style,
+                    StrokeWidth=sw,
+                )
+                if r > 0:
+                    self._canvas.drawPath(_continuous_corner_path(skia, rect, r), paint)
+                else:
+                    self._canvas.drawRect(rect, paint)
+            return
+
+        rect = skia.Rect.MakeXYWH(x, y, width, height)
         path = _continuous_corner_path(skia, rect, clamped_radius) if clamped_radius else None
         base_alpha = (int(shadow_color) >> 24) & 0xFF
         rgb = int(shadow_color) & 0x00FFFFFF
@@ -409,29 +437,129 @@ class SkiaRenderer:
             return
 
         skia = self._module()
-        image = self.snapshot()
-        image_filter = skia.ImageFilters.Blur(
-            sigma,
-            sigma,
-            skia.TileMode.kClamp,
+        scale_x = float(self.size.scale)
+        scale_y = float(self.size.scale_y or self.size.scale)
+        pad = int(min(sigma, 10.0) * 2.0) + 2
+        ix = max(0, int(x * scale_x) - pad)
+        iy = max(0, int(y * scale_y) - pad)
+        ir = min(self._surface.width(), int((x + width) * scale_x) + pad)
+        ib = min(self._surface.height(), int((y + height) * scale_y) + pad)
+        if ir <= ix or ib <= iy:
+            return
+        src_img = self._surface.makeImageSnapshot(skia.IRect.MakeLTRB(ix, iy, ir, ib))
+        if src_img is None:
+            return
+        dst_rect = skia.Rect.MakeXYWH(
+            ix / scale_x, iy / scale_y, (ir - ix) / scale_x, (ib - iy) / scale_y
         )
-        if image_filter is None:
-            raise RuntimeError("Skia could not create the backdrop blur filter.")
-        paint = skia.Paint(AntiAlias=True)
-        paint.setImageFilter(image_filter)
         canvas = self._canvas
         canvas.save()
         try:
             self.clip_rounded_rect(x, y, width, height, radius)
+            vibrancy = getattr(self, "_glass_vibrancy_filter", None)
+            if vibrancy is None:
+                s = 1.45
+                lr, lg, lb = 0.2126 * (1.0 - s), 0.7152 * (1.0 - s), 0.0722 * (1.0 - s)
+                vibrancy = skia.ColorFilters.Matrix([
+                    lr + s, lg, lb, 0.0, 0.0,
+                    lr, lg + s, lb, 0.0, 0.0,
+                    lr, lg, lb + s, 0.0, 0.0,
+                    0.0, 0.0, 0.0, 1.0, 0.0,
+                ])
+                self._glass_vibrancy_filter = vibrancy
+            if not self.is_gpu_backed:
+                # 0.18x bilinear downsample + cached vibrancy filter on CPU produces smooth Liquid Glass in ~1.5ms.
+                dw = max(2, int(src_img.width() * 0.18))
+                dh = max(2, int(src_img.height() * 0.18))
+                tiny = skia.Surface(dw, dh)
+                if tiny is not None:
+                    sampling = skia.SamplingOptions(skia.FilterMode.kLinear)
+                    v_paint = skia.Paint(AntiAlias=True)
+                    v_paint.setColorFilter(vibrancy)
+                    tiny.getCanvas().drawImageRect(
+                        src_img, skia.Rect.MakeXYWH(0, 0, dw, dh), sampling, v_paint
+                    )
+                    frosted = tiny.makeImageSnapshot()
+                    if frosted is not None:
+                        canvas.drawImageRect(frosted, dst_rect, sampling)
+                        return
+            image_filter = skia.ImageFilters.Blur(
+                sigma,
+                sigma,
+                skia.TileMode.kClamp,
+            )
+            if image_filter is None:
+                raise RuntimeError("Skia could not create the backdrop blur filter.")
+            paint = skia.Paint(AntiAlias=True)
+            paint.setImageFilter(image_filter)
+            paint.setColorFilter(vibrancy)
             canvas.drawImageRect(
-                image,
-                skia.Rect.MakeXYWH(0, 0, image.width(), image.height()),
-                skia.Rect.MakeXYWH(0, 0, self.size.width, self.size.height),
+                src_img,
+                skia.Rect.MakeXYWH(0, 0, src_img.width(), src_img.height()),
+                dst_rect,
                 self._sampling_options(skia),
                 paint,
             )
         finally:
             canvas.restore()
+
+    def draw_liquid_glass_overlay(
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        *,
+        radius: float = 0.0,
+        dark: bool = False,
+    ) -> None:
+        """Paint Apple Liquid Glass lens highlight, caustic thickness, and Fresnel specular rim."""
+        if width <= 0 or height <= 0:
+            return
+        skia = self._module()
+        canvas = self._canvas
+        clamped_radius = min(radius, width / 2.0, height / 2.0)
+        outer_rect = skia.Rect.MakeXYWH(x, y, width, height)
+        outer_path = _continuous_corner_path(skia, outer_rect, clamped_radius) if clamped_radius > 0 else None
+
+        # 1. Curved upper-lens specular reflection
+        sheen_colors = (
+            [0x2CFFFFFF, 0x0CFFFFFF, 0x00FFFFFF, 0x0AFFFFFF]
+            if dark
+            else [0x5CFFFFFF, 0x1EFFFFFF, 0x00FFFFFF, 0x1AFFFFFF]
+        )
+        sheen_shader = skia.GradientShader.MakeLinear(
+            [(x, y), (x, y + height)],
+            sheen_colors,
+            [0.0, 0.36, 0.68, 1.0],
+        )
+        sheen_paint = skia.Paint(AntiAlias=True, Shader=sheen_shader)
+        if outer_path is not None:
+            canvas.drawPath(outer_path, sheen_paint)
+        else:
+            canvas.drawRect(outer_rect, sheen_paint)
+
+        # 2. Crisp Fresnel specular rim + inner edge refraction
+        rim_colors = (
+            [0x72FFFFFF, 0x18FFFFFF, 0x36FFFFFF]
+            if dark
+            else [0xD8FFFFFF, 0x30FFFFFF, 0x78FFFFFF]
+        )
+        rim_shader = skia.GradientShader.MakeLinear(
+            [(x, y), (x + width, y + height)],
+            rim_colors,
+            [0.0, 0.48, 1.0],
+        )
+        inset = 0.75
+        inner_w = max(0.0, width - 2 * inset)
+        inner_h = max(0.0, height - 2 * inset)
+        inner_r = min(max(0.0, clamped_radius - inset), inner_w / 2.0, inner_h / 2.0)
+        inner_rect = skia.Rect.MakeXYWH(x + inset, y + inset, inner_w, inner_h)
+        rim_paint = skia.Paint(AntiAlias=True, Style=skia.Paint.kStroke_Style, StrokeWidth=1.4, Shader=rim_shader)
+        if inner_r > 0:
+            canvas.drawPath(_continuous_corner_path(skia, inner_rect, inner_r), rim_paint)
+        else:
+            canvas.drawRect(inner_rect, rim_paint)
 
     def draw_linear_gradient_rect(
         self,
@@ -478,6 +606,52 @@ class SkiaRenderer:
         if radius:
             clamped_radius = min(radius, width / 2.0, height / 2.0)
             self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped_radius), paint)
+        else:
+            self._canvas.drawRect(rect, paint)
+
+    def draw_gradient_stroke_rect(
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        colors: tuple[int, ...],
+        *,
+        stroke_width: float = 2.0,
+        radius: float = 0.0,
+        angle_deg: float = 0.0,
+    ) -> None:
+        """Draw a continuous-corner rounded stroke with an animated sweep gradient."""
+        x = _finite_number(x, "x")
+        y = _finite_number(y, "y")
+        width = _finite_number(width, "width")
+        height = _finite_number(height, "height")
+        stroke_width = _finite_number(stroke_width, "stroke_width")
+        radius = _finite_number(radius, "radius")
+        angle_deg = _finite_number(angle_deg, "angle_deg")
+        if width <= 0 or height <= 0 or stroke_width <= 0:
+            return
+        if isinstance(colors, (str, bytes)) or len(colors) < 2:
+            raise ValueError("Gradient colors must contain at least two ARGB colors.")
+        skia = self._module()
+        cx, cy = x + width / 2.0, y + height / 2.0
+        matrix = skia.Matrix()
+        matrix.setRotate(angle_deg, cx, cy)
+        shader = skia.GradientShader.MakeSweep(
+            cx, cy, list(colors), None, skia.TileMode.kClamp, 0.0, 360.0, 0, matrix
+        )
+        if shader is None:
+            raise RuntimeError("Skia could not create a sweep gradient shader.")
+        paint = skia.Paint(
+            AntiAlias=True,
+            Style=skia.Paint.kStroke_Style,
+            StrokeWidth=stroke_width,
+        )
+        paint.setShader(shader)
+        rect = skia.Rect.MakeXYWH(x, y, width, height)
+        if radius > 0:
+            clamped = min(radius, width / 2.0, height / 2.0)
+            self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -710,6 +884,13 @@ class SkiaRenderer:
         alpha = (color >> 24) & 0xFF
         tint = f"#{color & 0xFFFFFF:06x}"
         markup = svg.replace("currentColor", tint)
+        if "viewBox=" in markup:
+            markup = re.sub(
+                r"<svg\b([^>]*)>",
+                lambda m: "<svg" + re.sub(r'\s(?:width|height)="[^"]*"', "", m.group(1)) + ">",
+                markup,
+                count=1,
+            )
         markup = markup.replace("<svg ", f'<svg opacity="{alpha / 255:.6f}" ', 1)
 
         skia = self._module()

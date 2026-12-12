@@ -37,7 +37,7 @@ def _text_node(
         text=text,
         text_color=color,
         font_size=size,
-        font_family=font.family if font is not None else "Inter",
+        font_family=font.family if font is not None else "Source Sans 3",
         font_weight=weight,
         padding=padding,
         background=background,
@@ -60,27 +60,223 @@ def _text_node(
     return node
 
 
-def _interactive(node: LayoutNode, theme, *, disabled=False, on_click=None):
+def _blend_colors(base: int | None, overlay: int, alpha: float) -> int:
+    """Alpha-composite `overlay` at `alpha` (0..1) over `base` ARGB color."""
+    alpha = max(0.0, min(1.0, float(alpha)))
+    o_r = (overlay >> 16) & 0xFF
+    o_g = (overlay >> 8) & 0xFF
+    o_b = overlay & 0xFF
+    if base is None:
+        a = round(alpha * 255)
+        return (a << 24) | (o_r << 16) | (o_g << 8) | o_b
+    b_a = (base >> 24) & 0xFF
+    b_r = (base >> 16) & 0xFF
+    b_g = (base >> 8) & 0xFF
+    b_b = base & 0xFF
+    if b_a == 0:
+        a = round(alpha * 255)
+        return (a << 24) | (o_r << 16) | (o_g << 8) | o_b
+    r = round(b_r + (o_r - b_r) * alpha)
+    g = round(b_g + (o_g - b_g) * alpha)
+    b = round(b_b + (o_b - b_b) * alpha)
+    return (b_a << 24) | (r << 16) | (g << 8) | b
+
+
+def _relative_luminance(argb: int) -> float:
+    r = ((argb >> 16) & 0xFF) / 255.0
+    g = ((argb >> 8) & 0xFF) / 255.0
+    b = (argb & 0xFF) / 255.0
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _state_colors(resting: int | None, theme, *, tint: int | None = None) -> tuple[int, int]:
+    """Compute Apple/Material-3 style (hover, pressed) colors for a resting background."""
+    if resting is None:
+        layer = tint if tint is not None else theme.primary
+        return _blend_colors(None, layer, 0.08), _blend_colors(None, layer, 0.14)
+    if isinstance(resting, int):
+        lum = _relative_luminance(resting)
+        # On saturated/dark fills (e.g. primary, danger), blend toward black/white
+        # subtly so text contrast remains crisp; on light surfaces, tint gently.
+        if lum < 0.35:
+            return _blend_colors(resting, 0xFFFFFFFF, 0.10), _blend_colors(resting, 0xFF000000, 0.14)
+        layer = tint if tint is not None else theme.foreground
+        return _blend_colors(resting, layer, 0.06), _blend_colors(resting, layer, 0.12)
+    return theme.primary_soft, theme.surface_container_highest
+
+
+def _lerp_color(start: int | None, end: int | None, t: float) -> int | None:
+    """Linearly interpolate between two ARGB colors (treating None as transparent end)."""
+    t = max(0.0, min(1.0, float(t)))
+    if t >= 1.0:
+        return end
+    if t <= 0.0:
+        return start
+    if start is None and end is None:
+        return None
+    if start is None:
+        e_a = (end >> 24) & 0xFF
+        return (round(e_a * t) << 24) | (end & 0x00FFFFFF)
+    if end is None:
+        s_a = (start >> 24) & 0xFF
+        return (round(s_a * (1.0 - t)) << 24) | (start & 0x00FFFFFF)
+    s_a, s_r, s_g, s_b = (start >> 24) & 0xFF, (start >> 16) & 0xFF, (start >> 8) & 0xFF, start & 0xFF
+    e_a, e_r, e_g, e_b = (end >> 24) & 0xFF, (end >> 16) & 0xFF, (end >> 8) & 0xFF, end & 0xFF
+    a = round(s_a + (e_a - s_a) * t)
+    r = round(s_r + (e_r - s_r) * t)
+    g = round(s_g + (e_g - s_g) * t)
+    b = round(s_b + (e_b - s_b) * t)
+    return (a << 24) | (r << 16) | (g << 8) | b
+
+
+def _animate_node_bg(node: LayoutNode, target: int | None, duration_s: float = 0.12) -> None:
+    """Smoothly animate `node.background` toward `target` using LocalAnimationClock."""
+    start = node.background
+    if start == target:
+        return
+    try:
+        from compose.animations import LocalAnimationClock
+        clock = LocalAnimationClock.current
+    except Exception:
+        node.background = target
+        return
+    prev = getattr(node, "_bg_anim_handle", None)
+    if prev is not None:
+        clock.cancel(prev)
+    if clock.reduced_motion or duration_s <= 0:
+        node.background = target
+        return
+    # Apply an immediate initial step so synchronous checks see feedback right away,
+    # then ease out over the remaining duration on subsequent frames.
+    node.background = _lerp_color(start, target, 0.28)
+    elapsed = [duration_s * 0.28]
+
+    def step(dt: float) -> bool:
+        elapsed[0] += max(0.0, float(dt))
+        progress = min(1.0, elapsed[0] / duration_s)
+        eased = 1.0 - (1.0 - progress) ** 3
+        node.background = _lerp_color(start, target, eased)
+        if progress >= 1.0:
+            node._bg_anim_handle = None
+            return False
+        return True
+
+    node._bg_anim_handle = clock.register(step)
+
+
+def _animate_node_border(node: LayoutNode, target: int | None, duration_s: float = 0.14) -> None:
+    """Smoothly animate `node.border_color` toward `target` using LocalAnimationClock."""
+    start = node.border_color
+    if start == target:
+        return
+    try:
+        from compose.animations import LocalAnimationClock
+        clock = LocalAnimationClock.current
+    except Exception:
+        node.border_color = target
+        return
+    prev = getattr(node, "_border_anim_handle", None)
+    if prev is not None:
+        clock.cancel(prev)
+    if clock.reduced_motion or duration_s <= 0:
+        node.border_color = target
+        return
+    node.border_color = _lerp_color(start, target, 0.28)
+    elapsed = [duration_s * 0.28]
+
+    def step(dt: float) -> bool:
+        elapsed[0] += max(0.0, float(dt))
+        progress = min(1.0, elapsed[0] / duration_s)
+        eased = 1.0 - (1.0 - progress) ** 3
+        node.border_color = _lerp_color(start, target, eased)
+        if progress >= 1.0:
+            node._border_anim_handle = None
+            return False
+        return True
+
+    node._border_anim_handle = clock.register(step)
+
+
+def _animate_spring(
+    node: LayoutNode,
+    key: str,
+    start: float,
+    target: float,
+    apply_fn,
+    *,
+    damping_ratio: float = 0.78,
+    stiffness: float = 360.0,
+) -> None:
+    """Animate a scalar property on `node` with damped Apple-like spring physics."""
+    if abs(target - start) < 1e-4:
+        apply_fn(target)
+        return
+    try:
+        from compose.animations import LocalAnimationClock
+        clock = LocalAnimationClock.current
+    except Exception:
+        apply_fn(target)
+        return
+    handles = getattr(node, "_spring_handles", None)
+    if handles is None:
+        handles = {}
+        node._spring_handles = handles
+    velocities = getattr(node, "_spring_velocities", None)
+    if velocities is None:
+        velocities = {}
+        node._spring_velocities = velocities
+    prev = handles.pop(key, None)
+    if prev is not None:
+        clock.cancel(prev)
+    if clock.reduced_motion:
+        velocities[key] = 0.0
+        apply_fn(target)
+        return
+    pos = [float(start)]
+    vel = [float(velocities.get(key, 0.0))]
+    c = 2.0 * damping_ratio * (stiffness ** 0.5)
+
+    def step(dt: float) -> bool:
+        dt = min(0.05, max(0.0, float(dt)))
+        substeps = max(1, int(dt / 0.008) + 1)
+        h = dt / substeps
+        for _ in range(substeps):
+            force = -stiffness * (pos[0] - target) - c * vel[0]
+            vel[0] += force * h
+            pos[0] += vel[0] * h
+        velocities[key] = vel[0]
+        if abs(target - pos[0]) < 0.002 and abs(vel[0]) < 0.02:
+            pos[0] = target
+            velocities[key] = 0.0
+            handles.pop(key, None)
+            apply_fn(target)
+            return False
+        apply_fn(pos[0])
+        return True
+
+    handles[key] = clock.register(step)
+
+
+def _interactive(node: LayoutNode, theme, *, disabled=False, on_click=None, tint: int | None = None):
     node.accessibility_role = node.accessibility_role or "button"
     node.accessibility_disabled = disabled
     node.on_click = None if disabled else on_click
     node.focus_ring_color = None if disabled else theme.focus
     node.focus_ring_width = 2
     node.accessibility_actions = () if disabled else ("activate",)
-    node.on_focus = lambda _event=None: setattr(node, "focus_visible", True)
-    node.on_blur = lambda _event=None: setattr(node, "focus_visible", False)
     if disabled:
         return node
     resting = node.background
-    hover = theme.primary_soft if resting is None or resting == theme.primary else theme.primary_soft
-    pressed = theme.surface_container_highest
-    node.on_pointer_enter = lambda _event=None: setattr(node, "background", hover)
-    node.on_pointer_leave = lambda _event=None: setattr(node, "background", resting)
-    node.on_pointer_down = lambda _event=None: setattr(node, "background", pressed)
+    hover, pressed = _state_colors(resting, theme, tint=tint)
+    node.on_pointer_enter = lambda _event=None: _animate_node_bg(node, hover, 0.12)
+    node.on_pointer_leave = lambda _event=None: _animate_node_bg(node, resting, 0.14)
+    node.on_pointer_down = lambda _event=None: _animate_node_bg(node, pressed, 0.08)
+
     def pointer_up(event=None):
         pointer = getattr(event, "pointer", None)
         background = resting if getattr(pointer, "source", "mouse") == "touch" else hover
-        node.background = background
+        _animate_node_bg(node, background, 0.12)
+
     node.on_pointer_up = pointer_up
     return node
 
@@ -98,4 +294,4 @@ def _column(*children, **kwargs):
     return LayoutNode.column(*children, **kwargs)
 
 
-__all__ = ["Component", "_box", "_column", "_interactive", "_row", "_text_node"]
+__all__ = ["Component", "_animate_node_bg", "_animate_node_border", "_animate_spring", "_blend_colors", "_box", "_column", "_interactive", "_lerp_color", "_row", "_state_colors", "_text_node"]

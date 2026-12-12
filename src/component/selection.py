@@ -4,8 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
+from core.design_rules import inner_radius
 from layout import Alignment, Insets, LayoutNode, Size
-from ._base import Component, _interactive, _row, _text_node
+from ._base import Component, _animate_node_bg, _animate_node_border, _animate_spring, _blend_colors, _interactive, _row, _text_node
 from ._lucide import paint_lucide_icon
 from .display import Text, _as_node
 from ._catalog import component_type
@@ -14,70 +15,108 @@ from ._catalog import component_type
 @dataclass
 class Checkbox(Component):
     label: str
-    checked: bool = False
+    checked: bool | None = False
     on_change: Callable[[bool], None] | None = None
     disabled: bool = False
+    indeterminate: bool = False
+    description: str | None = None
 
     def __post_init__(self):
         super().__post_init__()
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("Checkbox label must be non-empty")
-        if not isinstance(self.checked, bool):
-            raise TypeError("checked must be a bool")
-        if not isinstance(self.disabled, bool):
-            raise TypeError("disabled must be a bool")
+        if self.checked is not None and not isinstance(self.checked, bool):
+            raise TypeError("checked must be a bool or None")
+        if not isinstance(self.disabled, bool) or not isinstance(self.indeterminate, bool):
+            raise TypeError("disabled and indeterminate must be bools")
+        if self.checked is None:
+            self.indeterminate = True
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable or None")
+
+    def _is_active(self) -> bool:
+        return bool(self.checked) or self.indeterminate
 
     def _toggle(self):
         if self.disabled:
             return False
-        self.checked = not self.checked
+        if self.indeterminate:
+            self.indeterminate = False
+            self.checked = True
+        else:
+            self.checked = not bool(self.checked)
+        active = self._is_active()
         if hasattr(self, "_built_box"):
             box = self._built_box
-            box.accessibility_checked = self.checked
-            box.background = self.theme.primary if self.checked else self.theme.surface
-            box.border_color = self.theme.primary if self.checked else self.theme.outline
+            box.accessibility_checked = None if self.indeterminate else bool(self.checked)
+            _animate_node_bg(box, self.theme.primary if active else self.theme.surface, 0.14)
+            box.border_color = self.theme.primary if active else self.theme.outline
+            box.border_width = 0 if active else 1
         if hasattr(self, "_built_root"):
-            self._built_root.accessibility_checked = self.checked
+            self._built_root.accessibility_checked = None if self.indeterminate else bool(self.checked)
         if self.on_change:
-            self.on_change(self.checked)
+            self.on_change(bool(self.checked))
         return True
 
     def build(self):
         t = self.theme
-        box = LayoutNode.box(width=20, height=20, radius=5,
-                             background=t.primary if self.checked else t.surface,
-                             border_color=t.primary if self.checked else t.outline,
-                             border_width=1.5, accessibility_hidden=True,
-                             accessibility_checked=self.checked,
-                             accessibility_disabled=self.disabled)
+        active = self._is_active()
+        box_bg = (
+            t.disabled_surface if self.disabled
+            else (t.primary if active else t.surface)
+        )
+        box_border = (
+            t.border if self.disabled
+            else (t.primary if active else t.outline_variant)
+        )
+        check_fg = t.disabled_text if self.disabled else t.on_primary
+        box = LayoutNode.box(
+            width=20, height=20,
+            radius=6,
+            background=box_bg,
+            border_color=box_border,
+            border_width=0 if (active and not self.disabled) else 1,
+            accessibility_hidden=True,
+            accessibility_checked=None if self.indeterminate else bool(self.checked),
+            accessibility_disabled=self.disabled,
+        )
+
         def paint_check(renderer, target):
-            if self.checked:
-                renderer.draw_rect(
-                    target.bounds.x,
-                    target.bounds.y,
-                    target.bounds.width,
-                    target.bounds.height,
-                    t.primary,
-                    radius=t.radius_extra_small,
-                )
-                paint_lucide_icon(renderer, "check", target.bounds, t.on_primary, 14)
+            if self.indeterminate:
+                paint_lucide_icon(renderer, "minus", target.bounds, check_fg, 14)
+            elif self.checked:
+                paint_lucide_icon(renderer, "check", target.bounds, check_fg, 14)
+
         box.paint_callback = paint_check
         self._built_box = box
-        caption = Text(self.label, theme=t).build()
-        caption.accessibility_hidden = True
-        root = _row(box, caption, spacing=t.space_2, min_height=t.minimum_touch_target,
-                    key=self.key, accessibility_role="checkbox", accessibility_label=self.label,
-                    accessibility_checked=self.checked, accessibility_disabled=self.disabled,
-                    radius=t.radius_small)
+        label_nodes = [
+            Text(self.label, color=t.disabled_text if self.disabled else t.foreground, theme=t).build()
+        ]
+        if self.description:
+            label_nodes.append(
+                Text(self.description, role="caption",
+                     color=t.disabled_text if self.disabled else t.muted, theme=t).build()
+            )
+        for item in label_nodes:
+            item.accessibility_hidden = True
+        text_col = label_nodes[0] if len(label_nodes) == 1 else LayoutNode.column(*label_nodes, spacing=2)
+        root = _row(
+            box, text_col, spacing=t.space_2,
+            padding=Insets.symmetric(horizontal=t.space_2, vertical=t.space_1),
+            min_height=t.minimum_touch_target,
+            key=self.key, accessibility_role="checkbox", accessibility_label=self.label,
+            accessibility_checked=None if self.indeterminate else bool(self.checked),
+            accessibility_disabled=self.disabled,
+            radius=t.radius_small,
+        )
         toggle = lambda _event=None: self._toggle()
         box.on_click = None if self.disabled else toggle
-        caption.on_click = None if self.disabled else toggle
-        _interactive(root, t, disabled=self.disabled, on_click=lambda _event=None: self._toggle())
-        root.accessibility_checked = self.checked
+        for item in label_nodes:
+            item.on_click = None if self.disabled else toggle
+        _interactive(root, t, disabled=self.disabled, on_click=toggle)
+        root.accessibility_checked = None if self.indeterminate else bool(self.checked)
         self._built_root = root
-        return root
+        return self.apply_modifier(root)
 
 
 @dataclass
@@ -86,6 +125,7 @@ class Switch(Component):
     checked: bool = False
     on_change: Callable[[bool], None] | None = None
     disabled: bool = False
+    show_icon: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -93,8 +133,8 @@ class Switch(Component):
             raise ValueError("Switch label must be non-empty")
         if not isinstance(self.checked, bool):
             raise TypeError("checked must be a bool")
-        if not isinstance(self.disabled, bool):
-            raise TypeError("disabled must be a bool")
+        if not isinstance(self.disabled, bool) or not isinstance(self.show_icon, bool):
+            raise TypeError("disabled and show_icon must be bools")
         if self.on_change is not None and not callable(self.on_change):
             raise TypeError("on_change must be callable or None")
 
@@ -107,59 +147,74 @@ class Switch(Component):
         except Exception:
             from compose.animations import DEFAULT_CLOCK
             self._clock = DEFAULT_CLOCK
-        track = LayoutNode.box(width=48, height=48, accessibility_hidden=True)
+        track = LayoutNode.box(width=50, height=48, accessibility_hidden=True)
+        visual_bg = (
+            t.disabled_surface if self.disabled
+            else (t.primary if self.checked else t.surface_container_highest)
+        )
+        visual_border = (
+            t.border if self.disabled
+            else (None if self.checked else t.outline_variant)
+        )
         visual = LayoutNode.box(
-            width=48,
-            height=28,
+            width=50,
+            height=30,
             left=0,
-            top=10,
+            top=9,
             position="absolute",
-            radius=14,
-            background=t.primary if self.checked else t.surface_container_highest,
-            border_color=None if self.checked else t.outline_variant,
-            border_width=1,
+            radius=15,
+            background=visual_bg,
+            border_color=visual_border,
+            border_width=0 if (self.checked and not self.disabled) else 1,
         )
-        knob_d = 20
-        knob_x = 25 if self.checked else 3
-        knob = LayoutNode.box(width=knob_d, height=knob_d, left=knob_x, top=4,
-                              position="absolute",
-                              radius=10, background=t.surface)
-        knob.paint_callback = lambda renderer, target: renderer.draw_rect(
-            target.bounds.x, target.bounds.y, target.bounds.width, target.bounds.height,
-            t.surface, radius=t.radius_pill
+        knob_d = 26
+        knob_x = 22 if self.checked else 2
+        knob_bg = t.disabled_text if self.disabled else t.surface
+        knob = LayoutNode.box(
+            width=knob_d,
+            height=knob_d,
+            left=knob_x,
+            top=2,
+            position="absolute",
+            radius=13,
+            background=knob_bg,
         )
+        if not self.disabled:
+            knob.shadow_elevation = 1
+        if self.show_icon:
+            knob.paint_callback = lambda r, n: (
+                paint_lucide_icon(r, "check", n.bounds, t.primary if not self.disabled else t.disabled_surface, 14)
+                if self.checked else None
+            )
         visual.accessibility_hidden = True
         knob.accessibility_hidden = True
         visual.children.append(knob)
         track.children.append(visual)
+
+        def _apply_knob_metrics(pos: float, *, pressed: bool = False):
+            self._position = pos
+            knob.left = 2 + 20 * pos
+
         def toggle(_event=None):
             if self.disabled:
                 return
             self.checked = not self.checked
             root.accessibility_checked = self.checked
-            visual.background = t.primary if self.checked else t.surface_container_highest
+            _animate_node_bg(visual, t.primary if self.checked else t.surface_container_highest, 0.18)
             visual.border_color = None if self.checked else t.outline_variant
+            visual.border_width = 0 if self.checked else 1
             target = 1.0 if self.checked else 0.0
-            try:
-                clock = self._clock
-                start = self._position
-                elapsed = [0.0]
-                def step(dt):
-                    elapsed[0] += dt
-                    self._position = start + (target-start)*min(1.0, elapsed[0]/0.15)
-                    knob.left = 3 + 22*self._position
-                    if self._position == target:
-                        return False
-                    return True
-                clock.register(step)
-            except Exception:
-                self._position = target
-                knob.left = 25 if self.checked else 3
+            _animate_spring(
+                knob, "switch_pos", self._position, target,
+                _apply_knob_metrics, damping_ratio=0.72, stiffness=380.0,
+            )
             if self.on_change:
                 self.on_change(self.checked)
-        caption = Text(self.label, theme=t).build()
+
+        caption = Text(self.label, color=t.disabled_text if self.disabled else t.foreground, theme=t).build()
         caption.accessibility_hidden = True
         root = _row(track, caption, spacing=t.space_3,
+                    padding=Insets.symmetric(horizontal=t.space_2),
                     min_height=48, key=self.key, accessibility_role="switch",
                     accessibility_label=self.label, accessibility_checked=self.checked,
                     accessibility_disabled=self.disabled, radius=t.radius_small)
@@ -169,15 +224,12 @@ class Switch(Component):
         knob.on_click = click
         caption.on_click = click
         _interactive(root, t, disabled=self.disabled, on_click=toggle)
-        root.on_pointer_enter = lambda _event=None: setattr(visual, "border_color", t.primary)
-        root.on_pointer_leave = lambda _event=None: setattr(
-            visual, "border_color", None if self.checked else t.outline_variant
-        )
-        root.on_pointer_down = lambda _event=None: setattr(visual, "border_color", t.primary)
-        root.on_pointer_up = lambda _event=None: setattr(
-            visual, "border_color", None if self.checked else t.outline_variant
-        )
-        return root
+        if not self.disabled:
+            root.on_pointer_enter = lambda _event=None: setattr(knob, "shadow_elevation", 2)
+            root.on_pointer_leave = lambda _event=None: setattr(knob, "shadow_elevation", 1)
+            root.on_pointer_down = lambda _event=None: setattr(knob, "shadow_elevation", 1)
+            root.on_pointer_up = lambda _event=None: setattr(knob, "shadow_elevation", 2)
+        return self.apply_modifier(root)
 
 
 @dataclass
@@ -197,34 +249,56 @@ class SegmentedControl(Component):
         value = self.value or options[0]
         if value not in options:
             raise ValueError("value must be one of options")
-        width = max(64, max(map(len, options)) * t.type_label_large * 0.6 + 16)
+        width = max(72, max(map(len, options)) * t.type_label_large * 0.65 + 24)
         children = []
+        outer_r = t.radius_medium
+        track_pad = 3.0
+        seg_r = inner_radius(outer_r, track_pad, minimum=4.0)
         for i, option in enumerate(options):
             selected = value == option
-            text = _text_node(option, color=t.primary if selected else t.foreground,
+            text = _text_node(option, color=t.foreground if selected else t.muted,
                               size=t.type_label_large, weight="semibold" if selected else "medium",
                               font=t.font, align="center", wrap=False)
-            segment = LayoutNode.box(text, width=width, height=40,
-                                     padding=Insets.symmetric(horizontal=t.space_2),
+            segment = LayoutNode.box(text, width=width, height=36,
+                                     min_height=36,
+                                     align=Alignment.CENTER,
+                                     padding=Insets.symmetric(horizontal=t.space_3),
                                      background=t.surface if selected else None,
-                                     radius=20 if selected else 0,
+                                     radius=seg_r,
                                      accessibility_role="radio", accessibility_label=option,
                                      accessibility_selected=selected,
                                      accessibility_disabled=self.disabled,
-                                     min_height=t.minimum_touch_target,
+                                     focus_ring_color=None if self.disabled else t.focus,
+                                     focus_ring_width=2,
                                      on_click=None if self.disabled else lambda _e=None, v=option: self._choose(v))
+            if not self.disabled:
+                def seg_key(event=None, idx=i):
+                    from ._keys import _KEY_LEFT, _KEY_RIGHT
+                    code = getattr(getattr(event, "key", None), "keycode", None)
+                    if code in (_KEY_LEFT, _KEY_RIGHT):
+                        nxt = (idx - 1 if code == _KEY_LEFT else idx + 1) % len(options)
+                        self._choose(options[nxt])
+                        return True
+                    return False
+                segment.on_key_down = seg_key
+            if selected:
+                segment.shadow_elevation = 1
             children.append(segment)
-        root = LayoutNode.row(*children, spacing=0,
-                              padding=Insets.symmetric(horizontal=2, vertical=2),
-                              background=t.surface_variant, radius=24,
+        root = LayoutNode.row(*children, spacing=2,
+                              padding=Insets.all(3),
+                              cross_align=Alignment.CENTER,
+                              background=t.surface_container,
+                              border_color=t.outline_variant,
+                              border_width=1,
+                              radius=t.radius_medium,
                               key=self.key, accessibility_role="radiogroup",
                               accessibility_label="Options", accessibility_value=value,
                               accessibility_disabled=self.disabled)
-        root.min_height = 44
+        root.min_height = 42
         root._segment_nodes = {o: n for o, n in zip(options, children)}
         self._active_value = value
         self._built_root = root
-        return root
+        return self.apply_modifier(root)
 
     def _choose(self, value):
         self.value = value
@@ -232,9 +306,10 @@ class SegmentedControl(Component):
             self._built_root.accessibility_value = value
             for option, node in self._built_root._segment_nodes.items():
                 selected = option == value
-                node.background = self.theme.surface if selected else None
-                node.radius = 20 if selected else 0
-                node.children[0].text_color = self.theme.primary if selected else self.theme.foreground
+                _animate_node_bg(node, self.theme.surface if selected else None, 0.14)
+                node.shadow_elevation = 1 if selected else 0
+                node.children[0].text_color = self.theme.foreground if selected else self.theme.muted
+                node.children[0].font_weight = "semibold" if selected else "medium"
                 node.accessibility_selected = selected
         if self.on_change:
             self.on_change(value)
@@ -275,15 +350,9 @@ class RadioGroup(Component):
         for option in self.options:
             selected = option == self.value
             dot = LayoutNode.box(width=20, height=20, radius=10,
-                                 background=t.primary if selected else t.surface,
+                                 background=t.surface,
                                  border_color=t.primary if selected else t.outline,
-                                 border_width=1.5,
-                                 paint_callback=(lambda r,n,s=selected: (
-                                     r.draw_circle(n.bounds.x+n.bounds.width/2, n.bounds.y+n.bounds.height/2, n.bounds.width/2,
-                                                   t.primary if s else t.surface),
-                                     r.draw_circle(n.bounds.x+n.bounds.width/2, n.bounds.y+n.bounds.height/2, n.bounds.width/2-5,
-                                                   t.surface if s else t.surface),
-                                 )) if selected else None)
+                                 border_width=6 if selected else 1.5)
             label_text = Text(option, theme=t).build()
             description = None
             if self.descriptions:
@@ -293,16 +362,21 @@ class RadioGroup(Component):
             column = LayoutNode.column(label_text, *([description] if description else []), spacing=2)
             select = lambda _e=None, v=option: self._select(v)
             row = _row(dot, column, spacing=t.space_2,
-                       padding=Insets.symmetric(horizontal=t.space_2, vertical=t.space_1),
+                       padding=Insets.symmetric(horizontal=t.space_3 if self.card_style else t.space_2,
+                                                vertical=t.space_2 if self.card_style else t.space_1),
                        min_height=44, accessibility_role="radio",
                        accessibility_label=option, accessibility_selected=selected,
                        accessibility_hint=(self.descriptions or {}).get(option),
                        accessibility_disabled=self.disabled,
-                       radius=t.radius_small if self.card_style else t.radius_small,
-                       background=t.primary_soft if selected and self.card_style else None,
-                       border_color=t.primary if selected and self.card_style else None,
+                       radius=t.radius_medium if self.card_style else t.radius_small,
+                       background=t.primary_soft if selected and self.card_style else (t.surface if self.card_style else None),
+                       border_color=t.primary if selected and self.card_style else (t.outline_variant if self.card_style else None),
                        border_width=2 if selected and self.card_style else (1 if self.card_style else 0),
                        on_click=None if self.disabled else select)
+            if self.card_style and not self.disabled:
+                row.shadow_elevation = 1
+            dot._radio_dot = True
+            row._dot_node = dot
             if not self.disabled:
                 label_text.on_click = select
                 label_text._radio_group_roving = True
@@ -367,9 +441,13 @@ class RadioGroup(Component):
             for option, node in self._built_root._option_nodes.items():
                 selected = option == value
                 node.accessibility_selected = selected
+                dot = getattr(node, "_dot_node", None)
+                if dot is not None:
+                    dot.border_color = self.theme.primary if selected else self.theme.outline
+                    dot.border_width = 6 if selected else 1.5
                 if self.card_style:
-                    node.background = self.theme.primary_soft if selected else None
-                    node.border_color = self.theme.primary if selected else None
+                    node.background = self.theme.primary_soft if selected else self.theme.surface
+                    node.border_color = self.theme.primary if selected else self.theme.outline_variant
                     node.border_width = 2 if selected else 1
         if self.on_change:
             self.on_change(value)
@@ -403,82 +481,415 @@ class Slider(Component):
     def build(self):
         t = self.theme
         fraction = 0 if self.maximum <= self.minimum else min(1, max(0, (self.value-self.minimum)/(self.maximum-self.minimum)))
-        track = LayoutNode.box(width=self.width, height=t.control_height_medium, radius=2, background=None,
+        thumb_size = 20.0
+        thumb_r = thumb_size / 2.0
+        usable = max(1.0, self.width - thumb_size)
+        fill_width = 0.0 if fraction <= 0.0 else (self.width if fraction >= 1.0 else thumb_r + usable * fraction)
+        track = LayoutNode.box(width=self.width, height=t.control_height_medium,
+                               radius=t.control_height_medium / 2, background=None,
                                accessibility_role="slider", accessibility_range_min=self.minimum,
                                accessibility_range_max=self.maximum, accessibility_range_value=self.value,
                                accessibility_disabled=self.disabled,
-                               focus_ring_color=t.focus, focus_ring_width=2)
-        rail = LayoutNode.box(width=self.width, height=4, radius=2, background=t.primary_soft,
-                              position="absolute", top=t.control_height_medium/2-2)
-        fill = LayoutNode.box(width=f"{fraction*100}%", height=4, background=t.primary, radius=2)
+                               focus_ring_color=None if self.disabled else t.focus,
+                               focus_ring_width=0 if self.disabled else 2)
+        rail = LayoutNode.box(width=self.width, height=4, radius=2,
+                              background=t.disabled_surface if self.disabled else t.surface_container_highest,
+                              position="absolute", top=t.control_height_medium / 2 - 2)
+        fill = LayoutNode.box(width=fill_width, height=4,
+                              background=t.disabled_text if self.disabled else t.primary, radius=2)
         rail.children.append(fill)
         track.children.append(rail)
-        thumb = LayoutNode.box(width=20, height=20, left=max(0, (self.width-20)*fraction), top=t.control_height_medium/2-10,
+        thumb = LayoutNode.box(width=thumb_size, height=thumb_size,
+                               left=usable * fraction, top=t.control_height_medium / 2 - thumb_r,
                                position="absolute",
-                               radius=10, background=t.primary, border_color=t.surface, border_width=2)
+                               radius=thumb_r,
+                               background=t.disabled_surface if self.disabled else 0xFFFFFFFF,
+                               border_color=t.border if self.disabled else (0x33FFFFFF if t.is_dark else t.outline_variant),
+                               border_width=1)
+        if not self.disabled:
+            thumb.shadow_elevation = 2
         track.children.append(thumb)
         self._track = track
         self._thumb = thumb
-        track.on_pointer_down = None if self.disabled else self._pointer
-        track.on_pointer_move = None if self.disabled else self._pointer
-        track.on_key_down = None if self.disabled else self._key_down
-        return track
+        self._dragging = False
+        if not self.disabled:
+            def _on_down(event=None):
+                self._dragging = True
+                thumb.shadow_elevation = 3
+                _animate_node_border(thumb, t.primary, 0.08)
+                self._pointer(event, animate=True)
 
-    def _set_value(self, value):
+            def _on_move(event=None):
+                pointer = getattr(event, "pointer", None)
+                buttons = getattr(pointer, "buttons", 0) if pointer is not None else 0
+                if not (self._dragging or buttons):
+                    return
+                self._pointer(event, animate=False)
+
+            def _on_up(_event=None):
+                self._dragging = False
+                thumb.shadow_elevation = 2
+                _animate_node_border(thumb, t.outline_variant, 0.14)
+
+            def _on_enter(_event=None):
+                thumb.shadow_elevation = 3
+                _animate_node_border(thumb, t.outline, 0.12)
+
+            def _on_leave(event=None):
+                pointer = getattr(event, "pointer", None)
+                buttons = getattr(pointer, "buttons", 0) if pointer is not None else 0
+                if not buttons:
+                    self._dragging = False
+                    thumb.shadow_elevation = 2
+                    _animate_node_border(thumb, t.outline_variant, 0.14)
+
+            track.on_pointer_down = _on_down
+            track.on_pointer_move = _on_move
+            track.on_pointer_up = _on_up
+            track.on_pointer_cancel = _on_up
+            track.on_pointer_enter = _on_enter
+            track.on_pointer_leave = _on_leave
+            track.on_key_down = self._key_down
+        return self.apply_modifier(track)
+
+    def _set_value(self, value, *, animate: bool = False):
         if self.disabled:
             return
+        old_value = self.value
         value = min(self.maximum, max(self.minimum, value))
         if self.step:
             value = self.minimum + round((value - self.minimum) / self.step) * self.step
             value = min(self.maximum, max(self.minimum, value))
         self.value = value
         if hasattr(self, "_track"):
-            fraction = (value-self.minimum)/(self.maximum-self.minimum)
+            old_frac = (old_value - self.minimum) / (self.maximum - self.minimum)
+            fraction = (value - self.minimum) / (self.maximum - self.minimum)
             self._track.accessibility_range_value = value
-            if self._track.children:
-                rail = self._track.children[0]
-                if rail.children:
-                    rail.children[0].width = f"{fraction*100}%"
-            self._thumb.left = max(0, (self.width-20)*fraction)
+            thumb_size = 20.0
+            thumb_r = thumb_size / 2.0
+            usable = max(1.0, self.width - thumb_size)
+
+            def _apply_fraction(f: float):
+                f = min(1.0, max(0.0, f))
+                if self._track.children:
+                    rail = self._track.children[0]
+                    if rail.children:
+                        rail.children[0].width = 0.0 if f <= 0.0 else (self.width if f >= 1.0 else thumb_r + usable * f)
+                self._thumb.left = usable * f
+
+            if animate:
+                _animate_spring(
+                    self._thumb, "slider_frac", old_frac, fraction,
+                    _apply_fraction, damping_ratio=0.82, stiffness=420.0,
+                )
+            else:
+                _apply_fraction(fraction)
         if self.on_change:
             self.on_change(value)
 
-    def _pointer(self, event=None):
+    def _pointer(self, event=None, *, animate: bool = False):
         pointer = getattr(event, "pointer", None)
         if pointer is None:
             return
         bounds = getattr(getattr(self, "_track", None), "bounds", None)
         if bounds is None:
             return
-        fraction = min(1, max(0, (pointer.x-bounds.x)/(bounds.width or 1)))
-        self._set_value(self.minimum + fraction*(self.maximum-self.minimum))
+        thumb_size = 20.0
+        thumb_r = thumb_size / 2.0
+        usable = max(1.0, (bounds.width or self.width) - thumb_size)
+        fraction = min(1.0, max(0.0, (pointer.x - (bounds.x + thumb_r)) / usable))
+        self._set_value(self.minimum + fraction * (self.maximum - self.minimum), animate=animate)
 
     def _key_down(self, event=None):
         from ._keys import _KEY_LEFT, _KEY_RIGHT, _KEY_HOME, _KEY_END
-        code = getattr(getattr(event, "key", None), "code", None)
+        key = getattr(event, "key", None)
+        code = getattr(key, "keycode", getattr(key, "code", None))
         step = self.step or (self.maximum-self.minimum)/100
         if code == _KEY_LEFT:
-            self._set_value(self.value-step)
+            self._set_value(self.value-step, animate=True)
+            return True
         elif code == _KEY_RIGHT:
-            self._set_value(self.value+step)
+            self._set_value(self.value+step, animate=True)
+            return True
         elif code == _KEY_HOME:
-            self._set_value(self.minimum)
+            self._set_value(self.minimum, animate=True)
+            return True
         elif code == _KEY_END:
-            self._set_value(self.maximum)
+            self._set_value(self.maximum, animate=True)
+            return True
+        return False
 
 
+@dataclass
+class Chip(Component):
+    title: str = ""
+    variant: str = "outlined"
+    selected: bool = False
+    disabled: bool = False
+    leading_icon: str | None = None
+    trailing_icon: str | None = None
+    on_click: Callable | None = None
+    on_remove: Callable | None = None
+    elevated: bool = False
+    shape: str = "pill"
+    label: str | None = None
+    show_checkmark: bool = True
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.label is not None and not self.title:
+            self.title = self.label
+        if not isinstance(self.title, str):
+            raise TypeError("Chip title must be a string")
+
+    def build(self):
+        t = self.theme
+        text_label = self.label or self.title
+        if self.disabled:
+            bg = t.disabled_surface if (self.selected or self.elevated or self.variant == "filled") else None
+            fg = t.disabled_text
+            border = t.border if self.variant == "outlined" else None
+        elif self.selected:
+            bg = t.primary_soft
+            fg = t.primary
+            border = t.primary
+        elif self.variant in {"filled", "tonal"}:
+            bg = t.surface_container
+            fg = t.foreground
+            border = None
+        else:
+            bg = t.surface
+            fg = t.foreground
+            border = t.outline_variant
+
+        content = []
+        effective_leading = "check" if (self.selected and self.show_checkmark and not self.leading_icon) else self.leading_icon
+        if effective_leading:
+            lead = LayoutNode.box(width=18, height=18, accessibility_hidden=True)
+            lead.paint_callback = lambda r, n: paint_lucide_icon(r, effective_leading, n.bounds, fg, 16)
+            content.append(lead)
+        content.append(
+            _text_node(
+                text_label,
+                color=fg,
+                size=t.type_label_large,
+                weight="semibold" if self.selected else "medium",
+                font=t.font,
+                wrap=False,
+            )
+        )
+        if self.on_remove and not self.disabled:
+            remove_btn = LayoutNode.box(
+                width=20, height=20, radius=10,
+                accessibility_role="button",
+                accessibility_label=f"Remove {text_label}",
+                on_click=lambda _e=None: self.on_remove(),
+            )
+            remove_btn.paint_callback = lambda r, n: paint_lucide_icon(r, "x", n.bounds, fg, 14)
+            content.append(remove_btn)
+        elif self.trailing_icon:
+            trail = LayoutNode.box(width=18, height=18, accessibility_hidden=True)
+            trail.paint_callback = lambda r, n: paint_lucide_icon(r, self.trailing_icon, n.bounds, fg, 16)
+            content.append(trail)
+
+        radius = t.radius_pill if self.shape == "pill" else t.radius_small
+        pill = _row(
+            *content,
+            spacing=t.space_1 + 2,
+            padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_1),
+            height=32,
+            min_height=32,
+            background=bg,
+            border_color=border,
+            border_width=1 if border is not None else 0,
+            radius=radius,
+            key=self.key,
+            accessibility_role="button" if (self.on_click or self.selected is not None) else "text",
+            accessibility_label=text_label,
+            accessibility_selected=self.selected,
+            accessibility_disabled=self.disabled,
+        )
+        if self.elevated and not self.disabled:
+            pill.shadow_elevation = 1
+        _interactive(pill, t, disabled=self.disabled, on_click=self.on_click, tint=fg)
+        return self.apply_modifier(pill)
+
+
+@dataclass
+class ChoiceChip(Chip):
+    pass
+
+
+@dataclass
+class FilterChip(Chip):
+    show_checkmark: bool = True
+
+
+@dataclass
+class InputChip(Chip):
+    variant: str = "outlined"
+
+
+@dataclass
+class SuggestionChip(Chip):
+    variant: str = "outlined"
+    show_checkmark: bool = False
+
+
+@dataclass
+class RadioButton(Component):
+    label: str = ""
+    selected: bool = False
+    on_select: Callable[[], None] | None = None
+    on_click: Callable | None = None
+    disabled: bool = False
+
+    def build(self):
+        t = self.theme
+        dot = LayoutNode.box(
+            width=20, height=20,
+            radius=10,
+            background=t.disabled_surface if self.disabled else t.surface,
+            border_color=(t.border if self.disabled else (t.primary if self.selected else t.outline_variant)),
+            border_width=6 if self.selected else 1,
+            accessibility_hidden=True,
+        )
+        caption = Text(
+            self.label,
+            color=t.disabled_text if self.disabled else t.foreground,
+            theme=t,
+        ).build() if self.label else None
+        if caption is not None:
+            caption.accessibility_hidden = True
+        items = [dot] + ([caption] if caption is not None else [])
+        def activate(_e=None):
+            if self.disabled:
+                return
+            self.selected = True
+            dot.border_color = t.primary
+            dot.border_width = 6
+            root.accessibility_selected = True
+            if self.on_select:
+                self.on_select()
+            if self.on_click:
+                self.on_click(_e)
+        root = _row(
+            *items,
+            spacing=t.space_2,
+            padding=Insets.symmetric(horizontal=t.space_2, vertical=t.space_1),
+            min_height=t.minimum_touch_target,
+            key=self.key,
+            accessibility_role="radio",
+            accessibility_label=self.label or "Option",
+            accessibility_selected=self.selected,
+            accessibility_disabled=self.disabled,
+            radius=t.radius_small,
+        )
+        _interactive(root, t, disabled=self.disabled, on_click=activate)
+        return self.apply_modifier(root)
+
+
+@dataclass
+class RatingBar(Component):
+    value: float = 0.0
+    maximum: int = 5
+    on_change: Callable[[float], None] | None = None
+    disabled: bool = False
+    size: float = 24.0
+
+    def build(self):
+        t = self.theme
+        stars = []
+        for idx in range(1, self.maximum + 1):
+            filled = self.value >= idx
+            star = LayoutNode.box(
+                width=self.size + 8,
+                height=max(32, self.size + 8),
+                radius=t.radius_small,
+                accessibility_role="button",
+                accessibility_label=f"{idx} of {self.maximum} stars",
+                accessibility_selected=filled,
+                accessibility_disabled=self.disabled,
+            )
+            star.paint_callback = lambda r, n, i=idx: r.draw_circle(
+                n.bounds.x + n.bounds.width / 2,
+                n.bounds.y + n.bounds.height / 2,
+                self.size * 0.36,
+                t.warning if self.value >= i else t.outline_variant,
+                stroke_width=None if self.value >= i else 1.5,
+            )
+            if not self.disabled:
+                def choose(_e=None, val=float(idx)):
+                    self.value = val
+                    root.accessibility_range_value = val
+                    if self.on_change:
+                        self.on_change(val)
+                _interactive(star, t, on_click=choose, tint=t.warning)
+            stars.append(star)
+        root = _row(
+            *stars,
+            spacing=2,
+            key=self.key,
+            accessibility_role="slider",
+            accessibility_label="Rating",
+            accessibility_range_min=0,
+            accessibility_range_max=self.maximum,
+            accessibility_range_value=self.value,
+        )
+        return self.apply_modifier(root)
+
+
+@dataclass
+class VolumeSlider(Slider):
+    value: float = 65.0
+    title: str | None = "Volume"
+
+
+@dataclass
+class BrightnessSlider(Slider):
+    value: float = 80.0
+    title: str | None = "Brightness"
+
+
+@dataclass
+class SelectableCard(Component):
+    title: str = "Option"
+    subtitle: str | None = None
+    selected: bool = False
+    on_click: Callable | None = None
+
+    def build(self):
+        from .surfaces import Card
+        return Card(
+            title=self.title, subtitle=self.subtitle,
+            selected=self.selected, on_click=self.on_click or (lambda _e=None: None),
+            theme=self.theme, key=self.key,
+        ).build()
+
+
+@dataclass
+class SelectionGroup(Component):
+    children: Sequence[Any] = ()
+    title: str | None = None
+
+    def build(self):
+        return self.apply_modifier(
+            _row(*[_as_node(c) for c in self.children], spacing=self.theme.space_2,
+                 flex_wrap=True, wrap_spacing=self.theme.space_2, key=self.key,
+                 accessibility_role="group", accessibility_label=self.title or "Selection group")
+        )
+
+
+RatingIndicator = RatingBar
 TriStateCheckbox = Checkbox
-RadioButton = component_type("RadioButton", "chip")
 Toggle = Switch
-ChoiceChip = component_type("ChoiceChip", "chip")
-FilterChip = component_type("FilterChip", "chip")
-InputChip = component_type("InputChip", "chip")
-SuggestionChip = component_type("SuggestionChip", "chip")
-SelectableCard = component_type("SelectableCard", "surface")
-SelectionGroup = component_type("SelectionGroup", "row")
 MultiSelect = component_type("MultiSelect", "field")
 VerticalSlider = component_type("VerticalSlider", "field")
-VolumeSlider = component_type("VolumeSlider", "field")
-BrightnessSlider = component_type("BrightnessSlider", "field")
 
-__all__ = ["BrightnessSlider", "Checkbox", "ChoiceChip", "FilterChip", "InputChip", "MultiSelect", "RadioButton", "RadioGroup", "SegmentedControl", "SelectableCard", "SelectionGroup", "Slider", "SuggestionChip", "Switch", "Toggle", "TriStateCheckbox", "VerticalSlider", "VolumeSlider"]
+__all__ = [
+    "BrightnessSlider", "Checkbox", "Chip", "ChoiceChip", "FilterChip",
+    "InputChip", "MultiSelect", "RadioButton", "RadioGroup", "RatingBar",
+    "RatingIndicator", "SegmentedControl", "SelectableCard", "SelectionGroup",
+    "Slider", "SuggestionChip", "Switch", "Toggle", "TriStateCheckbox",
+    "VerticalSlider", "VolumeSlider",
+]

@@ -7,7 +7,7 @@ import calendar as _calendar
 from typing import Callable, Sequence
 
 from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
-from ._base import Component, _row, _text_node
+from ._base import Component, _interactive, _row, _text_node
 from ._catalog import component_type
 from ._lucide import paint_lucide_icon
 
@@ -37,12 +37,12 @@ class Calendar(Component):
         title = f"{_calendar.month_name[month]} {year}"
 
         def nav(icon, label, delta):
-            node = LayoutNode.box(width=36, height=36, radius=t.radius_small,
+            node = LayoutNode.box(width=36, height=36, radius=18,
                                   accessibility_role="button", accessibility_label=label)
             node.paint_callback = lambda renderer,target: paint_lucide_icon(
-                renderer, icon, target.bounds, t.foreground, 18)
-            if not self.disabled:
-                node.on_click = lambda _e=None, d=delta: self._move_month(d)
+                renderer, icon, target.bounds, t.disabled_text if self.disabled else t.foreground, 18)
+            _interactive(node, t, disabled=self.disabled,
+                         on_click=lambda _e=None, d=delta: self._move_month(d))
             return node
 
         header = LayoutNode.row(
@@ -73,16 +73,22 @@ class Calendar(Component):
             )
             selected = self.value == day
             is_today = (self.today or date.today()) == day
+            in_month = day.month == month
             focused = self.focused_date == day
             label=f"{day.strftime('%A')}, {day.strftime('%B')} {day.day:02d}, {day.year}"
+            day_fg = (
+                t.disabled_text if disabled
+                else (t.on_primary if selected else (t.primary if is_today else (t.foreground if in_month else t.muted)))
+            )
             button=LayoutNode.box(
-                width=34, height=34, radius=t.radius_small,
-                text=f"{day.day}", text_color=t.foreground,
+                width=34, height=34, radius=17,
+                text=f"{day.day}", text_color=day_fg,
                 font_size=t.type_body_medium,
+                font_weight="semibold" if (selected or is_today) else "normal",
                 text_align="center", text_vertical_align="center",
-                background=t.primary_soft if selected else None,
-                border_color=t.primary if is_today else None,
-                border_width=1 if is_today else 0,
+                background=t.primary if selected else None,
+                border_color=t.primary if (is_today and not selected) else None,
+                border_width=1.5 if (is_today and not selected) else 0,
                 accessibility_role="button", accessibility_label=label,
                 accessibility_value=day.isoformat(),
                 accessibility_selected=selected,
@@ -91,8 +97,8 @@ class Calendar(Component):
                 focus_ring_color=None if disabled else t.focus,
                 focus_ring_width=0 if disabled else 2,
             )
-            if not disabled:
-                button.on_click=lambda _e=None,d=day: self._select(d)
+            _interactive(button, t, disabled=disabled,
+                         on_click=lambda _e=None, d=day: self._select(d))
             def key_down(event=None,d=day):
                 from ._keys import _KEY_RIGHT,_KEY_LEFT,_KEY_UP,_KEY_DOWN,_KEY_PAGE_DOWN
                 code=getattr(getattr(event,"key",None),"keycode",None)
@@ -127,13 +133,14 @@ class Calendar(Component):
         footer=LayoutNode.row(LayoutNode.box(width=0,weight=1),today_button,
                               spacing=t.space_2,height=36)
         root=LayoutNode.column(header, weekdays, grid, footer, spacing=t.space_1,
-                               width=self.width, padding=Insets.all(t.space_2),
+                               width=self.width, padding=Insets.all(t.space_3),
                                background=t.surface, radius=t.radius_large,
                                border_color=t.outline_variant,border_width=1,
                                key=self.key, accessibility_role="grid",
                                accessibility_label="Calendar")
+        root.shadow_elevation = 1
         self._root=root
-        return root
+        return self.apply_modifier(root)
 
     def build(self):
         return self._build_month()
@@ -357,6 +364,149 @@ class FilePicker(Component):
         method(done,**kwargs)
 
 
+@dataclass
+class ColorPicker(Component):
+    value: int = 0xFF0088FF
+    swatches: Sequence[int] = (
+        0xFF0088FF, 0xFF5856D6, 0xFF34C759, 0xFFFF9500,
+        0xFFFF3B30, 0xFFAF52DE, 0xFF00C7BE, 0xFF1E293B,
+    )
+    on_change: Callable[[int], None] | None = None
+    title: str = "Color"
+
+    def build(self):
+        t = self.theme
+        nodes = []
+        for color in self.swatches:
+            selected = color == self.value
+            swatch = LayoutNode.box(
+                width=28, height=28, radius=14,
+                background=color,
+                border_color=t.foreground if selected else t.outline_variant,
+                border_width=2.5 if selected else 1,
+                accessibility_role="button",
+                accessibility_label=f"#{color & 0xFFFFFF:06X}",
+                accessibility_selected=selected,
+            )
+            def pick(_e=None, c=color):
+                self.value = c
+                for item, sw in zip(nodes, self.swatches):
+                    sel = sw == c
+                    item.border_color = t.foreground if sel else t.outline_variant
+                    item.border_width = 2.5 if sel else 1
+                    item.accessibility_selected = sel
+                hex_lbl.text = f"#{c & 0xFFFFFF:06X}"
+                if self.on_change:
+                    self.on_change(c)
+            swatch.on_click = pick
+            nodes.append(swatch)
+        hex_lbl = _text_node(
+            f"#{self.value & 0xFFFFFF:06X}",
+            color=t.muted, size=t.type_label_medium, weight="semibold", font=t.font, wrap=False,
+        )
+        header = _row(
+            _text_node(self.title, color=t.foreground, size=t.type_label_large, weight="semibold", font=t.font, wrap=False),
+            LayoutNode.box(width=0, height=1, weight=1),
+            hex_lbl,
+            spacing=t.space_2,
+        )
+        grid = LayoutNode.row(*nodes, spacing=t.space_2, flex_wrap=True, wrap_spacing=t.space_2)
+        root = LayoutNode.column(
+            header, grid,
+            spacing=t.space_2,
+            padding=Insets.all(t.space_3),
+            background=t.surface,
+            border_color=t.outline_variant,
+            border_width=1,
+            radius=t.radius_large,
+            key=self.key,
+            accessibility_role="group",
+            accessibility_label=self.title,
+        )
+        root.shadow_elevation = 1
+        return self.apply_modifier(root)
+
+
+@dataclass
+class TimePicker(Component):
+    hour: int = 9
+    minute: int = 30
+    on_change: Callable[[int, int], None] | None = None
+    title: str = "Time"
+
+    def build(self):
+        t = self.theme
+        h_text = _text_node(f"{self.hour:02d}", color=t.primary, size=t.type_headline_medium,
+                            weight="bold", font=t.font, align="center",
+                            padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_2),
+                            background=t.primary_soft, radius=t.radius_medium, wrap=False)
+        colon = _text_node(":", color=t.foreground, size=t.type_headline_medium,
+                           weight="bold", font=t.font, wrap=False)
+        m_text = _text_node(f"{self.minute:02d}", color=t.foreground, size=t.type_headline_medium,
+                            weight="bold", font=t.font, align="center",
+                            padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_2),
+                            background=t.surface_container, radius=t.radius_medium, wrap=False)
+        def bump_h(delta):
+            self.hour = (self.hour + delta) % 24
+            h_text.text = f"{self.hour:02d}"
+            if self.on_change:
+                self.on_change(self.hour, self.minute)
+        def bump_m(delta):
+            self.minute = (self.minute + delta) % 60
+            m_text.text = f"{self.minute:02d}"
+            if self.on_change:
+                self.on_change(self.hour, self.minute)
+        h_text.on_click = lambda _e=None: bump_h(1)
+        m_text.on_click = lambda _e=None: bump_m(5)
+        root = LayoutNode.column(
+            _text_node(self.title, color=t.muted, size=t.type_label_medium, weight="semibold", font=t.font, wrap=False),
+            _row(h_text, colon, m_text, spacing=t.space_2),
+            spacing=t.space_2,
+            padding=Insets.all(t.space_3),
+            background=t.surface,
+            border_color=t.outline_variant,
+            border_width=1,
+            radius=t.radius_large,
+            key=self.key,
+            accessibility_role="group",
+            accessibility_label=self.title,
+        )
+        root.shadow_elevation = 1
+        return self.apply_modifier(root)
+
+
+@dataclass
+class Timer(Component):
+    seconds: int = 90
+    title: str = "Timer"
+    icon: str = "activity"
+
+    def build(self):
+        t = self.theme
+        mins, secs = divmod(max(0, int(self.seconds)), 60)
+        hrs, mins = divmod(mins, 60)
+        formatted = f"{hrs:02d}:{mins:02d}:{secs:02d}" if hrs else f"{mins:02d}:{secs:02d}"
+        ic = LayoutNode.box(width=18, height=18, accessibility_hidden=True)
+        ic.paint_callback = lambda r, n: paint_lucide_icon(r, self.icon, n.bounds, t.primary, 16)
+        node = _row(
+            ic,
+            _text_node(formatted, color=t.foreground, size=t.type_title_medium,
+                       weight="semibold", font=t.font, wrap=False),
+            spacing=t.space_2,
+            padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_2),
+            background=t.surface,
+            border_color=t.outline_variant,
+            border_width=1,
+            radius=t.radius_pill,
+            key=self.key,
+            accessibility_role="timer",
+            accessibility_label=f"{self.title}: {formatted}",
+        )
+        node.shadow_elevation = 1
+        return self.apply_modifier(node)
+
+
+Countdown = Timer
 CalendarDay = component_type("CalendarDay","chip")
 CalendarHeader = component_type("CalendarHeader","row")
 DateRangePicker = component_type("DateRangePicker","field")
@@ -365,15 +515,9 @@ DateRangeField = component_type("DateRangeField","field")
 WeekPicker = component_type("WeekPicker","field")
 MonthPicker = component_type("MonthPicker","field")
 YearPicker = component_type("YearPicker","field")
-TimePicker = component_type("TimePicker","field")
 TimeInput = component_type("TimeInput","field")
-Countdown = component_type("Countdown","status")
-Timer = component_type("Timer","status")
 NumberPicker = component_type("NumberPicker","field")
 WheelPicker = component_type("WheelPicker","field")
-ColorPicker = component_type("ColorPicker","field")
-RatingBar = component_type("RatingBar","field")
-RatingIndicator = component_type("RatingIndicator","status")
 Dial = component_type("Dial","field")
 
-__all__=["Calendar","CalendarDay","CalendarHeader","ColorPicker","Countdown","DatePicker","DatePickerDialog","DateRangeField","DateRangePicker","Dial","FilePicker","MonthPicker","NumberPicker","RatingBar","RatingIndicator","TimeInput","TimePicker","Timer","WeekPicker","WheelPicker","YearPicker"]
+__all__=["Calendar","CalendarDay","CalendarHeader","ColorPicker","Countdown","DatePicker","DatePickerDialog","DateRangeField","DateRangePicker","Dial","FilePicker","MonthPicker","NumberPicker","TimeInput","TimePicker","Timer","WeekPicker","WheelPicker","YearPicker"]

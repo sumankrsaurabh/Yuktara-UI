@@ -165,7 +165,24 @@ class LayoutEngine:
             }
             if node.text_letter_spacing:
                 measure_options["letter_spacing"] = node.text_letter_spacing
-            layout = self.text_measurer.measure(node.text or "", font_config, **measure_options)
+            if not node.text_style_spans and not node.text_paragraph_styles:
+                cache = getattr(self, "_text_layout_cache", None)
+                if cache is None:
+                    cache = {}
+                    self._text_layout_cache = cache
+                t_key = (
+                    node.text or "", node.font_family, node.font_size, node.font_weight,
+                    round(text_max_width, 2) if isfinite(text_max_width) else text_max_width,
+                    node.text_wrap, node.text_line_height, node.text_max_lines, node.text_letter_spacing,
+                )
+                layout = cache.get(t_key)
+                if layout is None:
+                    layout = self.text_measurer.measure(node.text or "", font_config, **measure_options)
+                    if len(cache) > 1024:
+                        cache.clear()
+                    cache[t_key] = layout
+            else:
+                layout = self.text_measurer.measure(node.text or "", font_config, **measure_options)
             node.text_layout = layout
             content = Size(layout.width, layout.height)
             if layout.lines:
@@ -182,7 +199,9 @@ class LayoutEngine:
                     (resolved_height if resolved_height is not None else constraints.max_height)
                     - node.padding.vertical,
                 )
-                if caret_x - node.text_scroll_x > visible_width - 3:
+                if layout.width <= visible_width:
+                    node.text_scroll_x = 0.0
+                elif caret_x - node.text_scroll_x > visible_width - 3:
                     node.text_scroll_x = max(0.0, caret_x - visible_width + 3)
                 elif caret_x < node.text_scroll_x:
                     node.text_scroll_x = caret_x
