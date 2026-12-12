@@ -7,9 +7,32 @@ by default, and SDL3 provides the desktop window and input/event host. An
 experimental opt-in SDL3/OpenGL + Skia GPU renderer is available.
 
 > **Development status:** experimental native desktop framework, version
-> `3.3.0.dev0`. The compatibility import package is `yuktara_ui`; the concise public facade is `yuktara`.
+> `3.3.0.dev0`.
 
 ## Architecture
+
+All library Python packages live directly under `src/`, grouped by
+responsibility. Components, rendering, themes, and platform integrations each
+have their own Python package.
+
+```text
+src/
+  assets/          bundled fonts and icons
+  component/       public controls and component implementations
+  compose/         declarative UI runtime and composition state
+  core/            shared UI models and design rules
+  dependencies/    optional native dependency setup
+  integrations/    SDL3 windowing, events, and platform adapters
+  layout/          retained nodes, geometry, and layout algorithms
+  reactivity/      component state and reconciliation
+  rendering/       renderer backends and tree painting
+  text/            text measurement, shaping, and line breaking
+  themes/          semantic theme and color APIs
+```
+
+Import APIs directly from their owning packages, such as `component`,
+`layout`, `compose`, and `rendering`. There are no compatibility facade
+packages.
 
 The runtime pipeline is:
 
@@ -38,8 +61,50 @@ python -m pip install -e ".[dev]"
 Provision native dependencies:
 
 ```bash
-python -m yuktara_ui setup
+yuktara-ui setup
 ```
+
+Open the typography lab to inspect semantic text roles, wrapping, rich text,
+and text-field behavior with logical-pixel rulers:
+
+```bash
+python examples/text_ruler_gallery.py
+```
+
+Open the button lab to inspect variants, sizes, states, icon buttons, and
+floating action buttons:
+
+```bash
+python examples/button_ruler_gallery.py
+```
+
+`Button` is the shared text-button component. Set `style` to `filled`, `tinted`,
+`outlined`, `plain`, or `destructive` to change its appearance; `variant` remains
+available for compatibility with existing code.
+
+Themed components share `Component` configuration: `theme`, `key`, and a
+chainable Compose-style `modifier`. These shared options are keyword-only and
+apply consistently across component families:
+
+```python
+from component import Button
+from compose.modifier import Modifier
+
+Button(
+    "Continue",
+    modifier=Modifier().fill_max_width().padding(horizontal=16),
+)
+```
+
+Component-specific constructor options remain focused on content and behavior;
+layout, spacing, semantics, and visual adjustments belong in `Modifier`.
+
+Buttons use 36/44/52 logical-pixel visual heights for small, medium, and large
+sizes. Their hit targets follow `NativeTheme.minimum_touch_target` (48 by
+default); set `minimum_touch_target=44` on `Button` or `IconButton` for Apple
+platform sizing without changing other controls. Buttons also accept semantic
+color overrides, rounded/capsule shapes, custom content padding, and width
+constraints.
 
 For the runtime stack and baseline developer tools, install:
 
@@ -54,33 +119,25 @@ backend must be selected explicitly with `renderer_backend="opengl"`. See the
 implemented and what still needs an integration spike.
 
 Yuktara UI handles the native window, renderer, theme, and default monitor-based
-window size. A minimal text app is just:
+window size. A minimal text app uses the component and application packages:
 
 ```python
-from yuktara import *
+from component import Label, column
+from compose.application import run_app
 
-@screen
-def App():
-    return Column(
-        Text("Hello, World!", title),
-    )
+def app():
+    return column(Label("Hello, World!", role="title"))
 
-run_app(App)
+run_app(app)
 # Opt in to SDL3/OpenGL + Skia GPU rendering:
-# run_app(App, renderer_backend="opengl")
+# run_app(app, renderer_backend="opengl")
 ```
 
-The concise `yuktara` facade is ordinary Python: components are function calls,
-children are passed as arguments, and standard Python editors, formatters,
-type checkers and debuggers continue to work. `Text` accepts a named typography
-role as its optional second positional argument; `Button` accepts its click
-callback as the optional second positional argument; and `Card` accepts
-variadic children. The existing `yuktara_ui` imports remain supported.
-
-For shorter Jetpack Compose-style code, use the object-oriented Compose DSL:
+For Jetpack Compose-style code, use the object-oriented Compose DSL:
 
 ```python
-from yuktara_ui import Composable, UI, run_app
+from compose.application import run_app
+from compose.dsl import Composable, UI
 
 
 class Counter(Composable):
@@ -119,7 +176,7 @@ Yuktara Flow stores its data in `~/.yuktara/deskflow.json`.
 
 ```bash
 python -m pytest -q tests/native
-python -m compileall -q yuktara_ui examples scripts
+python -m compileall -q src examples scripts
 python -m build --wheel
 ```
 

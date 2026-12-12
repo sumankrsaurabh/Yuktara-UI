@@ -19,9 +19,11 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 sys.path.insert(0, str(EXAMPLES))
 
-from yuktara_ui import LayoutEngine, NativeTheme, Rect, Text, column  # noqa: E402
-from yuktara_ui.native.rendering import LayoutTreePainter  # noqa: E402
-from yuktara_ui.native.rendering.renderer import (  # noqa: E402
+from component import Text, column  # noqa: E402
+from core.theme import NativeTheme  # noqa: E402
+from layout import LayoutEngine, Rect  # noqa: E402
+from rendering import LayoutTreePainter  # noqa: E402
+from rendering import (  # noqa: E402
     RenderSize,
     SkiaRenderer,
 )

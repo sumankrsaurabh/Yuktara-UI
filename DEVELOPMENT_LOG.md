@@ -4,7 +4,7 @@
 >
 > **Recorded source baseline:** `main` — package version `3.3.0.dev0`; 3.4 development work is in progress.
 > **Last inventory review:** 2026-11-10
-> **Python import namespace:** `yuktara_ui`.
+> **Python import namespaces:** domain packages under `src/` (for example, `component`, `layout`, and `compose`).
 
 This register describes what is present in the source and its documented behavior. It does **not** claim that every SDL3, Skia, operating-system, or accessibility integration has been certified on every target machine. See [Known limitations and unfinished integration](#known-limitations-and-unfinished-integration).
 
@@ -14,7 +14,7 @@ Yuktara UI is a Python-first native desktop UI framework. Its application UI is 
 
 | Layer | Implemented responsibility |
 |---|---|
-| Public Python API | Native widgets, layout helpers, themes, runtime and document APIs exposed under `yuktara_ui`. |
+| Public Python API | Native widgets, layout helpers, themes, runtime and document APIs exposed by their owning domain packages. |
 | Layout engine | Backend-neutral measure/arrange, geometry, constraints, placement, scroll extents and hit testing. |
 | Retained UI tree | Layout nodes retain visual properties, callbacks, accessibility metadata and child relationships. |
 | Reactivity | State, component rebuilding, keyed reconciliation and scheduled updates. |
@@ -251,9 +251,9 @@ The semantic model and focus behavior are implemented in the framework. Native o
 ## 8. Dependency management, setup and developer experience
 
 - Package metadata and build configuration in `pyproject.toml`.
-- Distribution name: `yuktara-ui`; Python import package: `yuktara_ui`.
-- CLI entry point: `yuktara-ui` mapped to `yuktara_ui.cli:main`.
-- `python -m yuktara_ui setup` preflight setup command.
+- Distribution name: `yuktara-ui`; Python imports use the domain packages.
+- CLI entry point: `yuktara-ui` mapped to `dependencies.cli:main`.
+- `yuktara-ui setup` preflight setup command.
 - Automatic first-use provisioning for the native dependency path, with a user-writable cache.
 - Skia Python 144.1 native extra.
 - SDL3 3.4.20 native runtime provisioning documented for Windows, macOS and Linux.
@@ -403,7 +403,7 @@ The package version remains `3.3.0.dev0`; the following work is on `main` as unr
 
 - `.github/workflows/ci.yml` runs the existing native suite and Python compilation on Ubuntu, Windows and macOS with Python 3.10 through 3.15. Python 3.10 remains tested because it is the declared minimum, although it reached upstream end of life on 2026-10-01.
 - The workflow also builds and installs the wheel, verifies the installed package outside the source checkout, and measures package coverage.
-- `.github/workflows/native-integration.yml` runs on main-branch changes to platform, runtime, rendering, layout, dependency or smoke-test code, and can also be dispatched manually. Its Linux/Xvfb job installs SDL3 build prerequisites, provisions Skia/SDL3 through `python -m yuktara_ui setup`, opens a real SDL3 window and presents Skia frames.
+- `.github/workflows/native-integration.yml` runs on main-branch changes to platform, runtime, rendering, layout, dependency or smoke-test code, and can also be dispatched manually. Its Linux/Xvfb job installs SDL3 build prerequisites, provisions Skia/SDL3 through `yuktara-ui setup`, opens a real SDL3 window and presents Skia frames.
 - `scripts/native_runtime_smoke.py` is the bounded three-frame desktop smoke application.
 - The ordinary test matrix is backend-neutral by design. The separate Linux/Xvfb SDL3 + Skia live-window workflow has passed its window-open and frame-presentation steps; this is a smoke test, not cross-platform hardware certification.
 

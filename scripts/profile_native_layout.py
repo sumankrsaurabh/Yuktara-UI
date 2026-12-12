@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from scripts.benchmark_native import build_tree
-from yuktara_ui.native.layout import Constraints, LayoutEngine, Rect
+from layout import Constraints, LayoutEngine, Rect
 
 
 def profile_phase(function, iterations: int, top: int) -> dict:
@@ -111,7 +111,6 @@ def main() -> int:
             "cProfile overhead distorts absolute wall-clock timings.",
             "Warm-cache call attribution does not represent cold layout or invalidation costs.",
             "Use scripts/benchmark_native.py for unprofiled wall-clock timing.",
-            "Do not select Rust migration targets from profiler rank alone; verify end-to-end impact and semantic complexity.",
         ],
     }
     payload = json.dumps(result, indent=2)

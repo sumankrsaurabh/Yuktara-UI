@@ -9,10 +9,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from yuktara_ui.native import Label, column
-from yuktara_ui.native.compose.runtime import NativeRuntime
-from yuktara_ui.native.platform import SDL3Window
-from yuktara_ui.native.rendering.renderer import RenderSize, SkiaRenderer
+from component import Label, column
+from compose.runtime import NativeRuntime
+from integrations import SDL3Window
+from rendering import RenderSize, SkiaRenderer
 
 
 def main() -> None:

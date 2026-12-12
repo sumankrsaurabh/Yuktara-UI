@@ -29,7 +29,6 @@ native = ["skia-python==144.1"]
 platform = ["PySDL3>=0.9.12b1"]
 gpu = ["skia-python==144.1"]
 gpu-sdl3 = ["PySDL3>=0.9.12b1"]
-gpu-wgpu = ["wgpu>=0.20"]
 layout = ["kiwisolver>=1.4"]
 imaging = ["numpy>=1.26", "Pillow>=10"]
 shaping = ["uharfbuzz>=0.50", "freetype-py>=2.4", "fonttools>=4.50"]
@@ -42,9 +41,13 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.11",
 ]
-native-dev = ["nanobind>=2.4", "cibuildwheel>=2.20"]
 profiling = ["pyinstrument>=4.6", "pytest-benchmark>=4.0", "scalene>=2.4"]
 gallery = ["watchdog>=4.0"]
+icons = [
+    "simpleicons==7.21.0",
+    "fa6-icons==0.0.3",
+    "material-design-icons==0.1.5",
+]
 full = [
     "skia-python==144.1",
     "Pillow>=10",
@@ -60,22 +63,38 @@ full = [
 ]
 
 [project.scripts]
-yuktara-ui = "yuktara_ui.cli:main"
+yuktara-ui = "dependencies.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["yuktara_ui*", "yuktara*"]
+where = ["src"]
+include = [
+    "assets*",
+    "component*",
+    "compose*",
+    "core*",
+    "dependencies*",
+    "integrations*",
+    "layout*",
+    "reactivity*",
+    "rendering*",
+    "text*",
+    "themes*",
+]
+namespaces = false
+
+[tool.setuptools.package-dir]
+"" = "src"
 
 [tool.setuptools.package-data]
-yuktara_ui = [
-    "native/design_tokens.json",
-    "native/assets/fonts/*.otf",
-    "native/assets/fonts/OFL.txt",
-    "native/assets/icons/lucide/*.svg",
-    "native/assets/icons/lucide/LICENSE",
-    "native/assets/icons/lucide/NOTICE",
+assets = [
+    "fonts/*.otf",
+    "fonts/OFL.txt",
+    "icons/lucide/*.svg",
+    "icons/lucide/LICENSE",
+    "icons/lucide/NOTICE",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+pythonpath = ["src"]

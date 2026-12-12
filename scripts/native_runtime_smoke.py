@@ -1,7 +1,7 @@
 """Short real-window smoke test for the SDL3 + Skia runtime.
 
 Run under a desktop session or a virtual X11 display after:
-    python -m yuktara_ui setup
+    yuktara-ui setup
 """
 
 from pathlib import Path
@@ -11,9 +11,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from yuktara_ui.native import Button, Label, NativeRuntime, RenderSize, SkiaRenderer, TextField, column
-from yuktara_ui.native.platform import SDL3Window
-from yuktara_ui.native.platform.skia_bridge import renderer_frame
+from component import Button, Label, TextField, column
+from compose.runtime import NativeRuntime
+from integrations import SDL3Window
+from integrations import renderer_frame
+from rendering import RenderSize, SkiaRenderer
 
 
 def main() -> None:

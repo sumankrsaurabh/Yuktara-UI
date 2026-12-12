@@ -18,7 +18,7 @@ import time
 import tracemalloc
 from pathlib import Path
 
-from yuktara_ui.native.layout import LayoutEngine, LayoutNode, Rect
+from layout import LayoutEngine, LayoutNode, Rect
 
 
 def build_tree(rows: int) -> LayoutNode:

@@ -59,14 +59,27 @@ unreleased.
 
 ### Design system and components
 
+- Split 75 renderable component implementations into individual modules while
+  retaining imports from the existing component-family modules. All widgets
+  share the `Component` base for theme, key and Compose-style modifier handling;
+  these shared constructor options are keyword-only.
+- Consolidated `TextArea` and `SecureField` into `component.text_field`,
+  absorbed slider-only support into `slider.py`, removed the private
+  `_keycodes.py` alias, and centralized common component validation and helpers.
+  Import text controls through `component` or `component.text_input`.
 - Added the Yuktara Clarity design language (`docs/yuktara-clarity-design-language.md`).
 - Expanded `NativeTheme` with semantic secondary/tertiary, on-surface,
   surface-container, outline and inverse roles, shape and spacing scales,
   typography roles, control metrics, elevation values and an independent dark
   palette, keeping existing token names.
-- Added `Button` variants and sizes, `IconButton`, `Surface`,
-  `FloatingActionButton`, `Chip`, `Avatar`, `ListTile`, `AppBar` and `Alert`;
-  `Card` gained outlined, filled, flat and elevated variants.
+- Added `Button` variants and sizes, `IconButton`, `ToggleButton`,
+  `SplitButton`, `Surface`, `FloatingActionButton`, `Chip`, `Avatar`, `ListTile`,
+  `AppBar` and `Alert`; `Card` gained outlined, filled, flat and elevated
+  variants. Buttons share light/dark styling, interaction states,
+  leading/trailing icons, loading and disabled treatments. Extended FABs allow
+  an optional icon, and split buttons expose an independent menu action.
+- Updated `examples/button_ruler_gallery.py` to showcase the button hierarchy,
+  sizes, icon placements, toggles, split actions and floating actions.
 - Added `examples/native/design_system_gallery.py`.
 
 ### Accessibility
@@ -85,7 +98,11 @@ unreleased.
   `text_input`, `dropdown`, `containers`, `adaptive`, `navigation`, `panes`,
   `data_views`, `pickers`). `widgets.core` and `widgets.advanced` remain as
   compatibility re-exports; widget classes now report their new defining
-  module in `__module__`. The largest widget module is now about 510 lines.
+  module in `__module__`. The largest widget module was about 510 lines at that
+  stage.
+- Subsequently re-consolidated 41 widget modules into 10 component-family
+  modules, reducing `src/component` from 105 to 60 Python files while
+  preserving legacy `component.<widget>` import paths.
 - The native integration workflow now triggers on any change under
   `yuktara_ui`.
 

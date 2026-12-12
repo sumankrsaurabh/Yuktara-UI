@@ -20,9 +20,9 @@ import sys
 import time
 from pathlib import Path
 
-from yuktara_ui.native.compose.state import composable, mutable_state_of
-from yuktara_ui.native.layout import LayoutNode
-from yuktara_ui.native.runtime import NativeRuntime
+from compose.state import composable, mutable_state_of
+from layout import LayoutNode
+from compose.runtime import NativeRuntime
 
 
 class NullRenderer:
