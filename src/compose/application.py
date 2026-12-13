@@ -36,6 +36,10 @@ def run_app(
     theme: NativeTheme | None = None,
     width: int | None = None,
     height: int | None = None,
+    borderless: bool = False,
+    icon_path: str | None = None,
+    title_bar_mode: str = "auto",
+    title_bar_dark: bool | None = None,
     renderer_backend: str = "cpu",
 ) -> None:
     """Create and run a native window for a composable screen.
@@ -59,6 +63,10 @@ def run_app(
         width=resolved_width,
         height=resolved_height,
         theme=theme or NativeTheme(),
+        borderless=borderless,
         renderer_backend=renderer_backend,
+        icon_path=icon_path,
+        title_bar_mode=title_bar_mode,
+        title_bar_dark=title_bar_dark,
     )
     app.run(screen)

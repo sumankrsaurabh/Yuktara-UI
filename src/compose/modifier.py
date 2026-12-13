@@ -102,16 +102,63 @@ class Modifier:
         return self._then(apply)
 
     # --- Drawing & Shape ---
-    def background(self, color: int, radius: float = 0.0) -> Modifier:
-        return self._then(lambda n, _t: _set(n, background=color, radius=float(radius)))
-
-    def border(self, width: float, color: int, radius: float = 0.0) -> Modifier:
+    def background(
+        self, color: int, radius: float | tuple[float, float, float, float] = 0.0
+    ) -> Modifier:
+        scalar, corners = _corner_radius(radius)
         return self._then(
-            lambda n, _t: _set(n, border_width=float(width), border_color=color, radius=float(radius))
+            lambda n, _t: _set(n, background=color, radius=scalar, corner_radii=corners)
         )
 
-    def clip(self, radius: float = 0.0) -> Modifier:
-        return self._then(lambda n, _t: _set(n, text_clip=True, radius=float(radius)))
+    def border(
+        self,
+        width: float,
+        color: int,
+        radius: float | tuple[float, float, float, float] = 0.0,
+    ) -> Modifier:
+        scalar, corners = _corner_radius(radius)
+        return self._then(
+            lambda n, _t: _set(
+                n,
+                border_width=float(width),
+                border_color=color,
+                radius=scalar,
+                corner_radii=corners,
+            )
+        )
+
+    def clip(self, radius: float | tuple[float, float, float, float] = 0.0) -> Modifier:
+        scalar, corners = _corner_radius(radius)
+        return self._then(
+            lambda n, _t: _set(
+                n,
+                text_clip=True,
+                clip_children=True,
+                radius=scalar,
+                corner_radii=corners,
+            )
+        )
+
+    def corner_radius(
+        self,
+        top_left: float | tuple[float, float, float, float],
+        top_right: float | None = None,
+        bottom_right: float | None = None,
+        bottom_left: float | None = None,
+    ) -> Modifier:
+        """Set radii in top-left, top-right, bottom-right, bottom-left order."""
+        if isinstance(top_left, (tuple, list)):
+            if any(value is not None for value in (top_right, bottom_right, bottom_left)):
+                raise ValueError("Pass either one four-corner tuple or four radius values")
+            value = top_left
+        elif all(value is None for value in (top_right, bottom_right, bottom_left)):
+            value = top_left
+        elif all(value is not None for value in (top_right, bottom_right, bottom_left)):
+            value = (top_left, top_right, bottom_right, bottom_left)
+        else:
+            raise ValueError("Provide either one radius or all four corner radii")
+        scalar, corners = _corner_radius(value)
+        return self._then(lambda n, _t: _set(n, radius=scalar, corner_radii=corners))
 
     # --- Visual effects ---
     def opacity(self, value: float) -> Modifier:
@@ -204,6 +251,18 @@ def _effect_number(value: float, name: str) -> float:
     if not isfinite(result) or result < 0:
         raise ValueError(f"{name} must be finite and non-negative")
     return result
+
+
+def _corner_radius(
+    value: float | tuple[float, float, float, float],
+) -> tuple[float, tuple[float, float, float, float] | None]:
+    if isinstance(value, (tuple, list)):
+        if len(value) != 4:
+            raise ValueError("corner radius must contain top-left, top-right, bottom-right, bottom-left")
+        values = tuple(_effect_number(item, "corner radius") for item in value)
+        return max(values), values
+    resolved = _effect_number(value, "corner radius")
+    return resolved, None
 
 
 def _dimension(value: float | str, name: str) -> float | str:

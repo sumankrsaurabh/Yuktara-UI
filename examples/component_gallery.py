@@ -30,7 +30,6 @@ from component import (
     BottomSheet,
     Breadcrumbs,
     Button,
-    ButtonGroup,
     Calendar,
     CandlestickChart,
     Card,
@@ -108,7 +107,7 @@ from component.catalog import CatalogComponent
 from compose.runtime import NativeRuntime
 from core.theme import NativeTheme
 from integrations import SDL3Window, renderer_frame
-from layout import Alignment, Insets, LayoutNode
+from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
 from rendering import RenderSize, SkiaRenderer
 
 WINDOW_WIDTH, WINDOW_HEIGHT = 1440, 960
@@ -119,6 +118,7 @@ INK = _DEFAULT_THEME.foreground
 MUTED = _DEFAULT_THEME.muted
 ACCENT = _DEFAULT_THEME.primary
 OUTLINE = _DEFAULT_THEME.outline_variant
+LOGO_SVG = (PROJECT_ROOT / "src" / "assets" / "logos" / "company-logo.svg").read_text(encoding="utf-8")
 
 
 def _text(
@@ -137,6 +137,55 @@ def _text(
         wrap=False,
         theme=theme,
     ).build()
+
+
+def _company_logo(width: float = 42, height: float = 38) -> LayoutNode:
+    node = LayoutNode.box(
+        width=width,
+        height=height,
+        accessibility_role="image",
+        accessibility_label="Yuktara Technologies",
+        accessibility_hidden=False,
+    )
+    node.paint_callback = lambda renderer, target: renderer.draw_svg(
+        LOGO_SVG,
+        target.bounds.x,
+        target.bounds.y,
+        target.bounds.width,
+        target.bounds.height,
+        color=0xFF635BFF,
+    )
+    return node
+
+
+def _company_brand(theme: NativeTheme) -> LayoutNode:
+    wordmark = LayoutNode.column(
+        Text(
+            "YUKTARA",
+            role="label",
+            color=theme.foreground,
+            weight="bold",
+            wrap=False,
+            theme=theme,
+        ).build(),
+        Text(
+            "TECHNOLOGIES",
+            role="caption",
+            color=theme.muted,
+            weight="semibold",
+            wrap=False,
+            theme=theme,
+        ).build(),
+        spacing=0,
+    )
+    return LayoutNode.row(
+        _company_logo(),
+        wordmark,
+        spacing=8,
+        cross_align=Alignment.CENTER,
+        accessibility_role="toolbar",
+        accessibility_label="Yuktara Technologies",
+    )
 
 
 # This inventory follows the 20-category Compose-inspired roadmap. Specialized
@@ -240,6 +289,11 @@ def _component_preview(name: str, theme: NativeTheme = _DEFAULT_THEME) -> Layout
 
     args = []
     kwargs = {"theme": theme}
+    if name == "LoadingButton":
+        kwargs["width"] = 72
+    if name in {"SegmentedControl", "SegmentedButton"}:
+        kwargs["options"] = ("First", "Second")
+        kwargs["value"] = "Second"
     sig = inspect.signature(kind)
     for parameter in sig.parameters.values():
         if parameter.name == "theme":
@@ -281,7 +335,13 @@ def _inventory_panel(title: str, names: tuple[str, ...], theme: NativeTheme = _D
         previews.append(
             LayoutNode.column(
                 _text(name, role="label", theme=theme),
-                _component_preview(name, theme=theme),
+                LayoutNode.row(
+                    _component_preview(name, theme=theme),
+                    width=212,
+                    height=112,
+                    main_align=MainAxisAlignment.CENTER,
+                    cross_align=Alignment.CENTER,
+                ),
                 spacing=7,
                 padding=Insets.all(10),
                 width=232,
@@ -311,6 +371,7 @@ def build_component_gallery(
     theme: NativeTheme | None = None,
     *,
     initial_page: str = "Overview",
+    window=None,
 ) -> LayoutNode:
     """Build the interactive multi-page YUKTARA UI Component Studio app."""
     t = theme or NativeTheme()
@@ -538,9 +599,21 @@ def build_component_gallery(
                         IconButton("bell", "Alerts", variant="glass", on_click=lambda _e=None: update_feedback("Glass IconButton clicked."), theme=cur_t).build(),
                         IconButton("check", "Pin", variant="outlined", on_selected_change=lambda v: update_feedback(f"IconButton pinned: {v}"), theme=cur_t).build(),
                         FloatingActionButton("Add", icon="plus", size="regular", on_click=lambda _e=None: _show_toast("Created new item"), theme=cur_t).build(),
-                        SplitButton("Save", on_click=lambda _e=None: _show_toast("Saved."), theme=cur_t).build(),
+                        SplitButton(
+                            "Save",
+                            icon="save",
+                            variant="primary",
+                            on_click=lambda _e=None: _show_toast("Saved."),
+                            on_menu_click=lambda _e=None: update_feedback("Save options opened."),
+                            menu_items=(
+                                ("Save a Copy", lambda _e=None: update_feedback("Saved a copy.")),
+                                ("Export as PDF", lambda _e=None: update_feedback("Exported as PDF.")),
+                                ("Export as PNG", lambda _e=None: update_feedback("Exported as PNG.")),
+                            ),
+                            theme=cur_t,
+                        ).build(),
                         ToggleButton("Pin", selected=True, on_change=lambda v: update_feedback(f"Pinned: {v}"), theme=cur_t).build(),
-                        ButtonGroup(buttons=(Button("Day", variant="ghost", theme=cur_t), Button("Week", variant="primary", theme=cur_t)), connected=True, theme=cur_t).build(),
+                        SegmentedControl(("Day", "Week"), value="Week", on_change=lambda value: update_feedback(f"Range: {value}"), theme=cur_t).build(),
                         spacing=10, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
                     ),
                     theme=cur_t,
@@ -805,6 +878,8 @@ def build_component_gallery(
 
         def _switch_theme(mode: str) -> None:
             next_theme = NativeTheme.dark() if mode == "dark" else NativeTheme.light()
+            if window is not None:
+                window.configure_native_title_bar(dark=mode == "dark")
             _build_with_theme(next_theme, current_page[0])
 
         search_bar = SearchBar(
@@ -827,7 +902,7 @@ def build_component_gallery(
                 NavigationItem("All Components", icon="search", badge=len(CATEGORIES)),
             ),
             selected=current_page[0],
-            title="LIBRARY",
+            title="YUKTARA",
             width=248,
             header=search_bar,
             on_select=lambda item: _navigate(item.label),
@@ -842,12 +917,14 @@ def build_component_gallery(
         ).build()
 
         header = AppBar(
-            "YUKTARA UI · Component Studio",
+            "Component Studio",
+            leading=_company_brand(cur_t),
             actions=(
                 Button("Command Palette", variant="glass", size="small", icon="search", on_click=lambda _e=None: _open_spotlight(), theme=cur_t).build(),
                 theme_switch,
                 Badge(f"{len(_API_COMPONENT_NAMES)} exports", variant="primary", theme=cur_t),
             ),
+            prominent=True,
             glass=False,
             theme=cur_t,
         ).build()
@@ -877,7 +954,11 @@ def build_component_gallery(
 
         _navigate(current_page[0])
         app_container.background = cur_t.background
-        app_container.children = [header, body, status_bar]
+        app_container.children = [
+            header,
+            body,
+            status_bar,
+        ]
 
     _build_with_theme(t, initial_page)
     return app_container
@@ -898,11 +979,15 @@ class ComponentGallery:
 
 def main() -> None:
     renderer = SkiaRenderer(RenderSize(WINDOW_WIDTH, WINDOW_HEIGHT))
+    icon_path = PROJECT_ROOT / "src" / "assets" / "logos" / "company-logo.ico"
     window = SDL3Window(
-        "YUKTARA UI — Component Gallery",
+        "YUKTARA Technologies",
         resizable=True,
+        icon_path=str(icon_path),
+        title_bar_mode="mica",
+        title_bar_dark=True,
     )
-    root = build_component_gallery()
+    root = build_component_gallery(window=window)
     runtime = NativeRuntime(lambda: root, renderer, WINDOW_WIDTH, WINDOW_HEIGHT)
     skia = renderer._module()
     window.run_runtime(runtime, lambda _app: renderer_frame(renderer, skia_module=skia))

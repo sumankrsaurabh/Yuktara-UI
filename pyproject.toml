@@ -92,6 +92,9 @@ assets = [
     "icons/lucide/*.svg",
     "icons/lucide/LICENSE",
     "icons/lucide/NOTICE",
+    "logos/*.svg",
+    "logos/*.png",
+    "logos/*.ico",
 ]
 
 [tool.pytest.ini_options]

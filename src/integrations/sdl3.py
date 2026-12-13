@@ -20,6 +20,7 @@ from typing import Callable, Sequence
 
 SDL_INIT_VIDEO = 0x00000020
 SDL_WINDOW_RESIZABLE = 0x00000020
+SDL_WINDOW_BORDERLESS = 0x00000010
 SDL_WINDOW_HIGH_PIXEL_DENSITY = 0x00002000
 SDL_WINDOW_OPENGL = 0x00000002
 SDL_TEXTUREACCESS_STREAMING = 1
@@ -176,6 +177,7 @@ class SDL3Window:
             height: int = 720,
             *,
             resizable: bool = True,
+            borderless: bool = False,
             high_dpi: bool = True,
             min_width: int = 320,
             min_height: int = 240,
@@ -183,6 +185,9 @@ class SDL3Window:
             vsync: int = 1,
             library_path: str | None = None,
             gpu_backend: str = "cpu",
+            icon_path: str | None = None,
+            title_bar_mode: str = "auto",
+            title_bar_dark: bool | None = None,
     ) -> None:
         for name, value in (("width", width), ("height", height),
                             ("min_width", min_width), ("min_height", min_height)):
@@ -194,6 +199,8 @@ class SDL3Window:
             raise ValueError("minimum window dimensions must both be zero or positive")
         if not isinstance(resizable, bool):
             raise TypeError("resizable must be a boolean")
+        if not isinstance(borderless, bool):
+            raise TypeError("borderless must be a boolean")
         if not isinstance(high_dpi, bool) or not isinstance(preserve_aspect, bool):
             raise TypeError("high_dpi and preserve_aspect must be booleans")
         if isinstance(vsync, bool) or not isinstance(vsync, int):
@@ -202,10 +209,19 @@ class SDL3Window:
             raise ValueError("vsync must be -1 (adaptive), 0 (off), or a positive interval")
         if not isinstance(gpu_backend, str) or gpu_backend not in {"cpu", "opengl"}:
             raise ValueError("gpu_backend must be 'cpu' or 'opengl'.")
+        if icon_path is not None and not isinstance(icon_path, str):
+            raise TypeError("icon_path must be a string or None")
+        if not isinstance(title_bar_mode, str):
+            raise TypeError("title_bar_mode must be a string")
+        if title_bar_mode not in {"auto", "mica", "acrylic", "transparent", "none"}:
+            raise ValueError("title_bar_mode must be auto, mica, acrylic, transparent, or none")
+        if title_bar_dark is not None and not isinstance(title_bar_dark, bool):
+            raise TypeError("title_bar_dark must be a bool or None")
         self.title = title
         self.width = width
         self.height = height
         self.resizable = resizable
+        self.borderless = borderless
         self.high_dpi = high_dpi
         self.min_width = min_width
         self.min_height = min_height
@@ -219,6 +235,9 @@ class SDL3Window:
         self.letterbox_color = (0, 0, 0, 255)
         self.library_path = library_path
         self.gpu_backend = gpu_backend
+        self.icon_path = icon_path
+        self.title_bar_mode = title_bar_mode
+        self.title_bar_dark = title_bar_dark
         self._coordinate_scale = 1.0
         self._pixel_density = 1.0
         self._display_scale = 1.0
@@ -294,6 +313,102 @@ class SDL3Window:
         )
         set_hook(native_callback, None)
         self._windows_message_hook = callback
+
+    def _apply_windows_native_title_bar(self) -> None:
+        """Apply native Windows title-bar icon and DWM backdrop customization."""
+        window_handle = self._get_windows_handle()
+        if not window_handle:
+            return
+
+        if self.icon_path:
+            try:
+                user32 = ctypes.windll.user32
+                load_image = user32.LoadImageW
+                load_image.restype = ctypes.c_void_p
+                load_image.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_wchar_p,
+                    ctypes.c_uint,
+                    ctypes.c_int,
+                    ctypes.c_int,
+                    ctypes.c_uint,
+                ]
+                icon = load_image(
+                    None,
+                    self.icon_path,
+                    1,
+                    256,
+                    256,
+                    0x00000010,
+                )
+                if icon:
+                    send_message = user32.SendMessageW
+                    send_message.restype = ctypes.c_ssize_t
+                    send_message.argtypes = [
+                        ctypes.c_void_p,
+                        ctypes.c_uint,
+                        ctypes.c_size_t,
+                        ctypes.c_ssize_t,
+                    ]
+                    send_message(int(window_handle), 0x0080, 1, int(icon))
+                    send_message(int(window_handle), 0x0080, 0, int(icon))
+            except (AttributeError, OSError, ValueError):
+                pass
+
+        try:
+            dwm = ctypes.windll.dwmapi
+            set_attribute = dwm.DwmSetWindowAttribute
+            set_attribute.restype = ctypes.c_long
+            set_attribute.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_uint,
+                ctypes.c_void_p,
+                ctypes.c_uint,
+            ]
+
+            if self.title_bar_dark is not None:
+                dark = ctypes.c_int(1 if self.title_bar_dark else 0)
+                set_attribute(
+                    int(window_handle),
+                    20,
+                    ctypes.byref(dark),
+                    ctypes.sizeof(dark),
+                )
+
+            backdrop_values = {
+                "auto": 0,
+                "mica": 2,
+                "acrylic": 1,
+                "transparent": 1,
+                "none": 4,
+            }
+            if self.title_bar_mode != "auto":
+                backdrop = ctypes.c_int(backdrop_values[self.title_bar_mode])
+                set_attribute(
+                    int(window_handle),
+                    38,
+                    ctypes.byref(backdrop),
+                    ctypes.sizeof(backdrop),
+                )
+
+            if self.title_bar_mode == "transparent":
+                caption = ctypes.c_uint(0x00000000)
+                set_attribute(
+                    int(window_handle),
+                    35,
+                    ctypes.byref(caption),
+                    ctypes.sizeof(caption),
+                )
+            elif self.title_bar_mode == "none":
+                caption = ctypes.c_uint(0x00000000)
+                set_attribute(
+                    int(window_handle),
+                    35,
+                    ctypes.byref(caption),
+                    ctypes.sizeof(caption),
+                )
+        except (AttributeError, OSError):
+            pass
 
     def _get_windows_handle(self):
         properties = self._bind(
@@ -433,6 +548,8 @@ class SDL3Window:
                 [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint64],
             )
             flags = SDL_WINDOW_RESIZABLE if self.resizable else 0
+            if self.borderless:
+                flags |= SDL_WINDOW_BORDERLESS
             if self.high_dpi:
                 flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY
             if self.gpu_backend == "opengl":
@@ -442,6 +559,8 @@ class SDL3Window:
             )
             if not self._window:
                 raise SDL3Error(f"SDL_CreateWindow failed: {self._error()}")
+            if sys.platform == "win32":
+                self._apply_windows_native_title_bar()
 
             try:
                 pixel_density = float(self._bind(
@@ -1295,6 +1414,73 @@ class SDL3Window:
                                 release_gpu()
                     finally:
                         self.close()
+
+    def configure_native_title_bar(
+        self,
+        *,
+        mode: str | None = None,
+        dark: bool | None = None,
+    ) -> None:
+        """Update native Windows title-bar appearance on the opening thread."""
+        self._require_open_thread()
+        if mode is not None:
+            if mode not in {"auto", "mica", "acrylic", "transparent", "none"}:
+                raise ValueError("unsupported title-bar mode")
+            self.title_bar_mode = mode
+        if dark is not None:
+            self.title_bar_dark = dark
+        if sys.platform == "win32":
+            self._apply_windows_native_title_bar()
+
+    def start_window_drag(self) -> None:
+        """Start a native window drag from a custom title-bar node."""
+        self._require_open_thread()
+        if sys.platform == "win32":
+            window_handle = self._get_windows_handle()
+            if not window_handle:
+                raise SDL3Error("SDL did not provide the native Windows window handle.")
+            user32 = ctypes.windll.user32
+            if hasattr(user32, "ReleaseCapture"):
+                user32.ReleaseCapture()
+            send_message = getattr(user32, "SendMessageW", None)
+            if send_message is not None:
+                send_message(int(window_handle), 0x00A1, 2, 0)
+            return
+        try:
+            started = self._bind(
+                "SDL_StartWindowDrag", ctypes.c_bool, [ctypes.c_void_p]
+            )(self._window)
+        except AttributeError:
+            raise SDL3Error("This SDL3 build does not support native window dragging.")
+        if not started:
+            raise SDL3Error(f"SDL could not start window drag: {self._error()}")
+
+    def minimize(self) -> None:
+        self._require_open_thread()
+        if not self._bind("SDL_MinimizeWindow", ctypes.c_bool, [ctypes.c_void_p])(self._window):
+            raise SDL3Error(f"SDL could not minimize the window: {self._error()}")
+
+    def toggle_maximize(self) -> None:
+        self._require_open_thread()
+        is_maximized = self._bind(
+            "SDL_GetWindowFlags", ctypes.c_uint64, [ctypes.c_void_p]
+        )(self._window) & 0x00000080
+        operation = "SDL_RestoreWindow" if is_maximized else "SDL_MaximizeWindow"
+        if not self._bind(operation, ctypes.c_bool, [ctypes.c_void_p])(self._window):
+            raise SDL3Error(f"SDL could not toggle window size: {self._error()}")
+
+    def request_close(self) -> None:
+        self._require_open_thread()
+        event = (ctypes.c_uint32 * 16)(0x100)
+        pushed = self._bind("SDL_PushEvent", ctypes.c_bool, [ctypes.c_void_p])
+        if not pushed(ctypes.cast(event, ctypes.c_void_p)):
+            raise SDL3Error(f"SDL could not request window close: {self._error()}")
+
+    def _require_open_thread(self) -> None:
+        if not self._opened or self._window is None:
+            raise SDL3Error("Open the SDL3 window before using it.")
+        if self._thread_id is not None and threading.get_ident() != self._thread_id:
+            raise SDL3Error("This SDL3 window operation must run on the opening thread.")
 
     def close(self) -> None:
         if self._closed:

@@ -95,7 +95,7 @@ class NativeRuntime:
     })
     MOTION_OPACITY = {
         "idle": 1.0,
-        "hover": 0.96,
+        "hover": 1.0,
         "pressed": 0.86,
         "focused": 1.0,
     }
@@ -729,6 +729,10 @@ class NativeRuntime:
                 EventType.POINTER_UP, EventType.POINTER_CANCEL, EventType.POINTER_WHEEL
             }
             should_render = should_render or (
+                event.type == EventType.POINTER_MOTION
+                and result.previous_hover is not result.current_hover
+            )
+            should_render = should_render or (
                 event.type == EventType.POINTER_MOTION and
                 (pointer.source == "touch" or self.dispatcher.has_capture)
             )
@@ -917,6 +921,10 @@ class DesktopApp:
     height: int = 800
     theme: NativeTheme = field(default_factory=NativeTheme)
     resizable: bool = True
+    borderless: bool = False
+    icon_path: str | None = None
+    title_bar_mode: str = "auto"
+    title_bar_dark: bool | None = None
     renderer_backend: str = "cpu"
     overlays: OverlayManager = field(default_factory=OverlayManager, init=False)
     window: object | None = field(default=None, init=False, repr=False)
@@ -932,6 +940,16 @@ class DesktopApp:
             raise TypeError("theme must be a NativeTheme instance")
         if not isinstance(self.resizable, bool):
             raise TypeError("resizable must be a boolean")
+        if not isinstance(self.borderless, bool):
+            raise TypeError("borderless must be a boolean")
+        if self.icon_path is not None and not isinstance(self.icon_path, str):
+            raise TypeError("icon_path must be a string or None")
+        if not isinstance(self.title_bar_mode, str):
+            raise TypeError("title_bar_mode must be a string")
+        if self.title_bar_mode not in {"auto", "mica", "acrylic", "transparent", "none"}:
+            raise ValueError("title_bar_mode must be auto, mica, acrylic, transparent, or none")
+        if self.title_bar_dark is not None and not isinstance(self.title_bar_dark, bool):
+            raise TypeError("title_bar_dark must be a bool or None")
         if not isinstance(self.renderer_backend, str) or self.renderer_backend not in {
             "cpu", "opengl"
         }:
@@ -956,7 +974,11 @@ class DesktopApp:
             width=self.width,
             height=self.height,
             resizable=self.resizable,
+            borderless=self.borderless,
             gpu_backend=self.renderer_backend,
+            icon_path=self.icon_path,
+            title_bar_mode=self.title_bar_mode,
+            title_bar_dark=self.title_bar_dark,
         )
         background = self.theme.background
         self.window.letterbox_color = (

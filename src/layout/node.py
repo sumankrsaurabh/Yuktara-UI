@@ -61,6 +61,7 @@ class LayoutNode:
     intrinsic_size: Size = field(default_factory=Size)
     background: Optional[object] = None
     radius: float = TOKEN_SHAPE_MD
+    corner_radii: tuple[float, float, float, float] | None = None
     opacity: float = 1.0
     focus_ring_color: object = TOKEN_COLOR_LIGHT_FOCUS
     focus_ring_width: float = 2.0
@@ -238,6 +239,15 @@ class LayoutNode:
             self.padding = Insets.all(float(self.padding))
         elif not isinstance(self.padding, Insets):
             raise TypeError("padding must be an Insets value or a non-negative number")
+
+        if self.corner_radii is not None:
+            if not isinstance(self.corner_radii, (tuple, list)) or len(self.corner_radii) != 4:
+                raise ValueError("corner_radii must contain top-left, top-right, bottom-right, bottom-left")
+            values = tuple(self.corner_radii)
+            if any(not _is_finite_number(value) for value in values):
+                raise ValueError("corner_radii values must be finite and non-negative")
+            self.corner_radii = tuple(float(value) for value in values)
+            self.radius = max(self.corner_radii)
 
         for name in (
             "spacing", "weight", "radius", "border_width", "focus_ring_width",

@@ -24,6 +24,19 @@ def _finite_number(value: float, name: str) -> float:
     return result
 
 
+def _radius_values(value) -> tuple[float, float, float, float]:
+    if isinstance(value, (tuple, list)):
+        if len(value) != 4:
+            raise ValueError("radius must be one value or four corner values")
+        result = tuple(_finite_number(item, "radius") for item in value)
+    else:
+        scalar = _finite_number(value, "radius")
+        result = (scalar, scalar, scalar, scalar)
+    if any(radius < 0 for radius in result):
+        raise ValueError("corner radii cannot be negative")
+    return result
+
+
 
 def _superellipse_path(skia, rect, radius: float, *, segments: int = 24):
     """Legacy sampled superellipse helper retained for private import compatibility.
@@ -392,25 +405,27 @@ class SkiaRenderer:
         height: float,
         color: int,
         *,
-        radius: float = 0.0,
+        radius: float | tuple[float, float, float, float] = 0.0,
     ) -> None:
         x = _finite_number(x, "x")
         y = _finite_number(y, "y")
         width = _finite_number(width, "width")
         height = _finite_number(height, "height")
-        radius = _finite_number(radius, "radius")
-        if width < 0 or height < 0 or radius < 0:
+        radii = _radius_values(radius)
+        if width < 0 or height < 0:
             raise ValueError("Rectangle dimensions and radius cannot be negative.")
         if width == 0 or height == 0:
             return
         x, y, width, height = self._snap_rect(x, y, width, height)
-        radius = self._pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
+        radii = tuple(
+            self._pixel_snap(value, min(self.size.scale, self.size.scale_y or self.size.scale))
+            for value in radii
+        )
         skia = self._module()
         paint = skia.Paint(AntiAlias=True, Color=color)
         rect = skia.Rect.MakeXYWH(x, y, width, height)
-        if radius:
-            clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped_radius), paint)
+        if any(radii):
+            self._canvas.drawPath(_continuous_corner_path(skia, rect, radii), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -730,7 +745,7 @@ class SkiaRenderer:
         color: int,
         *,
         stroke_width: float = 1.0,
-        radius: float = 0.0,
+        radius: float | tuple[float, float, float, float] = 0.0,
     ) -> None:
         """Draw an outlined rectangle without affecting the filled-rect API."""
         x = _finite_number(x, "x")
@@ -738,8 +753,8 @@ class SkiaRenderer:
         width = _finite_number(width, "width")
         height = _finite_number(height, "height")
         stroke_width = _finite_number(stroke_width, "stroke_width")
-        radius = _finite_number(radius, "radius")
-        if width < 0 or height < 0 or radius < 0 or stroke_width <= 0:
+        radii = _radius_values(radius)
+        if width < 0 or height < 0 or stroke_width <= 0:
             raise ValueError("Rectangle dimensions and stroke width are invalid.")
         if width == 0 or height == 0:
             return
@@ -755,9 +770,8 @@ class SkiaRenderer:
         paint.setStyle(skia.Paint.kStroke_Style)
         paint.setStrokeWidth(stroke_width)
         rect = skia.Rect.MakeXYWH(x, y, width, height)
-        if radius:
-            clamped_radius = min(radius, width / 2.0, height / 2.0)
-            self._canvas.drawPath(_continuous_corner_path(skia, rect, clamped_radius), paint)
+        if any(radii):
+            self._canvas.drawPath(_continuous_corner_path(skia, rect, radii), paint)
         else:
             self._canvas.drawRect(rect, paint)
 
@@ -1160,25 +1174,32 @@ class SkiaRenderer:
         self._canvas.clipRect(skia.Rect.MakeXYWH(x, y, width, height))
 
     def clip_rounded_rect(
-        self, x: float, y: float, width: float, height: float, radius: float
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        radius: float | tuple[float, float, float, float],
     ) -> None:
         x = _finite_number(x, "x")
         y = _finite_number(y, "y")
         width = _finite_number(width, "width")
         height = _finite_number(height, "height")
-        radius = _finite_number(radius, "radius")
-        if width < 0 or height < 0 or radius < 0:
+        radii = _radius_values(radius)
+        if width < 0 or height < 0:
             raise ValueError("Clip bounds and radius cannot be negative.")
         if width == 0 or height == 0:
             self._canvas.clipRect(self._module().Rect.MakeEmpty())
             return
         x, y, width, height = self._snap_rect(x, y, width, height)
-        radius = self._pixel_snap(radius, min(self.size.scale, self.size.scale_y or self.size.scale))
+        radii = tuple(
+            self._pixel_snap(value, min(self.size.scale, self.size.scale_y or self.size.scale))
+            for value in radii
+        )
         skia = self._module()
         rect = skia.Rect.MakeXYWH(x, y, width, height)
-        clamped_radius = min(radius, width / 2.0, height / 2.0)
-        if clamped_radius:
-            self._canvas.clipPath(_continuous_corner_path(skia, rect, clamped_radius), True)
+        if any(radii):
+            self._canvas.clipPath(_continuous_corner_path(skia, rect, radii), True)
         else:
             self._canvas.clipRect(rect, True)
 

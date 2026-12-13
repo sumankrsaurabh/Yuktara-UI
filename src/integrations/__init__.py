@@ -6,6 +6,7 @@ from .sdl3 import (
     SDLEvent,
     DisplayMetrics,
     SDL_WINDOW_HIGH_PIXEL_DENSITY,
+    SDL_WINDOW_BORDERLESS,
     _SDLDisplayMode,
     _SDLWindowsMessage,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED",
     "SDL_EVENT_WINDOW_RESIZED",
     "SDL_WINDOW_HIGH_PIXEL_DENSITY",
+    "SDL_WINDOW_BORDERLESS",
     "renderer_frame",
     "_Keyboard",
     "_MouseMotion",

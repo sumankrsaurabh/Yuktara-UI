@@ -249,7 +249,10 @@ class SegmentedControl(Component):
         value = self.value or options[0]
         if value not in options:
             raise ValueError("value must be one of options")
-        width = max(72, max(map(len, options)) * t.type_label_large * 0.65 + 24)
+        segment_width = max(
+            48.0,
+            round(max(len(option) for option in options) * t.type_label_large * 0.58 + 24.0),
+        )
         children = []
         outer_r = t.radius_medium
         track_pad = 3.0
@@ -259,7 +262,7 @@ class SegmentedControl(Component):
             text = _text_node(option, color=t.foreground if selected else t.muted,
                               size=t.type_label_large, weight="semibold" if selected else "medium",
                               font=t.font, align="center", wrap=False)
-            segment = LayoutNode.box(text, width=width, height=36,
+            segment = LayoutNode.box(text, width=segment_width, height=36,
                                      min_height=36,
                                      align=Alignment.CENTER,
                                      padding=Insets.symmetric(horizontal=t.space_3),

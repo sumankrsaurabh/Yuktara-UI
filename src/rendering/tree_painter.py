@@ -83,6 +83,7 @@ class LayoutTreePainter:
                 and node.background_bounds.height > 0
                 else r
             )
+            corner_radii = node.corner_radii or node.radius
             if node.backdrop_blur > 0 and r.width > 0 and r.height > 0:
                 blur_backdrop = getattr(self.renderer, "draw_backdrop_blur", None)
                 if callable(blur_backdrop):
@@ -103,7 +104,7 @@ class LayoutTreePainter:
                     background_bounds.x, background_bounds.y,
                     background_bounds.width, background_bounds.height,
                     apply_opacity(node.background, opacity),
-                    radius=node.radius,
+                    radius=corner_radii,
                 )
                 if node.backdrop_blur > 0:
                     draw_glass = getattr(self.renderer, "draw_liquid_glass_overlay", None)
@@ -126,7 +127,7 @@ class LayoutTreePainter:
 
             clip_rounded_rect = getattr(self.renderer, "clip_rounded_rect", None)
             clip_children = (
-                node.background is not None
+                (node.background is not None or node.clip_children)
                 and node.radius > 0
                 and bool(node.children)
                 and callable(clip_rounded_rect)
@@ -142,7 +143,7 @@ class LayoutTreePainter:
                         clip_bounds.y,
                         clip_bounds.width,
                         clip_bounds.height,
-                        node.radius,
+                        corner_radii,
                     )
                     self._paint_children(node, child_opacity, viewport)
                 finally:
@@ -174,7 +175,11 @@ class LayoutTreePainter:
             max(0.0, bounds.height - node.border_width),
             apply_opacity(node.border_color, opacity),
             stroke_width=node.border_width,
-            radius=max(0.0, node.radius - inset),
+            radius=(
+                tuple(max(0.0, radius - inset) for radius in node.corner_radii)
+                if node.corner_radii is not None
+                else max(0.0, node.radius - inset)
+            ),
         )
 
     def _paint_node_text(self, node, opacity):
@@ -451,9 +456,8 @@ class LayoutTreePainter:
         )
 
     def _paint_focus_ring(self, node, bounds, opacity):
-        """Paint an Apple-style outer focus ring with an animated gradient halo."""
+        """Paint a restrained outer keyboard-focus ring."""
         draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
-        draw_grad = getattr(self.renderer, "draw_gradient_stroke_rect", None)
         if not node.focus_visible or node.focus_ring_width <= 0:
             return
         r = bounds if bounds.width > 0 and bounds.height > 0 else node.bounds
@@ -462,48 +466,7 @@ class LayoutTreePainter:
         ring_color = node.focus_ring_color or 0xFF0088FF
         ring_w = float(node.focus_ring_width)
         halo_offset = 2.5
-        crisp_offset = 1.5
         halo_radius = (node.radius + halo_offset) if node.radius > 0 else 4.0
-        crisp_radius = (node.radius + crisp_offset) if node.radius > 0 else 3.0
-
-        if callable(draw_grad):
-            phase = getattr(node, "_focus_ring_phase", 0.0)
-            if not getattr(node, "_focus_ring_animating", False):
-                try:
-                    from compose.animations import LocalAnimationClock
-                    clock = LocalAnimationClock.current
-                    if not clock.reduced_motion:
-                        node._focus_ring_animating = True
-                        def _tick(dt, target=node):
-                            if not getattr(target, "focus_visible", False):
-                                target._focus_ring_animating = False
-                                return False
-                            target._focus_ring_phase = (getattr(target, "_focus_ring_phase", 0.0) + dt * 90.0) % 360.0
-                            return True
-                        clock.register(_tick)
-                except Exception:
-                    pass
-            spectrum = (
-                ring_color,
-                0xFF5856D6,
-                0xFFAF52DE,
-                0xFFFF2D55,
-                0xFFFF9500,
-                ring_color,
-            )
-            halo_colors = tuple(apply_opacity(c, opacity * 0.30) for c in spectrum)
-            crisp_colors = tuple(apply_opacity(c, opacity * 0.95) for c in spectrum)
-            draw_grad(
-                r.x - halo_offset, r.y - halo_offset,
-                r.width + halo_offset * 2, r.height + halo_offset * 2,
-                halo_colors, stroke_width=ring_w + 3.0, radius=halo_radius, angle_deg=phase,
-            )
-            draw_grad(
-                r.x - crisp_offset, r.y - crisp_offset,
-                r.width + crisp_offset * 2, r.height + crisp_offset * 2,
-                crisp_colors, stroke_width=ring_w, radius=crisp_radius, angle_deg=phase,
-            )
-            return
 
         if not callable(draw_stroke):
             return
@@ -517,13 +480,13 @@ class LayoutTreePainter:
             radius=halo_radius,
         )
         draw_stroke(
-            r.x - crisp_offset,
-            r.y - crisp_offset,
-            r.width + crisp_offset * 2,
-            r.height + crisp_offset * 2,
-            apply_opacity(ring_color, opacity * 0.92),
+            r.x - 1.5,
+            r.y - 1.5,
+            r.width + 3.0,
+            r.height + 3.0,
+            apply_opacity(ring_color, opacity * 0.95),
             stroke_width=ring_w,
-            radius=crisp_radius,
+            radius=max(2.0, node.radius + 1.5),
         )
 
     def _paint_scrollbar(self, node, opacity=1.0):
