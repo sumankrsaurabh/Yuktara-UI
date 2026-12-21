@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Sequence
 
-from component.adaptive_helpers import WindowAdaptiveInfo, compute_window_adaptive_info
+from components.adaptive_helpers import WindowAdaptiveInfo, compute_window_adaptive_info
 from layout import LayoutEngine, LayoutNode, Rect
 
 

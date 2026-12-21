@@ -13,6 +13,7 @@ class EventType(Enum):
     WINDOW_PIXEL_SIZE_CHANGED = auto()
     WINDOW_DISPLAY_CHANGED = auto()
     WINDOW_DISPLAY_SCALE_CHANGED = auto()
+    WINDOW_SAFE_AREA_CHANGED = auto()
     WINDOW_FOCUS_GAINED = auto()
     WINDOW_FOCUS_LOST = auto()
     KEY_DOWN = auto()

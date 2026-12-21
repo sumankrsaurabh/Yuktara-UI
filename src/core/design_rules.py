@@ -138,8 +138,7 @@ class LayoutRules:
     icon_lg: float = tokens.TOKEN_ICON_LG
     icon_xl: float = tokens.TOKEN_ICON_XL
 
-    # Continuous shape scale. Legacy "none" resolves to the minimum 4px radius.
-    radius_none: float = tokens.TOKEN_SHAPE_NONE
+    # Continuous shape scale.
     radius_xs: float = tokens.TOKEN_SHAPE_XS
     radius_sm: float = tokens.TOKEN_SHAPE_SM
     radius_md: float = tokens.TOKEN_SHAPE_MD

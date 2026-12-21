@@ -1,2 +1,6 @@
 pytest==9.2.0
-build>=1.2
+build==1.6.1
+hypothesis==6.168.5; python_version < "3.11"
+hypothesis==6.177.0; python_version >= "3.11"
+ruff==0.17.7
+mypy==2.4.1

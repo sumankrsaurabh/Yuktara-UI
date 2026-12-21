@@ -1,4 +1,4 @@
-"""Paint arranged Yuktara UI layout trees through the SkiaRenderer interface."""
+"""Paint arranged Yuktara UI layout trees through the RenderBackend interface."""
 from __future__ import annotations
 
 from core.typography import FontConfig
@@ -58,6 +58,30 @@ class LayoutTreePainter:
         self._paint_node(root, 1.0, viewport)
 
     def _paint_node(self, node, parent_opacity=1.0, viewport=None):
+        transform = getattr(node, "paint_transform", None)
+        if transform is None or transform == (0, 0, 1, 0):
+            return self._paint_content(node, parent_opacity, viewport)
+        canvas = getattr(self.renderer, "_canvas", None)
+        if canvas is None:
+            canvas = getattr(self.renderer, "canvas", None)
+        if canvas is None or not all(callable(getattr(canvas, name, None))
+                                     for name in ("translate", "scale", "rotate", "save", "restore")):
+            return self._paint_content(node, parent_opacity, viewport)
+        dx, dy, scale, angle = transform
+        b = node.bounds
+        x, y = b.x+b.width/2, b.y+b.height/2
+        canvas.save()
+        try:
+            canvas.translate(x+dx, y+dy)
+            canvas.scale(scale, scale)
+            if angle:
+                canvas.rotate(angle, 0, 0)
+            canvas.translate(-x, -y)
+            self._paint_content(node, parent_opacity, None)
+        finally:
+            canvas.restore()
+
+    def _paint_content(self, node, parent_opacity, viewport):
         if node.opacity <= 0.0 or parent_opacity <= 0.0:
             return
         r = node.bounds
@@ -84,7 +108,7 @@ class LayoutTreePainter:
                 else r
             )
             corner_radii = node.corner_radii or node.radius
-            if node.backdrop_blur > 0 and r.width > 0 and r.height > 0:
+            if (node.backdrop_blur > 0 or node.backdrop_refraction) and r.width > 0 and r.height > 0:
                 blur_backdrop = getattr(self.renderer, "draw_backdrop_blur", None)
                 if callable(blur_backdrop):
                     blur_backdrop(
@@ -94,6 +118,7 @@ class LayoutTreePainter:
                         background_bounds.height,
                         sigma=node.backdrop_blur,
                         radius=node.radius,
+                        refraction=node.backdrop_refraction,
                     )
             if node.shadow_elevation > 0 and r.width > 0 and r.height > 0:
                 draw_shadow = getattr(self.renderer, "draw_shadow_rect", None)
@@ -106,7 +131,7 @@ class LayoutTreePainter:
                     apply_opacity(node.background, opacity),
                     radius=corner_radii,
                 )
-                if node.backdrop_blur > 0:
+                if node.backdrop_blur > 0 or node.backdrop_refraction:
                     draw_glass = getattr(self.renderer, "draw_liquid_glass_overlay", None)
                     if callable(draw_glass):
                         bg_c = node.background
@@ -251,7 +276,7 @@ class LayoutTreePainter:
                         if not callable(draw_glyph_run):
                             raise RuntimeError(
                                 "The active renderer cannot draw shaped glyph runs. "
-                                "Use SkiaRenderer or a renderer implementing draw_glyph_run()."
+                                "Use RenderBackend or a renderer implementing draw_glyph_run()."
                             )
                         for glyph_run in line.glyph_runs:
                             draw_glyph_run(
@@ -363,7 +388,7 @@ class LayoutTreePainter:
                 if not callable(draw_glyph_run):
                     raise RuntimeError(
                         "The active renderer cannot draw shaped glyph runs. "
-                        "Use SkiaRenderer or a renderer implementing draw_glyph_run()."
+                        "Use RenderBackend or a renderer implementing draw_glyph_run()."
                     )
                 for glyph_run in run.glyph_runs:
                     draw_glyph_run(
@@ -456,16 +481,21 @@ class LayoutTreePainter:
         )
 
     def _paint_focus_ring(self, node, bounds, opacity):
-        """Paint a restrained outer keyboard-focus ring."""
+        """Paint a crisp keyboard ring with a soft, separated halo."""
         draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
-        if not node.focus_visible or node.focus_ring_width <= 0:
+        visibility_node = getattr(node, "_focus_visibility_node", None)
+        is_keyboard_focused = (
+            visibility_node.focus_visible if visibility_node is not None
+            else node.focus_visible
+        )
+        if not is_keyboard_focused or node.focus_ring_width <= 0:
             return
         r = bounds if bounds.width > 0 and bounds.height > 0 else node.bounds
         if r.width <= 0 or r.height <= 0 or opacity <= 0:
             return
         ring_color = node.focus_ring_color or 0xFF0088FF
-        ring_w = float(node.focus_ring_width)
-        halo_offset = 2.5
+        ring_w = min(3.0, max(1.5, float(node.focus_ring_width)))
+        halo_offset = 3.5
         halo_radius = (node.radius + halo_offset) if node.radius > 0 else 4.0
 
         if not callable(draw_stroke):
@@ -475,8 +505,8 @@ class LayoutTreePainter:
             r.y - halo_offset,
             r.width + halo_offset * 2,
             r.height + halo_offset * 2,
-            apply_opacity(ring_color, opacity * 0.28),
-            stroke_width=ring_w + 2.5,
+            apply_opacity(ring_color, opacity * 0.14),
+            stroke_width=ring_w + 3.0,
             radius=halo_radius,
         )
         draw_stroke(
@@ -484,7 +514,7 @@ class LayoutTreePainter:
             r.y - 1.5,
             r.width + 3.0,
             r.height + 3.0,
-            apply_opacity(ring_color, opacity * 0.95),
+            apply_opacity(ring_color, opacity * 0.92),
             stroke_width=ring_w,
             radius=max(2.0, node.radius + 1.5),
         )

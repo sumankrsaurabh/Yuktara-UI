@@ -19,18 +19,23 @@ class ReconcileResult:
 # component's declarative build function.  They intentionally survive a
 # component rebuild when the corresponding node is reused.
 _RUNTIME_STATE_FIELDS = frozenset({
+    "runtime",
     "accessibility_focused",
     "scroll_x", "scroll_y",
-    "text_scroll_x", "text_scroll_y",
+    "text_scroll_x", "text_scroll_y", "text_cursor",
+    "text_selection", "text_composition", "focus_visible",
     "_slider_interaction_state",
     "_spinner_phase",
+    "_bg_anim_handle", "_border_anim_handle",
+    "_spring_handles", "_spring_velocities",
 })
 
 # LayoutNode is the source of truth for declarative fields.  Deriving this list
 # from the dataclass prevents new public visual, accessibility, grid or event
 # fields from silently being omitted from reconciliation in future releases.
 _DERIVED_FIELDS = frozenset({
-    "text_layout", "content_size", "max_scroll_x", "max_scroll_y",
+    "layout", "text_layout", "content_size", "max_scroll_x", "max_scroll_y",
+    "paint_cache",
     "bounds", "content_bounds", "measured_size", "grid_actual_columns",
 })
 _RECONCILED_FIELDS = tuple(
@@ -86,9 +91,9 @@ def reconcile(old_root: Optional[LayoutNode], new_root: LayoutNode) -> Reconcile
     if not isinstance(new_root, LayoutNode):
         raise TypeError("component build must return a LayoutNode")
     _validate_tree(new_root)
-    created = []
-    reused = []
-    removed = []
+    created: list[LayoutNode] = []
+    reused: list[LayoutNode] = []
+    removed: list[LayoutNode] = []
 
     def collect(node, target):
         target.append(node)
@@ -143,6 +148,7 @@ def reconcile(old_root: Optional[LayoutNode], new_root: LayoutNode) -> Reconcile
         }
         for name in _RECONCILED_FIELDS:
             setattr(old, name, getattr(new, name))
+        old.paint_cache = new.paint_cache
         for name, value in runtime_state.items():
             setattr(old, name, value)
         old.children = result_children

@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, cast
 
 from core.design_rules import LayoutRules
-from layout import Insets, LayoutNode
+from layout import Alignment, Insets, LayoutNode, Rect, Size
 from core.theme import NativeTheme
 from themes.visual_effects import GlassStyle, ShadowStyle
 
@@ -31,23 +31,31 @@ class Modifier:
         resolved_height = _dimension(width if height is None else height, "height")
         return self._then(lambda n, _t: _set(n, width=resolved_width, height=resolved_height))
 
-    def fill_max_width(self, weight: float | None = None) -> Modifier:
-        """Fill parent width; a numeric argument preserves legacy flex behavior."""
-        return self.weight(weight) if weight is not None else self.width("100%")
+    def fill_max_width(self) -> Modifier:
+        """Fill the available parent width."""
+        return self.width("100%")
 
-    def fill_max_height(self, weight: float | None = None) -> Modifier:
-        """Fill parent height; a numeric argument preserves legacy flex behavior."""
-        return self.weight(weight) if weight is not None else self.height("100%")
+    def fill_max_height(self) -> Modifier:
+        """Fill the available parent height."""
+        return self.height("100%")
 
-    def fill_max_size(self, weight: float | None = None) -> Modifier:
-        """Fill both parent dimensions; a numeric argument preserves legacy flex behavior."""
-        return self.weight(weight) if weight is not None else self.size("100%", "100%")
+    def fill_max_size(self) -> Modifier:
+        """Fill both available parent dimensions."""
+        return self.size("100%", "100%")
 
     def weight(self, value: float, *, basis: float | str | None = None) -> Modifier:
         """Allocate remaining linear-layout space proportionally."""
         amount = _nonnegative(value, "weight")
         resolved_basis = None if basis is None else _dimension(basis, "flex_basis")
         return self._then(lambda n, _t: _set(n, weight=amount, flex_basis=resolved_basis))
+
+    def align(self, alignment: Alignment | str) -> Modifier:
+        """Set this child's cross-axis alignment in a parent layout."""
+        try:
+            resolved = alignment if isinstance(alignment, Alignment) else Alignment(alignment)
+        except ValueError as exc:
+            raise ValueError(f"unsupported alignment: {alignment!r}") from exc
+        return self._then(lambda node, _theme: _set(node, align_self=resolved))
 
     def min_width(self, value: float | str) -> Modifier:
         return self._then(lambda n, _t: _set(n, min_width=_dimension(value, "min_width")))
@@ -101,7 +109,44 @@ class Modifier:
             return LayoutNode.box(node, padding=Insets.all(rules.space(units)))
         return self._then(apply)
 
+    def offset(self, x: float = 0.0, y: float = 0.0) -> Modifier:
+        """Shift the child while preserving its original parent layout slot."""
+        dx = _finite_number(x, "offset x")
+        dy = _finite_number(y, "offset y")
+        def apply(node: LayoutNode, _theme: NativeTheme) -> LayoutNode:
+            return LayoutNode(
+                "custom", [node], custom_layout=_OffsetLayout(dx, dy),
+                width=node.width, height=node.height,
+                min_width=node.min_width, max_width=node.max_width,
+                min_height=node.min_height, max_height=node.max_height,
+                weight=node.weight, flex_basis=node.flex_basis,
+                align_self=node.align_self,
+            )
+        return self._then(apply)
+
+    def scrollable(self, axis: str = "vertical") -> Modifier:
+        """Wrap content in a scroll viewport. Apply viewport sizing after this step."""
+        if axis not in ("vertical", "horizontal", "both"):
+            raise ValueError("axis must be vertical, horizontal or both")
+        return self._then(lambda node, _theme: LayoutNode.scroll(node, scroll_axis=axis))
+
     # --- Drawing & Shape ---
+    def foreground(self, color: int) -> Modifier:
+        """Set the default text color for the current subtree."""
+        if type(color) is not int or not 0 <= color <= 0xFFFFFFFF:
+            raise ValueError("foreground must be a 32-bit ARGB color")
+
+        def apply(node: LayoutNode, _theme: NativeTheme) -> LayoutNode:
+            pending = [node]
+            while pending:
+                current = pending.pop()
+                if current.kind == "text":
+                    current.text_color = color
+                pending.extend(current.children)
+            return node
+
+        return self._then(apply)
+
     def background(
         self, color: int, radius: float | tuple[float, float, float, float] = 0.0
     ) -> Modifier:
@@ -147,6 +192,7 @@ class Modifier:
         bottom_left: float | None = None,
     ) -> Modifier:
         """Set radii in top-left, top-right, bottom-right, bottom-left order."""
+        value: float | tuple[float, float, float, float]
         if isinstance(top_left, (tuple, list)):
             if any(value is not None for value in (top_right, bottom_right, bottom_left)):
                 raise ValueError("Pass either one four-corner tuple or four radius values")
@@ -154,7 +200,12 @@ class Modifier:
         elif all(value is None for value in (top_right, bottom_right, bottom_left)):
             value = top_left
         elif all(value is not None for value in (top_right, bottom_right, bottom_left)):
-            value = (top_left, top_right, bottom_right, bottom_left)
+            value = (
+                top_left,
+                cast(float, top_right),
+                cast(float, bottom_right),
+                cast(float, bottom_left),
+            )
         else:
             raise ValueError("Provide either one radius or all four corner radii")
         scalar, corners = _corner_radius(value)
@@ -191,7 +242,7 @@ class Modifier:
         return self._then(lambda n, _t: _set(
             n, backdrop_blur=resolved.blur, background=resolved.tint,
             border_color=resolved.border_color, border_width=resolved.border_width,
-            radius=resolved.radius, clip_children=True,
+            radius=resolved.radius, clip_children=True, backdrop_refraction=True,
         ))
 
     # --- Interaction & Semantics ---
@@ -211,6 +262,72 @@ class Modifier:
             if enabled and on_click is not None:
                 node.on_click = on_click
             return node
+        return self._then(apply)
+
+    def pointer_input(
+        self,
+        *,
+        on_down: Callable | None = None,
+        on_up: Callable | None = None,
+        on_cancel: Callable | None = None,
+        on_move: Callable | None = None,
+        on_enter: Callable | None = None,
+        on_leave: Callable | None = None,
+        on_wheel: Callable | None = None,
+        on_double_click: Callable | None = None,
+        on_long_press: Callable | None = None,
+    ) -> Modifier:
+        """Attach normalized pointer handlers to the modified node."""
+        handlers = {
+            "on_pointer_down": on_down,
+            "on_pointer_up": on_up,
+            "on_pointer_cancel": on_cancel,
+            "on_pointer_move": on_move,
+            "on_pointer_enter": on_enter,
+            "on_pointer_leave": on_leave,
+            "on_wheel": on_wheel,
+            "on_double_click": on_double_click,
+            "on_long_press": on_long_press,
+        }
+        for name, callback in handlers.items():
+            if callback is not None and not callable(callback):
+                raise TypeError(f"{name} handler must be callable or None")
+
+        def apply(node: LayoutNode, _theme: NativeTheme) -> LayoutNode:
+            for name, callback in handlers.items():
+                if callback is not None:
+                    setattr(node, name, callback)
+            return node
+
+        return self._then(apply)
+
+    def focusable(
+        self,
+        *,
+        enabled: bool = True,
+        role: str = "button",
+        label: str | None = None,
+        on_key_down: Callable | None = None,
+    ) -> Modifier:
+        """Expose a custom node to keyboard focus and activation semantics."""
+        if not isinstance(enabled, bool):
+            raise TypeError("enabled must be a bool")
+        if not isinstance(role, str) or not role.strip():
+            raise ValueError("role must be a non-empty string")
+        if label is not None and (not isinstance(label, str) or not label.strip()):
+            raise ValueError("label must be a non-empty string or None")
+        if on_key_down is not None and not callable(on_key_down):
+            raise TypeError("on_key_down must be callable or None")
+
+        def apply(node: LayoutNode, _theme: NativeTheme) -> LayoutNode:
+            node.accessibility_role = role
+            node.accessibility_disabled = not enabled
+            if label is not None:
+                node.accessibility_label = label
+            if on_key_down is not None:
+                node.on_key_down = on_key_down
+            return node
+
         return self._then(apply)
 
     def semantics(
@@ -260,7 +377,7 @@ def _corner_radius(
         if len(value) != 4:
             raise ValueError("corner radius must contain top-left, top-right, bottom-right, bottom-left")
         values = tuple(_effect_number(item, "corner radius") for item in value)
-        return max(values), values
+        return max(values), (values[0], values[1], values[2], values[3])
     resolved = _effect_number(value, "corner radius")
     return resolved, None
 
@@ -298,3 +415,32 @@ def _set(node: LayoutNode, **attrs) -> LayoutNode:
     for key, value in attrs.items():
         setattr(node, key, value)
     return node
+
+
+def _finite_number(value: float, name: str) -> float:
+    from math import isfinite
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite number")
+    result = float(value)
+    if not isfinite(result):
+        raise ValueError(f"{name} must be a finite number")
+    return result
+
+
+class _OffsetLayout:
+    def __init__(self, x: float, y: float):
+        self.x = x
+        self.y = y
+
+    @staticmethod
+    def measure(children, constraints, measure_child) -> Size:
+        return measure_child(children[0], constraints.loosen())
+
+    def place(self, children, bounds: Rect) -> tuple[Rect, ...]:
+        return (Rect(
+            bounds.x + self.x,
+            bounds.y + self.y,
+            bounds.width,
+            bounds.height,
+        ),)

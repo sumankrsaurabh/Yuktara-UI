@@ -12,7 +12,7 @@ class Scheduler:
     The default scheduler remains synchronous for small standalone components.
     A native runtime binds its scheduler to the thread that owns the window;
     invalidations from other threads are queued until ``flush`` is called on
-    that owner thread. This keeps SDL, Skia and retained-tree mutation on one
+    that owner thread. This keeps SDL, graphics and retained-tree mutation on one
     predictable UI thread.
     """
 

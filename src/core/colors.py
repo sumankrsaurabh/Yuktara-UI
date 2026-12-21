@@ -3,14 +3,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
 from functools import lru_cache
+import json
 from math import isfinite
-from typing import Literal
+from typing import Literal, cast
 
+from themes.colors import DARK as _INDIGO_DARK, LIGHT as _INDIGO_LIGHT, with_alpha
 from themes import _generated_design_tokens as tokens
 from themes.colorspace import OKLCH, oklch_scale
 
 ColorScheme = Literal["light", "dark", "light-high-contrast", "dark-high-contrast"]
-BrandPalette = Literal["teal", "blue"]
+BrandPalette = Literal["indigo", "teal", "blue"]
 Appearance = Literal["light", "dark", "system"]
 InteractionState = Literal["hover", "focus", "pressed", "dragged"]
 Intent = Literal["primary", "secondary", "tertiary", "success", "warning", "danger", "info"]
@@ -328,40 +330,133 @@ def resolve_scheme(
     else:
         raise ValueError("appearance must be light, dark, or system")
     mode = "dark" if dark else "light"
-    return f"{mode}-high-contrast" if high_contrast else mode
+    return cast(ColorScheme, f"{mode}-high-contrast" if high_contrast else mode)
 
 
 @dataclass(frozen=True)
 class ColorTheme:
     scheme: ColorScheme
     colors: ThemeColors
-    palette: BrandPalette = "blue"
+    palette: BrandPalette = "indigo"
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize semantic color roles in the versioned Yuktara token format."""
+        return {
+            "format": "yuktara-color-tokens",
+            "version": 1,
+            "palette": self.palette,
+            "scheme": self.scheme,
+            "colors": {
+                item.name: getattr(self.colors, item.name).to_hex()
+                for item in fields(ThemeColors)
+            },
+        }
+
+    def to_json(self, *, indent: int = 2) -> str:
+        """Export this theme as portable JSON."""
+        if isinstance(indent, bool) or not isinstance(indent, int) or indent < 0:
+            raise ValueError("indent must be a non-negative integer")
+        return json.dumps(self.to_dict(), indent=indent, sort_keys=True)
+
+    @classmethod
+    def from_json(cls, source: str | bytes | bytearray) -> ColorTheme:
+        """Load a theme JSON document after validating its schema and color roles."""
+        try:
+            payload = json.loads(source)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("invalid color token JSON") from exc
+        if not isinstance(payload, dict):
+            raise ValueError("color token document must be a JSON object")
+        if payload.get("format") != "yuktara-color-tokens" or payload.get("version") != 1:
+            raise ValueError("unsupported color token format or version")
+        scheme = payload.get("scheme")
+        palette = payload.get("palette")
+        if scheme not in ("light", "dark", "light-high-contrast", "dark-high-contrast"):
+            raise ValueError("invalid color token scheme")
+        if palette not in ("indigo", "teal", "blue"):
+            raise ValueError("invalid color token palette")
+        base = cls.for_palette(cast(BrandPalette, palette), cast(ColorScheme, scheme))
+        raw_colors = payload.get("colors")
+        expected = {item.name for item in fields(ThemeColors)}
+        if not isinstance(raw_colors, dict) or set(raw_colors) != expected:
+            raise ValueError("colors must define every known semantic role exactly once")
+        try:
+            parsed = {
+                name: Color.from_hex(value)
+                for name, value in raw_colors.items()
+            }
+        except (TypeError, ValueError) as exc:
+            raise ValueError("colors must contain valid hexadecimal color values") from exc
+        return cls(base.scheme, ThemeColors(**parsed), base.palette)
 
     @classmethod
     def for_scheme(cls, scheme: ColorScheme) -> ColorTheme:
-        return cls.for_palette("blue", scheme)
+        return cls.for_palette("indigo", scheme)
 
     @classmethod
     def for_palette(cls, palette: BrandPalette, scheme: ColorScheme = "light") -> ColorTheme:
         """Build a complete light/dark theme using a bundled brand palette."""
-        if palette not in ("teal", "blue"):
-            raise ValueError("palette must be 'teal' or 'blue'")
+        if palette not in ("indigo", "teal", "blue"):
+            raise ValueError("palette must be 'indigo', 'teal' or 'blue'")
         if scheme not in ("light", "dark", "light-high-contrast", "dark-high-contrast"):
             raise ValueError("scheme must be light, dark, light-high-contrast, or dark-high-contrast")
         mode = scheme.split("-")[0]
         base = _load_tokens(mode)
         overrides = {}
-        for field_name in ("primary", "on_primary", "primary_soft", "secondary",
-                           "on_secondary", "secondary_soft", "tertiary", "on_tertiary",
-                           "tertiary_soft", "focus", "selection"):
-            token_name = f"TOKEN_PALETTES_{palette.upper()}_{mode.upper()}_{field_name.upper()}"
-            raw = getattr(tokens, token_name)
+        palette_fields = (
+            "primary", "on_primary", "primary_soft", "secondary",
+            "on_secondary", "secondary_soft", "tertiary", "on_tertiary",
+            "tertiary_soft", "focus", "selection",
+        )
+        if palette == "indigo":
+            source = _INDIGO_DARK if mode == "dark" else _INDIGO_LIGHT
+            raw_values = {
+                "primary": source.accent,
+                "on_primary": source.text_on_accent,
+                "primary_soft": source.accent_soft,
+                "secondary": source.accent_hover,
+                "on_secondary": source.text_on_accent,
+                "secondary_soft": source.accent_soft,
+                "tertiary": source.accent_pressed,
+                "on_tertiary": source.text_on_accent,
+                "tertiary_soft": source.accent_soft,
+                "focus": source.focus_ring,
+                "selection": with_alpha(source.accent, 0.25 if mode == "dark" else 0.20),
+            }
+        else:
+            raw_values = {
+                field_name: getattr(
+                    tokens,
+                    f"TOKEN_PALETTES_{palette.upper()}_{mode.upper()}_{field_name.upper()}",
+                )
+                for field_name in palette_fields
+            }
+        for field_name, raw in raw_values.items():
             overrides[field_name] = Color(
                 (raw >> 16) & 255, (raw >> 8) & 255, raw & 255, (raw >> 24) & 255
             )
         colors = replace(base, **overrides)
         if scheme.endswith("high-contrast"):
-            colors = replace(colors, **_HIGH_CONTRAST_OVERRIDES[mode])
+            contrast_overrides = _HIGH_CONTRAST_OVERRIDES[mode]
+            if palette == "indigo":
+                contrast_overrides = {
+                    **contrast_overrides,
+                    **_overrides(
+                        {
+                            "primary": "#312E81" if mode == "light" else "#C7D2FE",
+                            "on_primary": "#FFFFFF" if mode == "light" else "#0E0E13",
+                            "primary_soft": "#EEF0FF" if mode == "light" else "#22234A",
+                            "secondary": "#3730A3" if mode == "light" else "#A5B4FC",
+                            "on_secondary": "#FFFFFF" if mode == "light" else "#0E0E13",
+                            "secondary_soft": "#EEF0FF" if mode == "light" else "#22234A",
+                            "tertiary": "#1E1B4B" if mode == "light" else "#818CF8",
+                            "on_tertiary": "#FFFFFF" if mode == "light" else "#0E0E13",
+                            "tertiary_soft": "#EEF0FF" if mode == "light" else "#22234A",
+                            "focus": "#312E81" if mode == "light" else "#C7D2FE",
+                        }
+                    ),
+                }
+            colors = replace(colors, **contrast_overrides)
         return cls(scheme, colors, palette)
 
     @classmethod

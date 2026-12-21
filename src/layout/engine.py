@@ -6,7 +6,7 @@ per-node size constraints, baseline alignment, and absolute positioning.
 """
 from __future__ import annotations
 
-from math import inf, isfinite
+from math import ceil, inf, isfinite
 
 from .geometry import Alignment, Constraints, MainAxisAlignment, Point, Rect, Size
 from .node import LayoutNode, LayoutResult
@@ -107,6 +107,14 @@ class LayoutEngine:
                 node.children = [selected_child]
                 node.responsive_active_index = active_index
             content = self._measure_box(node, content_constraints)
+        elif node.kind == "custom":
+            policy = node.custom_layout
+            measure = getattr(policy, "measure", None)
+            if not callable(measure):
+                raise TypeError("custom_layout.measure must be callable")
+            content = measure(tuple(node.children), content_constraints, self.measure)
+            if not isinstance(content, Size):
+                raise TypeError("custom_layout.measure must return a Size")
         else:
             content = self._measure_stack(node, content_constraints)
 
@@ -138,7 +146,7 @@ class LayoutEngine:
     def _measure_text(self, node, constraints, resolved_width, resolved_height) -> Size:
         if self.text_measurer is None:
             # Explicit line-height is a layout contract even when the optional
-            # Skia/HarfBuzz measurer is unavailable (e.g. lightweight tests).
+            # Text measurer is unavailable (e.g. lightweight tests).
             # Preserve intrinsic width while honoring the declared line box.
             content = Size(
                 node.intrinsic_size.width,
@@ -263,6 +271,9 @@ class LayoutEngine:
         )
 
     def _measure_scroll(self, node, constraints):
+        lazy_collection = node._lazy_collection
+        if lazy_collection is not None:
+            return self._measure_lazy_scroll(node, constraints, lazy_collection)
         if not node.children:
             node.content_size = Size()
             return node.intrinsic_size
@@ -273,6 +284,62 @@ class LayoutEngine:
         node.content_size = child_size
         return Size(min(child_size.width, constraints.max_width),
                     min(child_size.height, constraints.max_height))
+
+    def _measure_lazy_scroll(self, node, constraints, spec):
+        count, builder, extent, spacing, axis, overscan = spec
+        vertical = axis == "vertical"
+        viewport = constraints.max_height if vertical else constraints.max_width
+        if not isfinite(viewport):
+            raise ValueError(
+                "lazy scroll collections need a finite viewport; set width or height "
+                "or place them in a bounded parent"
+            )
+        offset_name = "scroll_y" if vertical else "scroll_x"
+        offset = max(0.0, float(getattr(node, offset_name)))
+        total_extent = max(0.0, count * extent + max(0, count - 1) * spacing)
+        max_offset = max(0.0, total_extent - viewport)
+        offset = min(offset, max_offset)
+        setattr(node, offset_name, offset)
+        setattr(node, "max_scroll_y" if vertical else "max_scroll_x", max_offset)
+
+        stride = extent + spacing
+        first = max(0, int(offset // stride) - overscan)
+        last = min(count, ceil((offset + viewport) / stride) + overscan)
+        cache = getattr(node, "_lazy_item_cache", {})
+        if getattr(node, "_lazy_cache_builder", None) is not builder:
+            cache = {}
+        visible = {}
+        children = []
+        intrinsic_cross = 0.0
+        for index in range(first, last):
+            child = cache.get(index)
+            if child is None:
+                child = builder(index)
+                if not isinstance(child, LayoutNode):
+                    raise TypeError("lazy item_builder must return a LayoutNode or widget")
+            child_constraints = (
+                Constraints(0.0, constraints.max_width, extent, extent)
+                if vertical else Constraints(extent, extent, 0.0, constraints.max_height)
+            )
+            size = self.measure(child, child_constraints)
+            intrinsic_cross = max(intrinsic_cross, size.width if vertical else size.height)
+            visible[index] = child
+            children.append(child)
+
+        node.children = children
+        node._lazy_item_cache = visible
+        node._lazy_cache_builder = builder
+        node._lazy_start_index = first
+        node._lazy_item_extent = extent
+        node._lazy_spacing = spacing
+        node._lazy_axis = axis
+        cross = constraints.max_width if vertical else constraints.max_height
+        if not isfinite(cross):
+            cross = intrinsic_cross
+        content_size = Size(cross, total_extent) if vertical else Size(total_extent, cross)
+        node.content_size = content_size
+        return Size(min(content_size.width, constraints.max_width),
+                    min(content_size.height, constraints.max_height))
 
     def _measure_linear(self, node, constraints):
         horizontal = node.kind == "row"
@@ -529,7 +596,20 @@ class LayoutEngine:
                                                                                                             "both"} else 0.0
             node.scroll_x = min(node.scroll_x, node.max_scroll_x)
             node.scroll_y = min(node.scroll_y, node.max_scroll_y)
-            if node.children:
+            if node._lazy_collection is not None:
+                vertical = node._lazy_axis == "vertical"
+                offset = node.scroll_y if vertical else node.scroll_x
+                stride = node._lazy_item_extent + node._lazy_spacing
+                for item_offset, child in enumerate(node.children):
+                    item_index = node._lazy_start_index + item_offset
+                    if vertical:
+                        y = content.y + item_index * stride - offset
+                        child_bounds = Rect(content.x, y, content.width, node._lazy_item_extent)
+                    else:
+                        x = content.x + item_index * stride - offset
+                        child_bounds = Rect(x, content.y, node._lazy_item_extent, content.height)
+                    self.arrange(child, child_bounds)
+            elif node.children:
                 child = node.children[0]
                 child_width = max(content.width, node.content_size.width)
                 child_height = max(content.height, node.content_size.height)
@@ -541,6 +621,17 @@ class LayoutEngine:
         elif node.kind == "grid":
             self._arrange_grid(node, content)
             self._arrange_absolute_children(node, content)
+        elif node.kind == "custom":
+            place = getattr(node.custom_layout, "place", None)
+            if not callable(place):
+                raise TypeError("custom_layout.place must be callable")
+            placements = tuple(place(tuple(node.children), content))
+            if len(placements) != len(node.children):
+                raise ValueError("custom_layout.place must return one Rect per child")
+            for child, child_bounds in zip(node.children, placements):
+                if not isinstance(child_bounds, Rect):
+                    raise TypeError("custom_layout.place entries must be Rect instances")
+                self.arrange(child, child_bounds)
         node.background_bounds = bounds
         if node.fit_background_to_content:
             if node.kind == "text":

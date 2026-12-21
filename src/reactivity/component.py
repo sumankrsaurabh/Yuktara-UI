@@ -8,12 +8,11 @@ from .scheduler import Scheduler
 from .state import State, Subscription
 
 
-class Component:
+class ComponentInstance:
     """Owns a layout node and subscriptions used to keep it current.
 
     `build` may return a LayoutNode. State bindings should use `bind_state`
-    so a changed value schedules one component rebuild. This intentionally
-    leaves the legacy 0.x component API untouched.
+    so a changed value schedules one component rebuild.
     """
 
     def __init__(
@@ -21,8 +20,8 @@ class Component:
             build: Callable[[], object],
             *,
             scheduler: Scheduler | None = None,
-            on_invalidate: Callable[["Component"], None] | None = None,
-            on_rebuild: Callable[["Component"], None] | None = None,
+            on_invalidate: Callable[["ComponentInstance"], None] | None = None,
+            on_rebuild: Callable[["ComponentInstance"], None] | None = None,
     ):
         if not callable(build):
             raise TypeError("build must be callable")
@@ -104,10 +103,6 @@ class Component:
         self.build_count += 1
         if self.on_rebuild is not None:
             self.on_rebuild(self)
-        # Keep backward compatibility if callers relied on on_invalidate firing post-rebuild
-        # when no separate on_rebuild hook was supplied.
-        elif self.on_invalidate is not None and self.build_count > 1:
-            self.on_invalidate(self)
         return self.node
 
     def unmount(self):

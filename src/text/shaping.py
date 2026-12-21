@@ -3,7 +3,7 @@
 The base framework remains dependency-free.  Install the ``shaping`` extra
 and provide font files in :class:`FontConfig` to enable glyph shaping.  The
 adapter deliberately keeps source offsets in Python code-point indices and
-returns glyph IDs/positions for direct Skia drawing.
+returns glyph IDs/positions for direct graphics drawing.
 """
 from __future__ import annotations
 

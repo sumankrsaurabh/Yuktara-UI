@@ -1,7 +1,9 @@
 """Pointer and keyboard dispatch for backend-neutral Yuktara UI trees."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from math import isfinite
+from time import monotonic_ns
 from typing import Callable
 
 from layout.engine import hit_test
@@ -49,14 +51,31 @@ class InputDispatcher:
         overlays=None,
         *,
         on_touch_scroll_end: Callable[[list[LayoutNode], float, float], None] | None = None,
+        long_press_seconds: float = 0.5,
+        clock_ns: Callable[[], int] = monotonic_ns,
     ):
         self.root = root
         self.overlays = overlays
         if on_touch_scroll_end is not None and not callable(on_touch_scroll_end):
             raise TypeError("on_touch_scroll_end must be callable or None")
+        if (isinstance(long_press_seconds, bool)
+                or not isinstance(long_press_seconds, (int, float))
+                or not isfinite(float(long_press_seconds)) or long_press_seconds <= 0):
+            raise ValueError("long_press_seconds must be a finite positive number")
+        if not callable(clock_ns):
+            raise TypeError("clock_ns must be callable")
         self.on_touch_scroll_end = on_touch_scroll_end
+        self.long_press_ns = int(long_press_seconds * 1_000_000_000)
+        self._clock_ns = clock_ns
         self._pressed: dict[tuple[str, int], LayoutNode] = {}
+        self._drag_candidates: dict[tuple[str, int], list[LayoutNode]] = {}
+        self._drag_owners: dict[tuple[str, int], LayoutNode] = {}
+        self._pressed_at: dict[tuple[str, int], int] = {}
+        self._press_origins: dict[tuple[str, int], tuple[float, float]] = {}
+        self._long_pressed: set[tuple[str, int]] = set()
+        self._long_press_cancelled: set[tuple[str, int]] = set()
         self._hover: dict[tuple[str, int], LayoutNode] = {}
+        self.mouse_cursor = "default"
         self._touch_scroll: dict[tuple[str, int], list[LayoutNode]] = {}
         self._touch_origins: dict[tuple[str, int], tuple[float, float]] = {}
         self._touch_positions: dict[tuple[str, int], tuple[float, float]] = {}
@@ -68,6 +87,7 @@ class InputDispatcher:
         self._had_modal = bool(overlays.has_modal) if overlays is not None else False
         self._modal_restore_focus: LayoutNode | None = None
         self._focus_history: list[LayoutNode] = []
+        self._active_menu = None
 
     @property
     def has_capture(self) -> bool:
@@ -93,6 +113,10 @@ class InputDispatcher:
             if (node.accessibility_role or "").lower() == "slider"
         ]
         for key, node in tuple(self._pressed.items()):
+            if key in self._drag_candidates:
+                self._drag_candidates[key] = [
+                    item for item in self._drag_candidates[key] if id(item) in live
+                ]
             if id(node) in live:
                 continue
             if (node.accessibility_role or "").lower() == "slider":
@@ -116,11 +140,12 @@ class InputDispatcher:
                     self._pressed[key] = replacement
                     continue
             self._pressed.pop(key, None)
+            if key in self._drag_owners and node.on_drag:
+                node.on_drag("cancel", 0, 0)
             self._clear_touch_state(key)
         for key, node in tuple(self._hover.items()):
             if id(node) not in live:
                 self._hover.pop(key, None)
-                self._clear_touch_state(key)
         for key, chain in tuple(self._touch_scroll.items()):
             if any(id(node) not in live for node in chain):
                 self._clear_touch_state(key)
@@ -131,12 +156,34 @@ class InputDispatcher:
         self._normalize_focus()
 
     def _clear_touch_state(self, key: tuple[str, int]) -> None:
+        self._drag_candidates.pop(key, None)
+        self._drag_owners.pop(key, None)
+        self._pressed_at.pop(key, None)
+        self._press_origins.pop(key, None)
+        self._long_pressed.discard(key)
+        self._long_press_cancelled.discard(key)
         self._touch_scroll.pop(key, None)
         self._touch_origins.pop(key, None)
         self._touch_positions.pop(key, None)
         self._touch_timestamps.pop(key, None)
         self._touch_velocity.pop(key, None)
         self._touch_dragged.discard(key)
+
+    def _maybe_long_press(self, key, event) -> bool:
+        pressed = self._pressed.get(key)
+        if pressed is None or key in self._long_pressed or key in self._long_press_cancelled:
+            return False
+        if getattr(pressed, "on_long_press", None) is None:
+            return False
+        pointer = event.pointer
+        origin_x, origin_y = self._press_origins.get(key, (pointer.x, pointer.y))
+        if abs(pointer.x - origin_x) > _TOUCH_DRAG_SLOP or abs(pointer.y - origin_y) > _TOUCH_DRAG_SLOP:
+            self._long_press_cancelled.add(key)
+            return False
+        if self._clock_ns() - self._pressed_at.get(key, 0) < self.long_press_ns:
+            return False
+        self._long_pressed.add(key)
+        return self._invoke(pressed, "on_long_press", event)
 
     @staticmethod
     def _key(event):
@@ -160,8 +207,11 @@ class InputDispatcher:
         pointer_attrs = (
             "on_click", "on_pointer_down", "on_pointer_up",
             "on_pointer_enter", "on_pointer_leave", "on_pointer_move",
-            "on_key_down", "on_text_input",
+            "on_double_click", "on_long_press", "on_key_down", "on_text_input",
+            "drag_handler", "on_pointer_cancel",
         )
+        if target.accessibility_disabled or any(callable(getattr(target, attr, None)) for attr in pointer_attrs):
+            return target
         parent = {}
         stack = list(self._roots())
         if self.overlays is not None:
@@ -175,7 +225,7 @@ class InputDispatcher:
                 stack.append(child)
         current = target
         while current is not None:
-            if any(callable(getattr(current, attr, None)) for attr in pointer_attrs):
+            if current.accessibility_disabled or any(callable(getattr(current, attr, None)) for attr in pointer_attrs):
                 return current
             current = parent.get(id(current))
         return target
@@ -204,6 +254,10 @@ class InputDispatcher:
                 ):
                     continue
                 role = (node.accessibility_role or "").lower()
+                if role == "gridcell" and getattr(node, "_grid_roving", False):
+                    continue
+                if role == "gridcell" and getattr(node, "_grid_roving", False):
+                    continue
                 if role == "radio" and getattr(node, "_radio_group_roving", False):
                     continue
                 if (node.on_key_down is not None or node.on_text_input is not None
@@ -268,6 +322,21 @@ class InputDispatcher:
             self._modal_restore_focus = None
         self._had_modal = has_modal
         focusables = self._focusables()
+        menu = None
+        if self.overlays is not None:
+            roots = self._roots()
+            menu = next((entry for entry in reversed(self.overlays.entries)
+                         if entry.root.accessibility_role == "menu"
+                         and any(entry.root is root for root in roots)), None)
+        if menu is not self._active_menu:
+            previous = self._active_menu
+            self._active_menu = menu
+            if previous and any(previous.anchor is item for item in focusables):
+                self._set_focus(previous.anchor, remember=False)
+                return
+            if menu and not self._focus_first_in_root(menu.root):
+                # Lazy menu rows become focusable on the first layout pass.
+                self._active_menu = None
         if restore is not None and any(item is restore for item in focusables):
             self._set_focus(restore, remember=False)
             return
@@ -315,6 +384,23 @@ class InputDispatcher:
                 stack.append(child)
         if menu_root is None:
             return False
+        if self.overlays is not None:
+            for viewport in menu_root.children:
+                if viewport._lazy_collection is None:
+                    continue
+                count = viewport._lazy_collection[0]
+                if not count:
+                    continue
+                current_index = next((i for i, row in getattr(viewport, "_lazy_item_cache", {}).items()
+                                      if row is self.focused), None)
+                if current_index is None:
+                    next_index = 0 if direction > 0 else count - 1
+                else:
+                    next_index = (current_index + direction) % count
+                row = self.overlays.reveal_menu_row(viewport, next_index)
+                if row is not None and row.accessibility_role == "menuitem" and not row.accessibility_disabled:
+                    self._set_focus(row)
+                    return True
         items = [node for node in self._walk(menu_root)
                  if (node.accessibility_role or "").lower() == "menuitem"
                  and not node.accessibility_disabled and node.on_click is not None]
@@ -340,21 +426,19 @@ class InputDispatcher:
         self._set_focus(focusables[next_index])
         return True
 
-    def _scroll_ancestors(self, target):
-        """Return scroll containers from the deepest target outward."""
+    def _ancestors(self, target):
+        """Return the target and its parents, deepest first."""
         if target is None:
             return []
         chain = []
 
         def walk(node):
             if node is target:
-                if node.kind == "scroll":
-                    chain.append(node)
+                chain.append(node)
                 return True
             for child in node.children:
                 if walk(child):
-                    if node.kind == "scroll":
-                        chain.append(node)
+                    chain.append(node)
                     return True
             return False
 
@@ -362,6 +446,45 @@ class InputDispatcher:
             if walk(root):
                 break
         return chain
+
+    def _scroll_ancestors(self, target):
+        return [node for node in self._ancestors(target) if node.kind == "scroll"]
+
+    def _cancel_press(self, node, event):
+        if node is None:
+            return False
+        name = "on_pointer_cancel" if node.on_pointer_cancel else "on_pointer_up"
+        return self._invoke(node, name, event)
+
+    def _drag_motion(self, key, event):
+        if key not in self._drag_candidates and key not in self._drag_owners:
+            return None
+        ox, oy = self._press_origins[key]
+        dx, dy = event.pointer.x - ox, event.pointer.y - oy
+        owner = self._drag_owners.get(key)
+        if owner is None:
+            if max(abs(dx), abs(dy)) <= _TOUCH_DRAG_SLOP:
+                return None
+            # Decide once, so a vertical scroll cannot turn into a swipe mid-drag.
+            candidates = self._drag_candidates.pop(key)
+            if key in self._long_pressed:
+                return None
+            for candidate in candidates:
+                if any(candidate is active for active in self._drag_owners.values()):
+                    continue
+                if candidate.on_drag and candidate.drag_handler and candidate.drag_handler(dx, dy):
+                    owner = candidate
+                    break
+            if owner is None:
+                return None
+            old = self._pressed[key]
+            self._pressed[key] = self._drag_owners[key] = owner
+            self._long_press_cancelled.add(key)
+            if old is not owner:
+                self._cancel_press(old, replace(event, type=EventType.POINTER_CANCEL))
+        if owner.on_drag:
+            owner.on_drag("move", dx, dy)
+        return owner
 
     @staticmethod
     def _scroll_by(node, dx, dy):
@@ -385,6 +508,21 @@ class InputDispatcher:
                 break
         return changed
 
+    @staticmethod
+    def _cursor_for(node, pressed=False):
+        if node is None or node.accessibility_disabled:
+            return "default"
+        role = node.accessibility_role
+        if node.on_text_input or role in ("textbox", "searchbox"):
+            return "text"
+        if role == "slider":
+            return "ns-resize" if node.accessibility_orientation == "vertical" else "ew-resize"
+        if node.drag_handler:
+            return "grabbing" if pressed else "grab"
+        if node.on_click or node.on_double_click or role in ("button", "link", "tab", "combobox"):
+            return "pointer"
+        return "default"
+
     def _update_hover(self, key, target, event):
         previous = self._hover.get(key)
         if target is not previous:
@@ -406,6 +544,8 @@ class InputDispatcher:
                 self.focused.focus_visible = True
             self._normalize_focus()
             key = event.key
+            if (not self.overlays or not self.overlays.has_modal) and self._invoke(self.root, "on_shortcut", event):
+                return DispatchResult(target=self.root, handled=True)
             if key.keycode == SDLK_ESCAPE and self.overlays is not None:
                 if self.overlays.handle_escape():
                     self._normalize_focus()
@@ -418,12 +558,15 @@ class InputDispatcher:
                 if self._focus_adjacent_menu_item(direction):
                     return DispatchResult(target=self.focused, handled=True)
             if self.focused is not None:
-                handled = self._invoke(self.focused, "on_key_down", event)
+                key_target = self.focused
+                handled = self._invoke(key_target, "on_key_down", event)
                 if not handled and key.keycode in (SDLK_RETURN, SDLK_SPACE):
-                    self._invoke(self.focused, "on_pointer_down", event)
-                    handled = self._invoke(self.focused, "on_click", event)
-                    self._invoke(self.focused, "on_pointer_up", event)
-                return DispatchResult(target=self.focused, handled=handled)
+                    self._invoke(key_target, "on_pointer_down", event)
+                    handled = self._invoke(key_target, "on_click", event)
+                    self._invoke(key_target, "on_pointer_up", event)
+                if self.overlays is not None and key.keycode in (SDLK_RETURN, SDLK_SPACE):
+                    self._normalize_focus()
+                return DispatchResult(target=key_target, handled=handled)
             return DispatchResult()
 
         if event.type in (EventType.TEXT_INPUT, EventType.TEXT_EDITING):
@@ -455,18 +598,29 @@ class InputDispatcher:
                 target = hit_test(
                     self.root, p.x, p.y, minimum_target=minimum_target
                 )
+        hit = target
         if event.type in (
             EventType.POINTER_MOTION,
             EventType.POINTER_DOWN,
             EventType.POINTER_UP,
         ):
             target = self._resolve_interactive_target(target)
+            if p.source == "mouse":
+                captured = self._pressed.get(key) if event.type == EventType.POINTER_MOTION else None
+                self.mouse_cursor = self._cursor_for(captured or target,
+                    captured is not None or event.type == EventType.POINTER_DOWN)
+        elif p.source == "mouse" and event.type == EventType.POINTER_CANCEL:
+            self.mouse_cursor = "default"
         previous = self._hover.get(key)
 
         if event.type == EventType.POINTER_MOTION:
+            owner = self._drag_motion(key, event)
+            if owner is not None:
+                return DispatchResult(owner, previous, previous, True)
             # During a drag, continue delivering motion to the captured node.
             captured = self._pressed.get(key)
             dispatch_target = captured or target
+            self._maybe_long_press(key, event)
             if (
                 p.source == "touch"
                 and key in self._touch_scroll
@@ -506,13 +660,24 @@ class InputDispatcher:
             return DispatchResult(dispatch_target, previous, current_hover, handled or target is not None)
 
         if event.type == EventType.POINTER_DOWN:
+            # Touch target expansion may return a keyboard-enabled wrapper.
+            # Keep nested scroll viewports on the path to the actual contact.
+            contact = hit_test(hit, p.x, p.y) if hit is not None and minimum_target else None
+            path = self._ancestors(contact or hit)
             if target is not None and not getattr(target, "accessibility_disabled", False):
                 self._pressed[key] = target
+                self._pressed_at[key] = self._clock_ns()
+                self._press_origins[key] = (p.x, p.y)
+                if not target.blocks_touch_scroll:
+                    candidates = [node for node in path
+                                  if node.drag_handler and not node.accessibility_disabled]
+                    if candidates:
+                        self._drag_candidates[key] = candidates
             self._focus_from_target(target)
             if p.source == "touch":
-                scroll_chain = self._scroll_ancestors(target)
-                if scroll_chain:
-                    self._touch_scroll[key] = scroll_chain
+                scroll_path = [node for node in path if node.kind == "scroll"]
+                if scroll_path:
+                    self._touch_scroll[key] = scroll_path
                     self._touch_origins[key] = (p.x, p.y)
                     self._touch_positions[key] = (p.x, p.y)
                     self._touch_timestamps[key] = event.timestamp_ns
@@ -520,6 +685,16 @@ class InputDispatcher:
             return DispatchResult(target, previous, previous, handled or target is not None)
 
         if event.type == EventType.POINTER_UP:
+            if key in self._drag_owners:
+                owner = self._pressed.pop(key)
+                ox, oy = self._press_origins[key]
+                self._clear_touch_state(key)
+                if owner.on_drag:
+                    owner.on_drag("end", p.x - ox, p.y - oy)
+                previous, current = self._update_hover(key, None if p.source == "touch" else target, event)
+                return DispatchResult(owner, previous, current, True)
+            self._maybe_long_press(key, event)
+            was_long_pressed = key in self._long_pressed
             pressed = self._pressed.pop(key, None)
             was_touch_drag = key in self._touch_dragged
             scroll_chain = self._touch_scroll.get(key)
@@ -539,8 +714,12 @@ class InputDispatcher:
                     handled = True
             if target is not None and target is not pressed:
                 handled = self._invoke(target, "on_pointer_up", event) or handled
-            if target is not None and target is pressed and not was_touch_drag:
+            if target is not None and target is pressed and not was_touch_drag and not was_long_pressed:
                 handled = self._invoke(target, "on_click", event) or handled
+                if p.clicks >= 2:
+                    handled = self._invoke(target, "on_double_click", event) or handled
+                if self.overlays is not None:
+                    self._normalize_focus()
             hover_target = None if p.source == "touch" else target
             prev_hover, curr_hover = self._update_hover(
                 key, hover_target, event
@@ -549,10 +728,14 @@ class InputDispatcher:
 
         if event.type == EventType.POINTER_CANCEL:
             pressed = self._pressed.pop(key, None)
+            owner = self._drag_owners.get(key)
             self._clear_touch_state(key)
             handled = False
-            if pressed is not None:
-                handled = self._invoke(pressed, "on_pointer_up", event)
+            if owner is not None and owner.on_drag:
+                owner.on_drag("cancel", 0, 0)
+                handled = True
+            elif pressed is not None:
+                handled = self._cancel_press(pressed, event)
             previous, current = self._update_hover(key, None, event)
             return DispatchResult(pressed, previous, current, handled or pressed is not None)
 
@@ -576,19 +759,29 @@ class InputDispatcher:
         return DispatchResult(target, previous, previous, False)
 
     def reset(self):
-        for node in tuple(self._pressed.values()):
-            cb = getattr(node, "on_pointer_up", None)
-            if cb is not None:
-                cb(None)
+        self.mouse_cursor = "default"
+        for key, node in tuple(self._pressed.items()):
+            if key in self._drag_owners and node.on_drag:
+                node.on_drag("cancel", 0, 0)
+            else:
+                self._cancel_press(node, None)
+        self._drag_candidates.clear()
+        self._drag_owners.clear()
         for node in tuple(self._hover.values()):
             cb = getattr(node, "on_pointer_leave", None)
             if cb is not None:
                 cb(None)
         self._pressed.clear()
+        self._pressed_at.clear()
+        self._press_origins.clear()
+        self._long_pressed.clear()
+        self._long_press_cancelled.clear()
         self._hover.clear()
         self._touch_scroll.clear()
         self._touch_origins.clear()
         self._touch_positions.clear()
+        self._touch_timestamps.clear()
+        self._touch_velocity.clear()
         self._touch_dragged.clear()
         self._focus_history.clear()
         self._modal_restore_focus = None

@@ -3,10 +3,34 @@
 > **Purpose:** This file is the living record of features and engineering work implemented in the Yuktara UI source repository. Update it whenever a feature batch is merged.
 >
 > **Recorded source baseline:** `main` — package version `3.3.0.dev0`; 3.4 development work is in progress.
-> **Last inventory review:** 2026-11-10
+> **Last inventory review:** 2026-12-13
 > **Python import namespaces:** domain packages under `src/` (for example, `component`, `layout`, and `compose`).
 
 This register describes what is present in the source and its documented behavior. It does **not** claim that every SDL3, Skia, operating-system, or accessibility integration has been certified on every target machine. See [Known limitations and unfinished integration](#known-limitations-and-unfinished-integration).
+
+## Current checkout status — 2026-12-13
+
+The entries below preserve historical implementation and CI records; they are
+not a guarantee that every listed test, workflow, guide, or example is present
+in the current checkout. The current worktree has twelve pure-Python tests
+under `tests/unit/`, one pure-Python CI workflow at `.github/workflows/ci.yml`
+(Ubuntu/macOS/Windows, Python 3.10–3.15), and no separate SDL3/Skia integration
+workflow. The tests, source compilation, test lint, and local wheel build
+pass; the new workflow has not yet run on GitHub.
+The runtime benchmark now reports `RecomposeScope` executions separately from
+component reconciliations; its refreshed local baseline is recorded in
+`docs/architecture-audit.md`.
+The generated `component_type()` names are catalog shells, not evidence that
+each named platform, animation, chart, navigation, or adaptive feature is
+implemented. The current module/name inventory and role behavior are recorded
+in `docs/architecture/PHASE_1_AUDIT.md`.
+
+The currently checked-in examples are `component_gallery.py`,
+`button_ruler_gallery.py`, `text_ruler_gallery.py`, and `weather_app.py`. The
+weather app uses static demo data. Older `examples/native/` paths and dedicated
+component/layout guide paths referenced in historical entries are not present
+in this checkout. `README.md` and `docs/architecture-audit.md` describe the
+current documentation and implementation baseline.
 
 ## 1. Project and architecture
 
@@ -33,8 +57,8 @@ The repository does not implement an HTML/CSS/JavaScript renderer, browser runti
 
 - `box`, `row`, `column`, `stack`, `scroll`, `grid` and `text` layout nodes.
 - High-level `row(...)`, `column(...)` and `stack(...)` composition helpers.
-- `responsive` layout nodes with ordered minimum-width variants, plus public `Responsive` and `ResponsiveVariant` components for breakpoint-driven hierarchy changes.
-- `Container`, `Card`, `Spacer`, `Divider`, `Grid`, `ScrollView`, `Positioned`, `Responsive` and `ResponsiveVariant` components.
+- `responsive` layout nodes with ordered minimum-width variants.
+- `Container`, `Card`, `Spacer`, `Divider`, `Grid`, `ScrollView` and `Positioned` components.
 - Intrinsic sizing, padding, spacing, weighted children and main-/cross-axis alignment.
 - Fixed and percentage dimensions; per-node minimum and maximum width/height constraints.
 - Flex wrapping for rows and columns, per-line spacing, weighted allocation, flex basis and per-child cross-axis alignment.
@@ -46,7 +70,9 @@ The repository does not implement an HTML/CSS/JavaScript renderer, browser runti
 - Hit testing that resolves the deepest topmost arranged node.
 - Text measurement hooks that can use a configured text measurer; deterministic fallback sizing exists when no measurer is supplied.
 
-The layout engine is intentionally not a complete CSS Flexbox/Grid implementation. See [the layout engine guide](docs/native-layout-engine.md).
+The layout engine is intentionally not a complete CSS Flexbox/Grid
+implementation. See the [current architecture audit](docs/architecture-audit.md);
+a dedicated layout guide is not present in this checkout.
 
 ## 3. Implemented component library
 
@@ -62,7 +88,7 @@ The following catalog is the documented native component surface in the 3.3 sour
 - `Spacer` — fixed or flexible space.
 - `Divider` — horizontal or vertical separator.
 - `Positioned` — absolute-positioned child.
-- `Responsive` / `ResponsiveVariant` — minimum-width breakpoint variants for switching between compact, medium and expanded compositions.
+- `Responsive` / `ResponsiveVariant` are currently generated `CatalogComponent` shells; they do not themselves switch breakpoints.
 
 ### Text, status and visual content
 
@@ -108,7 +134,9 @@ The following catalog is the documented native component surface in the 3.3 sour
 - SDL3-backed UTF-8 system clipboard service for text controls.
 - SDL3-backed desktop window, event and presentation integration.
 
-For component API examples, see [the component library guide](docs/native-component-library.md), [input components](docs/native-input-components.md) and [overlay components](docs/native-overlay-components.md).
+For current component examples, see `README.md`, `examples/component_gallery.py`
+and `examples/weather_app.py`. Dedicated component, input, and overlay guides
+are not present in this checkout.
 
 ## 4. Input, focus and interaction behavior
 
@@ -131,7 +159,7 @@ The shared input dispatcher and controls implement:
 
 ### Font and text measurement
 
-- Inter-first font configuration with configured fallback families for Noto Sans script variants, CJK, emoji, Arial and DejaVu Sans.
+- Source Sans 3 is the configured default family; no explicit fallback families are configured in `FontConfig`. Earlier Inter-first notes are superseded by `src/core/typography.py`.
 - Font fallback run resolution when the active Skia binding exposes glyph-coverage lookup.
 - Shared Skia-backed text measurement when `NativeRuntime` uses `SkiaRenderer`; custom renderers can inject a `TextMeasurer`.
 - `TextCluster`, `TextLine` and `TextLayout` geometry retaining source offsets.
@@ -603,3 +631,89 @@ This file is intended to be the central, cumulative implementation record. Relea
 - Aligned tab typography, spacing and padding with `NativeTheme` tokens.
 - Added `tests/native/test_tabs_accessibility.py` for keyboard behavior, disabled states, callback behavior, panel synchronization and token consistency.
 - Validation status: regression tests authored but not executed locally; CI remains to be checked on the latest commit.
+
+
+## WP-00 - Reproducible validation baseline (in progress)
+
+- Pinned the direct development and PEP 517 build dependencies; the `.[dev]` install remains the supported bootstrap.
+- Made CI invoke the unit, compile, Ruff undefined-name, staged mypy, and wheel-build checks from that environment.
+- Added a CI preflight that rejects a dirty checkout and records the commit, Python version, platform, and installed dependency freeze.
+- CI uploads the validation record for each OS/Python matrix job, including when a later validation step fails.
+- Added the staged scope and remaining test-lane gaps to `docs/validation-baseline.md`.
+- Local validation: 25 unit tests passed; compileall, Ruff undefined-name checks, mypy on 10 backend-neutral modules, and a wheel build passed on Windows/Python 3.15. The full-tree Ruff and mypy probes still report broader legacy debt and are not CI gates yet.
+- Validation status: CI changes and the clean-checkout metadata preflight have not run on GitHub. A green CI artifact is still required before WP-00 is complete; native, visual, and performance lanes remain future work.
+
+## WP-01 - Public API ownership (in progress)
+
+- Made `WidgetComponent` and `ComponentInstance` the actual class names for widget configuration and mounted lifecycle, preserving `Component` aliases at their existing package boundaries.
+- Kept `compose.application.run_app` as the canonical entry point and function composition as the preferred authoring path; documented the object DSL and legacy theme/component names.
+- Replaced star imports with explicit imports for the colliding data-view, lazy, and list exports; the top-level `Carousel` remains the media implementation and `GroupedList` resolves to its specialized data-view implementation.
+- Annotated compatibility aliases and made the component build wrapper's dynamic method replacement explicit to the type checker.
+- Added compatibility assertions for the canonical class names and a function-composition root; updated the README/API map and added the validation-scope guide.
+- Validation status: targeted tests and static checks pass locally. Full symbol inventory and explicit exports for the remaining component families remain open.
+
+## WP-02 - Composition identity and local invalidation (in progress)
+
+- Added regression coverage for keyed child reorder, retained `remember` values, changed-key replacement, conditional removal, effect cleanup exactly once, sibling-local recomposition, and duplicate-key call-site diagnostics.
+- Improved duplicate-key errors to include the composable function and source line.
+- Made state dependency collection transactional: successful recomposition drops subscriptions from inactive branches, while failed composition retains its prior subscriptions and removes tentative ones.
+- Added regressions for dependency replacement and rollback after a failed composition.
+- The existing scope tree already invalidates only the state-reading scope and retains keyed children by parent/call-site/key; this work characterizes those behaviors rather than replacing the implementation.
+- Validation status: keyed reorder/removal, sibling isolation, subscription commit/rollback, and effect cleanup tests pass. Conditional slot insertion and broader identity paths remain open.
+
+## WP-04 - Node ownership and layout model (in progress)
+
+- Expanded `LayoutRuntimeState` to own scroll offsets, text selection/cursor/composition, focus, animation handles, and slider/spinner state while keeping legacy `LayoutNode` attribute and constructor access.
+- Added `LayoutPaintCache` for derived text layout and exported the runtime/cache records from `layout`.
+- Updated reconciliation to preserve the runtime sidecar, retain geometry until the next layout pass, refresh paint cache, and continue copying declarative node fields.
+- Added regression coverage for runtime retention and paint-cache invalidation; documented the current ownership boundary.
+- Validation: all 31 unit tests, compileall, staged Ruff, and staged mypy checks pass locally.
+- Added public `CustomLayout` measure/place callbacks. Applications can measure children through the supplied measure function and return one validated absolute `Rect` per child; the API is exported from `layout` and documented with regression tests.
+- Added and locally ran `examples/custom_layout.py`; CI now executes it as a public extension smoke check.
+- Added reconciliation coverage for every current runtime interaction field, including cursor/selection/composition, focus, scroll, slider/spinner, and animation state.
+- Remaining: declarative configuration is still stored directly on `LayoutNode`.
+
+## Validation gate update
+
+- Expanded Ruff from undefined-name checks to `E4`, `E7`, `E9`, and `F821` across source, tests, and examples. Fixed 10 actionable findings; retained scoped exceptions for intentional late imports, example bootstrap imports, and standard OKLab mathematical variable names.
+- Local validation after the lint expansion: Ruff passes, staged mypy passes across 17 modules, and the complete unit suite currently contains 42 tests.
+
+## WP-08 - Backend capability diagnostics (in progress)
+
+- Runtime now resolves the effective optional backend capabilities by intersecting declarations with callable renderer methods; legacy renderers without declarations are introspected.
+- Runtime diagnostics expose advertised features that are missing their required method, and tests cover that fallback reporting.
+- Remaining: invalidation classes, dirty-region painting, safe measure/paint caching, and representative performance budgets remain open.
+
+## WP-06 - Explicit legacy theme adapter (in progress)
+
+- Added `themes.Theme.to_native_theme()` as a one-way, named adapter. It maps semantic colors, spacing, radii, control metrics, and type roles while keeping global theme changes disconnected from `LocalTheme`.
+- Documented that legacy shadow recipes and motion curves do not map, and added a regression test for mapped palette, spacing, control rules, and font family.
+- Remaining: canonical token ownership still overlaps between `NativeTheme`, `LayoutRules`, and generated tokens; density/platform transforms and broad visual-state snapshots remain open.
+
+## WP-07 - Input and semantics coverage (in progress)
+
+- Documented the current targeting, pointer capture, focus, overlay, and semantic snapshot behavior and the lack of UIA/NSAccessibility/AT-SPI providers.
+- Added backend-neutral regressions for pointer capture and drag click suppression, keyboard focus traversal/activation, and semantic snapshots.
+- Remaining: general capture/bubble/cancellation phases, IME/platform event certification, and native accessibility providers remain open.
+
+## WP-03 - Structured effects and thread ownership (in progress)
+
+- Composed `DerivedState` values now defer worker-triggered calculations to their owner scope's thread; recomposition performs one calculation pass without a duplicate invalidation.
+- NativeRuntime supplies an effect-error path that schedules handlers onto the UI owner thread and records the failure count and last error in `RuntimeDiagnostics`.
+- Replaced one daemon thread per launched effect with an event-loop task runner owned by the runtime or standalone composition scope. Scope removal cancels its tasks; owner shutdown closes the loop and joins its thread.
+- Added regression tests for cross-thread derived state, owner-thread effect error delivery, cancellation on scope disposal, runner-thread shutdown, and state updates from background workers.
+- Validation: all 33 unit tests, compileall, staged Ruff, and staged mypy checks pass locally.
+- Remaining: cancellation remains cooperative; Activity stop/resume task suspension and broader shutdown/leak stress coverage are not complete.
+## Pre-publication legacy API removal — 2026-12-16
+
+- Removed unshipped compatibility aliases and forwarding modules for themes,
+  component bases, progress/forms, and the object-oriented `Composable` DSL.
+- Removed alternate button style and icon name inputs; canonical names are now
+  validated directly. Removed duplicate surface/card identity aliases and
+  migrated example galleries to canonical names.
+- Replaced compatibility-focused API tests with canonical API assertions and
+  updated the current public API plan/status. Historical audit notes remain
+  historical; `LayoutNode`'s internal geometry/runtime forwarding accessors
+  remain tracked as unfinished WP-04 work.
+- Validation: 41 unit tests, Ruff, mypy (17 modules), compileall, and the
+  custom layout example pass on Windows/Python 3.15.

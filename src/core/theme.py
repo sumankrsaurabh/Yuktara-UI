@@ -6,6 +6,7 @@ from math import isfinite
 from typing import Any
 
 from core.design_rules import LayoutRules
+from themes.colors import DARK as BRAND_DARK, LIGHT as BRAND_LIGHT, with_alpha
 from .typography import FontConfig
 from themes import _generated_design_tokens as tokens
 
@@ -14,7 +15,7 @@ _NON_NEGATIVE_FIELDS = frozenset({
     "radius_extra_small", "radius_small", "radius_medium",
     "radius_large", "radius_extra_large", "radius_2xl", "radius_pill",
     "space_1", "space_2", "space_3", "space_4", "space_5",
-    "space_6", "space_7", "space_8", "space_9", "space_10", "space_12",
+    "space_6", "space_7", "space_8", "space_9",
     "elevation_0", "elevation_1", "elevation_2", "elevation_3", "elevation_4",
 })
 
@@ -37,12 +38,11 @@ _POSITIVE_FIELDS = frozenset({
 class NativeTheme:
     """Immutable semantic tokens shared by every native component.
 
-    The visual direction favors quiet neutral surfaces, crisp hierarchy,
-    restrained blue actions and generous geometry. Colors are ARGB integers.
-    Source Sans 3 is the only implicit typeface; FontConfig controls explicit
-    opt-in font customization.
+    The visual direction favors quiet neutral surfaces, crisp indigo actions
+    and generous geometry. Colors are ARGB integers.
+    Source Sans 3 is the sole typeface family; FontConfig controls its style.
     """
-    name: str = "yuktara-blue-light"
+    name: str = "yuktara-indigo-light"
 
     # Semantic color roles — light appearance
     background: int = tokens.TOKEN_COLOR_LIGHT_BACKGROUND
@@ -50,11 +50,11 @@ class NativeTheme:
     surface_variant: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_VARIANT
     foreground: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
     muted: int = tokens.TOKEN_COLOR_LIGHT_MUTED
-    selection: int = tokens.TOKEN_COLOR_LIGHT_SELECTION
+    selection: int = with_alpha(BRAND_LIGHT.accent, 0.20)
     border: int = tokens.TOKEN_COLOR_LIGHT_BORDER
-    primary: int = tokens.TOKEN_COLOR_LIGHT_PRIMARY
-    primary_soft: int = tokens.TOKEN_COLOR_LIGHT_PRIMARY_SOFT
-    on_primary: int = tokens.TOKEN_COLOR_LIGHT_ON_PRIMARY
+    primary: int = BRAND_LIGHT.accent
+    primary_soft: int = BRAND_LIGHT.accent_soft
+    on_primary: int = BRAND_LIGHT.text_on_accent
     success: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS
     success_soft: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS_SOFT
     on_success: int = tokens.TOKEN_COLOR_LIGHT_ON_SUCCESS
@@ -70,15 +70,15 @@ class NativeTheme:
     on_info: int = tokens.TOKEN_COLOR_LIGHT_ON_INFO
     disabled_surface: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_SURFACE
     disabled_text: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_TEXT
-    focus: int = tokens.TOKEN_COLOR_LIGHT_FOCUS
+    focus: int = BRAND_LIGHT.focus_ring
 
     # Extended semantic roles; names remain stable for API compatibility.
-    secondary: int = tokens.TOKEN_COLOR_LIGHT_SECONDARY
+    secondary: int = BRAND_LIGHT.accent_hover
     on_secondary: int = tokens.TOKEN_COLOR_LIGHT_ON_SECONDARY
-    secondary_soft: int = tokens.TOKEN_COLOR_LIGHT_SECONDARY_SOFT
-    tertiary: int = tokens.TOKEN_COLOR_LIGHT_TERTIARY
+    secondary_soft: int = BRAND_LIGHT.accent_soft
+    tertiary: int = BRAND_LIGHT.accent_pressed
     on_tertiary: int = tokens.TOKEN_COLOR_LIGHT_ON_TERTIARY
-    tertiary_soft: int = tokens.TOKEN_COLOR_LIGHT_TERTIARY_SOFT
+    tertiary_soft: int = BRAND_LIGHT.accent_soft
     on_background: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
     on_surface: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
     surface_container_lowest: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_LOWEST
@@ -113,8 +113,6 @@ class NativeTheme:
     space_7: float = tokens.TOKEN_SPACING_7
     space_8: float = tokens.TOKEN_SPACING_8
     space_9: float = tokens.TOKEN_SPACING_9
-    space_10: float = tokens.TOKEN_SPACING_LEGACY_SPACE_10
-    space_12: float = tokens.TOKEN_SPACING_7
 
     # Shared control metrics
     control_height_small: float = tokens.TOKEN_CONTROL_HEIGHT_SM
@@ -155,7 +153,7 @@ class NativeTheme:
     elevation_3: float = tokens.TOKEN_ELEVATION_LEVEL_3
     elevation_4: float = tokens.TOKEN_ELEVATION_LEVEL_4
 
-    font: FontConfig = FontConfig(family="Source Sans 3")
+    font: FontConfig = FontConfig()
     rules: LayoutRules = field(default_factory=LayoutRules)
 
     def __post_init__(self) -> None:
@@ -185,11 +183,6 @@ class NativeTheme:
     @property
     def is_dark(self) -> bool:
         return "dark" in self.name.lower()
-
-    @property
-    def minimum_pointer_target(self) -> float:
-        """Compatibility alias for the pointer-target metric."""
-        return self.rules.min_pointer_target
 
     @property
     def toast_duration_ms(self) -> int:
@@ -241,17 +234,17 @@ class NativeTheme:
     def dark(cls) -> "NativeTheme":
         """Return a purpose-designed dark palette, not an inverted light theme."""
         return cls(
-            name="yuktara-teal-dark",
+            name="yuktara-indigo-dark",
             background=tokens.TOKEN_COLOR_DARK_BACKGROUND,
             surface=tokens.TOKEN_COLOR_DARK_SURFACE,
             surface_variant=tokens.TOKEN_COLOR_DARK_SURFACE_VARIANT,
             foreground=tokens.TOKEN_COLOR_DARK_FOREGROUND,
             muted=tokens.TOKEN_COLOR_DARK_MUTED,
-            selection=tokens.TOKEN_COLOR_DARK_SELECTION,
+            selection=with_alpha(BRAND_DARK.accent, 0.25),
             border=tokens.TOKEN_COLOR_DARK_BORDER,
-            primary=0xFF2DD4BF,
-            primary_soft=0xFF123C3A,
-            on_primary=0xFF063331,
+            primary=BRAND_DARK.accent,
+            primary_soft=BRAND_DARK.accent_soft,
+            on_primary=BRAND_DARK.text_on_accent,
             success=tokens.TOKEN_COLOR_DARK_SUCCESS,
             success_soft=tokens.TOKEN_COLOR_DARK_SUCCESS_SOFT,
             on_success=tokens.TOKEN_COLOR_DARK_ON_SUCCESS,
@@ -267,13 +260,13 @@ class NativeTheme:
             on_info=tokens.TOKEN_COLOR_DARK_ON_INFO,
             disabled_surface=tokens.TOKEN_COLOR_DARK_DISABLED_SURFACE,
             disabled_text=tokens.TOKEN_COLOR_DARK_DISABLED_TEXT,
-            focus=tokens.TOKEN_COLOR_DARK_FOCUS,
-            secondary=tokens.TOKEN_COLOR_DARK_SECONDARY,
-            on_secondary=tokens.TOKEN_COLOR_DARK_ON_SECONDARY,
-            secondary_soft=tokens.TOKEN_COLOR_DARK_SECONDARY_SOFT,
-            tertiary=tokens.TOKEN_COLOR_DARK_TERTIARY,
-            on_tertiary=tokens.TOKEN_COLOR_DARK_ON_TERTIARY,
-            tertiary_soft=tokens.TOKEN_COLOR_DARK_TERTIARY_SOFT,
+            focus=BRAND_DARK.focus_ring,
+            secondary=BRAND_DARK.accent_hover,
+            on_secondary=BRAND_DARK.text_on_accent,
+            secondary_soft=BRAND_DARK.accent_soft,
+            tertiary=BRAND_DARK.accent_pressed,
+            on_tertiary=BRAND_DARK.text_on_accent,
+            tertiary_soft=BRAND_DARK.accent_soft,
             on_background=tokens.TOKEN_COLOR_DARK_FOREGROUND,
             on_surface=tokens.TOKEN_COLOR_DARK_FOREGROUND,
             surface_container_lowest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_LOWEST,
@@ -298,8 +291,8 @@ class NativeTheme:
         return ColorTheme.for_scheme(scheme).to_native_theme()
 
     @classmethod
-    def for_palette(cls, palette: str = "blue", scheme: str = "light") -> "NativeTheme":
-        """Build a native theme from the teal or blue brand palette."""
+    def for_palette(cls, palette: str = "indigo", scheme: str = "light") -> "NativeTheme":
+        """Build a native theme from the indigo, teal or blue brand palette."""
         from core.colors import ColorTheme
 
         return ColorTheme.for_palette(palette, scheme).to_native_theme()

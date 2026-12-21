@@ -1,124 +1,40 @@
-"""Browse the complete YUKTARA component inventory and live core examples.
+"""Component Studio. Run directly on desktop or bundle this file for the web."""
 
-Run after installing the app dependencies:
-    python examples/component_gallery.py
-
-The inventory chips make planned and specialized component families visible
-in one place. The opening sections use live YUKTARA components and controls.
-"""
 from __future__ import annotations
 
-from datetime import date
-import inspect
 from pathlib import Path
 import sys
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+SOURCE_ROOT = PROJECT_ROOT / "src"
+if str(SOURCE_ROOT) not in sys.path:
+    sys.path.insert(0, str(SOURCE_ROOT))
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timezone
+from importlib.resources import files
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import NamedTemporaryFile
 
-from component import (
-    ActionCard,
-    AlertDialog,
-    AppBar,
-    AudioPlayer,
-    Avatar,
-    AvatarGroup,
-    Badge,
-    Banner,
-    BarChart,
-    BottomSheet,
-    Breadcrumbs,
-    Button,
-    Calendar,
-    CandlestickChart,
-    Card,
-    Carousel,
-    ChartCard,
-    Checkbox,
-    Chip,
-    CircularProgressIndicator,
-    ColorPicker,
-    Component,
-    CoverImage,
-    DisclosureGroup,
-    DonutChart,
-    DownloadProgress,
-    Dropdown,
-    ElevatedCard,
-    ExpandableCard,
-    FilterChip,
-    FloatingActionButton,
-    GaugeChart,
-    GlassCard,
-    GroupBox,
-    GroupedList,
-    IconButton,
-    Image,
-    InputChip,
-    KeyValueList,
-    LineChart,
-    ListTile,
-    MediaCard,
-    MetricCard,
-    NavigationBar,
-    NavigationItem,
-    NumberField,
-    OTPField,
-    Pagination,
-    ProductCard,
-    ProfileCard,
-    ProgressBar,
-    RadioButton,
-    RatingBar,
-    SearchBar,
-    SecureField,
-    SegmentedControl,
-    Shimmer,
-    Sidebar,
-    Skeleton,
-    Slider,
-    Snackbar,
-    Sparkline,
-    SplitButton,
-    SplitPane,
-    Spotlight,
-    StatusIndicator,
-    StepProgress,
-    Stepper,
-    SuggestionChip,
-    Switch,
-    TabItem,
-    Table,
-    Tabs,
-    Text,
-    TextArea,
-    TextField,
-    Thumbnail,
-    TimePicker,
-    Timer,
-    Toast,
-    ToggleButton,
-    Tooltip,
-    TriStateCheckbox,
-)
-import component as component_api
-from component.catalog import CatalogComponent
-from compose.runtime import NativeRuntime
+import component as ui
+from components import _studio as studio
+from compose.dsl import UI
+from compose.modifier import Modifier
+from compose.application import DesktopApp, TitleBar, WebFrame, WebStyle
+from compose.composition_local import LocalOverlayManager
+from compose.state import composable, mutable_state_of
 from core.theme import NativeTheme
-from integrations import SDL3Window, renderer_frame
 from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
-from rendering import RenderSize, SkiaRenderer
 
-WINDOW_WIDTH, WINDOW_HEIGHT = 1440, 960
+WEB = sys.platform == "emscripten"
+RENDERER_NAME = "CanvasKit" if WEB else "Native raster"
 _DEFAULT_THEME = NativeTheme()
-CANVAS = _DEFAULT_THEME.background
-PANEL = _DEFAULT_THEME.surface
-INK = _DEFAULT_THEME.foreground
-MUTED = _DEFAULT_THEME.muted
-ACCENT = _DEFAULT_THEME.primary
-OUTLINE = _DEFAULT_THEME.outline_variant
-LOGO_SVG = (PROJECT_ROOT / "src" / "assets" / "logos" / "company-logo.svg").read_text(encoding="utf-8")
+LOGO_SVG = (
+    files("assets").joinpath("logos", "company-logo.svg").read_text(encoding="utf-8")
+)
 
 
 def _text(
@@ -129,14 +45,14 @@ def _text(
     weight: str = "normal",
     theme: NativeTheme = _DEFAULT_THEME,
 ) -> LayoutNode:
-    return Text(
+    return UI.Text(
         text,
         role=role,
         color=theme.foreground if color is None else color,
         weight=weight,
         wrap=False,
         theme=theme,
-    ).build()
+    )
 
 
 def _company_logo(width: float = 42, height: float = 38) -> LayoutNode:
@@ -160,7 +76,7 @@ def _company_logo(width: float = 42, height: float = 38) -> LayoutNode:
 
 def _company_brand(theme: NativeTheme) -> LayoutNode:
     wordmark = LayoutNode.column(
-        Text(
+        ui.Text(
             "YUKTARA",
             role="label",
             color=theme.foreground,
@@ -168,7 +84,7 @@ def _company_brand(theme: NativeTheme) -> LayoutNode:
             wrap=False,
             theme=theme,
         ).build(),
-        Text(
+        ui.Text(
             "TECHNOLOGIES",
             role="caption",
             color=theme.muted,
@@ -188,160 +104,294 @@ def _company_brand(theme: NativeTheme) -> LayoutNode:
     )
 
 
-# This inventory follows the 20-category Compose-inspired roadmap. Specialized
-# platform services are listed here as discoverable API targets; they do not
-# imply that the host operating system has supplied a native service.
-CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("01 · Basic components", ("Text", "Icon", "Image", "AsyncImage", "Spacer", "Divider", "VerticalDivider", "Surface", "Box", "Row", "Column", "Stack", "FlowRow", "FlowColumn", "AspectRatio", "ConstraintLayout")),
-    ("02 · Buttons and actions", ("Button", "IconButton", "ToggleButton", "FloatingActionButton", "SegmentedButton", "SplitButton", "LoadingButton", "LinkButton", "CloseButton", "BackButton", "OverflowButton", "MediaButton", "ButtonGroup", "ExpandButton")),
-    ("03 · Selection controls", ("Checkbox", "TriStateCheckbox", "RadioButton", "RadioGroup", "Switch", "Toggle", "Chip", "ChoiceChip", "FilterChip", "InputChip", "SuggestionChip", "SelectableCard", "SegmentedControl", "SelectionGroup", "MultiSelect")),
-    ("04 · Text input and forms", ("TextField", "OutlinedTextField", "BasicTextField", "PasswordField", "SearchField", "NumberField", "EmailField", "PhoneField", "MultilineField", "OTPField", "CodeField", "URLField", "DateInput", "TimeInput", "FormField", "FormGroup", "InputAccessory", "CharacterCounter", "ValidationMessage", "HelperText")),
-    ("05 · Navigation", ("TopAppBar", "BottomAppBar", "NavigationBar", "NavigationRail", "NavigationDrawer", "NavigationItem", "Tabs", "TabItem", "Breadcrumbs", "NavigationMenu", "DropdownMenu", "DropdownMenuItem", "ContextMenu", "Pagination", "Stepper", "BackNavigation", "NavigationHost")),
-    ("06 · Cards and containers", ("Card", "GlassCard", "ElevatedCard", "InteractiveCard", "ExpandableCard", "ProfileCard", "MediaCard", "ProductCard", "StatisticsCard", "ChartCard", "ListCard", "ActionCard", "Container", "Panel", "Well", "GroupBox", "Banner")),
-    ("07 · Dialogs and overlays", ("Dialog", "AlertDialog", "ConfirmationDialog", "BottomSheet", "SideSheet", "Modal", "Popup", "Popover", "Tooltip", "Snackbar", "Toast", "DropdownPopup", "ContextPopup", "Scrim", "Spotlight", "CoachMark")),
-    ("08 · Progress and loading", ("CircularProgressIndicator", "LinearProgressIndicator", "ProgressBar", "ProgressRing", "StepProgress", "Skeleton", "Shimmer", "LoadingIndicator", "Spinner", "PullToRefresh", "DownloadProgress", "UploadProgress")),
-    ("09 · Lists and grids", ("LazyColumn", "LazyRow", "LazyVerticalGrid", "LazyHorizontalGrid", "LazyStaggeredGrid", "ListItem", "ListTile", "SelectableListItem", "SwipeableListItem", "ReorderableList", "ExpandableList", "GroupedList", "GridItem", "MasonryGrid", "Carousel", "Gallery", "EmptyState", "ErrorState")),
-    ("10 · Date and time", ("DatePicker", "DateRangePicker", "DatePickerDialog", "TimePicker", "TimeInput", "Calendar", "CalendarDay", "CalendarHeader", "WeekPicker", "MonthPicker", "YearPicker", "DateRangeField", "Countdown", "Timer")),
-    ("11 · Sliders and value controls", ("Slider", "RangeSlider", "VerticalSlider", "VolumeSlider", "BrightnessSlider", "Stepper", "NumberPicker", "WheelPicker", "ColorPicker", "RatingBar", "RatingIndicator", "Dial")),
-    ("12 · Badges, indicators and status", ("Badge", "DotBadge", "CountBadge", "StatusBadge", "StatusIndicator", "AvatarBadge", "NotificationIndicator", "Tag", "Label", "Pill", "Ribbon", "TimelineIndicator")),
-    ("13 · Images, avatars and media", ("Avatar", "AvatarGroup", "Image", "ImageViewer", "ImageGallery", "ImageCarousel", "VideoPlayer", "AudioPlayer", "MediaControls", "Thumbnail", "CoverImage", "QRCode", "Barcode", "MapView")),
-    ("14 · Charts and visualization", ("LineChart", "AreaChart", "BarChart", "StackedBarChart", "PieChart", "DonutChart", "RadarChart", "ScatterChart", "BubbleChart", "CandlestickChart", "Sparkline", "GaugeChart", "ProgressChart", "ChartLegend", "ChartTooltip", "Axis", "GridLines", "Crosshair")),
-    ("15 · Tables and data display", ("Table", "DataTable", "TableRow", "TableCell", "TableHeader", "TableFooter", "TreeTable", "KeyValueList", "DescriptionList", "Stat", "StatGroup", "DataGrid", "SortControl", "FilterControl")),
-    ("16 · Gestures and interaction", ("SwipeToDismiss", "SwipeToReveal", "Draggable", "DragHandle", "Reorderable", "PullToRefresh", "Zoomable", "ScrollContainer", "HorizontalPager", "VerticalPager", "SwipeablePager", "Dismissible", "TouchTarget", "Hoverable", "Focusable")),
-    ("17 · Layout and adaptive", ("Scaffold", "BoxWithConstraints", "ConstraintLayout", "FlowRow", "FlowColumn", "SplitPane", "SupportingPane", "ListDetailPane", "AdaptiveNavigation", "WindowInsets", "SafeArea", "ResponsiveGrid", "ResponsiveContainer", "StickyHeader", "StickyFooter")),
-    ("18 · Animation and motion", ("AnimatedVisibility", "AnimatedContent", "AnimatedContainer", "Crossfade", "ExpandTransition", "FadeTransition", "SlideTransition", "ScaleTransition", "RotationTransition", "SharedElement", "MotionLayout", "Lottie", "AnimatedIcon", "Ripple", "Shimmer", "SpringAnimation", "SwipeAnimation")),
-    ("19 · System and device", ("PermissionDialog", "BiometricPrompt", "ShareSheet", "FilePicker", "DocumentPicker", "CameraPreview", "CameraCapture", "LocationPicker", "SystemBars", "KeyboardController", "HapticFeedback", "ClipboardAction", "WebViewContainer", "SystemBackHandler")),
-    ("20 · Accessibility and utilities", ("Semantics", "ContentDescription", "FocusManager", "FocusRequester", "KeyboardActions", "TouchTarget", "AccessibilityHeading", "LiveRegion", "HighContrastMode", "ReducedMotion", "TextScale", "RTLContainer", "HapticFeedback", "InteractionSource", "TooltipProvider", "ErrorBoundary")),
+CATEGORIES = studio.CATEGORIES
+_API_COMPONENT_NAMES = frozenset(studio.FAMILY)
+PAGES = tuple(title for title, _ in CATEGORIES)
+PAGE_SIZE = 18
+
+
+@dataclass(frozen=True)
+class Page:
+    title: str
+    icon: str
+    builder: str
+
+
+_SECTIONS = (
+    Page("Overview", "house", "overview"),
+    Page("Buttons & Actions", "check", "buttons"),
+    Page("Selection & Sliders", "activity", "selection"),
+    Page("Inputs & Forms", "file-text", "inputs"),
+    Page("Navigation & Cards", "layout-grid", "navigation_cards"),
+    Page("Data, Charts & Media", "folder", "data_charts"),
+    Page("Overlays & Dialogs", "bell", "overlays"),
+    Page("All Components", "search", "catalog"),
 )
-
-_API_COMPONENT_NAMES = frozenset(
-    name
-    for name in sorted(vars(component_api))
-    if isinstance(vars(component_api)[name], type)
-    and vars(component_api)[name] is not Component
-    and issubclass(vars(component_api)[name], Component)
-)
-_listed_names: set[str] = set()
-_available_categories = []
-for _title, _listed in CATEGORIES:
-    _names = []
-    for name in _listed:
-        if name in _API_COMPONENT_NAMES and name not in _listed_names:
-            _names.append(name)
-            _listed_names.add(name)
-    if _names:
-        _available_categories.append((_title, tuple(_names)))
-CATEGORIES = tuple(_available_categories)
-_DISCOVERED_COMPONENT_NAMES = tuple(sorted(_API_COMPONENT_NAMES - _listed_names))
-if _DISCOVERED_COMPONENT_NAMES:
-    CATEGORIES = (
-        *CATEGORIES,
-        (f"{len(CATEGORIES) + 1:02d} · Additional components", _DISCOVERED_COMPONENT_NAMES),
-    )
-
-PAGES = tuple(title for title, _names in CATEGORIES)
+_SECTIONS_BY_TITLE = {page.title: page for page in _SECTIONS}
+GALLERY_PAGES = tuple(_SECTIONS_BY_TITLE)
 
 
-def _preview_argument(name: str):
-    if name in {"options", "items", "children", "rows", "columns", "data",
-                "values", "actions", "tabs", "segments", "choices", "entries"}:
-        return ("First", "Second")
-    if name == "service":
-        return object()
-    if name in {"on_click", "on_change", "on_submit", "on_select",
-                "on_value_change", "callback", "on_dismiss", "on_action",
-                "on_toggle", "on_confirm", "on_cancel", "on_open", "on_close"}:
-        return lambda *_args, **_kwargs: None
-    if name == "icon":
-        return "check"
-    if name == "name":
-        return "check"
-    if name in {"label", "title", "text", "placeholder", "description", "alt",
-                "message", "hint", "helper_text", "caption", "headline",
-                "subtitle", "role", "source"}:
-        return name.replace("_", " ").title()
-    if name in {"width", "height", "size", "count", "maximum", "max_value",
-                "min_value", "progress", "step"}:
-        return 42
-    if name in {"checked", "selected", "disabled", "expanded", "loading",
-                "visible", "enabled", "read_only", "required", "multiple"}:
-        return False
-    if name == "value":
-        return 42
-    return None
+@dataclass(frozen=True)
+class Location:
+    page: str = "Overview"
+    query: str = ""
+    family: int = 0
+    number: int = 1
+    detail: str = ""
+
+
+FAMILY = {
+    name: title.split("·", 1)[-1].strip()
+    for title, members in CATEGORIES
+    for name in members
+}
+VERDICTS = ("Ready", "Needs work")
+STORAGE_KEY = "yuktara.component-reviews.v1"
+
+
+@dataclass
+class Review:
+    reviewer: str
+    verdict: str
+    notes: str
+    updated: str
+
+
+@dataclass(frozen=True)
+class Appearance:
+    windows: TitleBar = TitleBar.NATIVE
+    macos: TitleBar = TitleBar.NATIVE
+    dark: bool = False
+    web: WebFrame = WebFrame.FULL
+
+    def __post_init__(self):
+        if not isinstance(self.dark, bool):
+            raise ValueError("Invalid theme")
+        self.mode()
+
+    def mode(self):
+        return TitleBar.for_platform(windows=self.windows, macos=self.macos)
+
+    def web_style(self):
+        return WebStyle(
+            frame=self.web,
+            scheme="dark" if self.dark else "light",
+            toolbar=self.web != WebFrame.FULL,
+        )
+
+    def snippet(self):
+        theme = "dark" if self.dark else "light"
+        return (
+            "from compose.application import DesktopApp, TitleBar, WebFrame, WebStyle\n"
+            "from core.theme import NativeTheme\n\n"
+            "app = DesktopApp(\n"
+            f"    theme=NativeTheme.{theme}(),\n"
+            f"    title_bar_dark={self.dark},\n"
+            f"    web_style=WebStyle(frame=WebFrame.{self.web.name}, scheme='{theme}', "
+            f"toolbar={self.web_style().toolbar}),\n"
+            "    title_bar_mode=TitleBar.for_platform(\n"
+            f"        windows=TitleBar.{self.windows.name},\n"
+            f"        macos=TitleBar.{self.macos.name},\n"
+            "    ),\n)"
+        )
+
+
+@dataclass
+class Workspace:
+    reviews: dict[str, Review] = field(default_factory=dict)
+    pins: list[str] = field(default_factory=list)
+    history: list[tuple[str, str, str]] = field(default_factory=list)
+    appearance: Appearance | None = None
+
+    def encode(self):
+        return json.dumps({"version": 1, **asdict(self)}, ensure_ascii=False, indent=2)
+
+    @classmethod
+    def decode(cls, raw):
+        data = json.loads(raw)
+        if not isinstance(data, dict) or data.get("version") != 1:
+            raise ValueError("Unsupported workspace")
+        reviews, pins, history = data["reviews"], data["pins"], data["history"]
+        if (
+            not isinstance(reviews, dict)
+            or not isinstance(pins, list)
+            or not isinstance(history, list)
+        ):
+            raise ValueError("Invalid workspace")
+        result = cls()
+        appearance = data.get("appearance")
+        if appearance is not None:
+            result.appearance = Appearance(
+                windows=TitleBar(appearance["windows"]),
+                macos=TitleBar(appearance["macos"]),
+                dark=appearance["dark"],
+                web=WebFrame(appearance.get("web", "full")),
+            )
+        for name, values in reviews.items():
+            review = Review(**values)
+            if review.verdict not in VERDICTS or not all(
+                isinstance(v, str) for v in asdict(review).values()
+            ):
+                raise ValueError("Invalid review")
+            result.reviews[name] = review
+        if not all(isinstance(name, str) for name in pins):
+            raise ValueError("Invalid pins")
+        result.pins = list(dict.fromkeys(pins))
+        for entry in history[:100]:
+            if (
+                not isinstance(entry, list)
+                or len(entry) != 3
+                or not all(isinstance(v, str) for v in entry)
+            ):
+                raise ValueError("Invalid activity")
+            result.history.append(tuple(entry))
+        return result
+
+
+class SaveConflict(Exception):
+    """A second writer changed the same record after it was opened."""
+
+    def __init__(self, latest, key):
+        super().__init__(
+            f"{key} changed in another session. Review the latest version before retrying."
+        )
+        self.latest = latest
+        self.key = key
+
+
+def merge_workspace(base, proposed, latest):
+    """Apply only this session's edits to the snapshot read under the writer lock."""
+    reviews = latest.reviews.copy()
+    for name in base.reviews.keys() | proposed.reviews.keys():
+        old, new = base.reviews.get(name), proposed.reviews.get(name)
+        if old == new:
+            continue
+        if reviews.get(name) not in (old, new):
+            raise SaveConflict(latest, name)
+        if new is None:
+            reviews.pop(name, None)
+        else:
+            reviews[name] = new
+
+    appearance = latest.appearance
+    if proposed.appearance != base.appearance:
+        if appearance not in (base.appearance, proposed.appearance):
+            raise SaveConflict(latest, "Appearance")
+        appearance = proposed.appearance
+
+    added = [n for n in proposed.pins if n not in base.pins]
+    removed = set(base.pins) - set(proposed.pins)
+    pins = added + [n for n in latest.pins if n not in removed and n not in added]
+    # _record prepends exactly one event. Appearance-only commits retain the list.
+    events = [] if proposed.history == base.history else proposed.history[:1]
+    return Workspace(reviews, pins, (events + latest.history)[:100], appearance)
+
+
+@contextmanager
+def desktop_writer(directory):
+    # Lock a stable sibling because replacing the data file changes its identity.
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "reviews.lock").open("a+b") as lock:
+        if sys.platform == "win32":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield  # Closing the descriptor releases the lock even on exceptions.
+
+
+class LocalStore:
+    """One private workspace for the current desktop user or browser origin."""
+
+    def __init__(self, directory=None):
+        self.directory = (
+            Path(directory) if directory else Path.home() / ".yuktara" / "studio"
+        )
+
+    def load(self):
+        if WEB:
+            from backends.storage import read
+
+            raw = read(STORAGE_KEY)
+            return Workspace.decode(raw) if isinstance(raw, str) else Workspace()
+        path = self.directory / "reviews.json"
+        return (
+            Workspace.decode(path.read_text(encoding="utf-8"))
+            if path.exists()
+            else Workspace()
+        )
+
+    def save(self, base, proposed):
+        with desktop_writer(self.directory):
+            merged = merge_workspace(base, proposed, self.load())
+            temp = NamedTemporaryFile(
+                dir=self.directory, delete=False, mode="w", encoding="utf-8"
+            )
+            try:
+                with temp:
+                    temp.write(merged.encode())
+                    temp.flush()
+                    os.fsync(temp.fileno())
+                Path(temp.name).replace(self.directory / "reviews.json")
+            finally:
+                Path(temp.name).unlink(missing_ok=True)
+            return merged
+
+    async def save_web(self, base, proposed):
+        from backends.storage import update
+
+        return await update(
+            STORAGE_KEY, lambda: merge_workspace(base, proposed, self.load())
+        )
 
 
 def _component_preview(name: str, theme: NativeTheme = _DEFAULT_THEME) -> LayoutNode:
-    kind = getattr(component_api, name)
-    if issubclass(kind, CatalogComponent):
-        return kind(
-            title=name,
-            value=42,
-            progress=42,
-            data=(24, 48, 35, 76, 58),
-            icon="check",
-            width=208,
-            height=112,
-            on_click=lambda _event=None: None,
-            theme=theme,
-            key=f"catalog-{name.lower().replace(' ', '-')}"[:80],
-        ).build()
-
-    args = []
-    kwargs = {"theme": theme}
-    if name == "LoadingButton":
-        kwargs["width"] = 72
-    if name in {"SegmentedControl", "SegmentedButton"}:
-        kwargs["options"] = ("First", "Second")
-        kwargs["value"] = "Second"
-    sig = inspect.signature(kind)
-    for parameter in sig.parameters.values():
-        if parameter.name == "theme":
-            continue
-        if parameter.default is not inspect.Parameter.empty and parameter.name != "icon":
-            continue
-        value = _preview_argument(parameter.name)
-        if parameter.kind is inspect.Parameter.POSITIONAL_ONLY:
-            args.append(value)
-        else:
-            kwargs[parameter.name] = value
-    return kind(*args, **kwargs).build()
+    return studio.preview(name, theme)[0]
 
 
-def _panel(title: str, *children: LayoutNode, theme: NativeTheme = _DEFAULT_THEME) -> LayoutNode:
-    node = LayoutNode.column(
+def _panel(
+    title: str, *children: LayoutNode, theme: NativeTheme = _DEFAULT_THEME
+) -> LayoutNode:
+    node = UI.Column(
         _text(title, role="label", color=theme.muted, weight="semibold", theme=theme),
-        LayoutNode.row(
+        UI.Row(
             *children,
             spacing=12,
             flex_wrap=True,
             wrap_spacing=12,
-            cross_align=Alignment.CENTER,
         ),
         spacing=12,
-        padding=Insets.all(18),
-        background=theme.surface,
-        border_color=theme.outline_variant,
-        border_width=1,
-        radius=theme.radius_large,
+    )
+    node = (
+        Modifier()
+        .padding(18)
+        .background(theme.surface, radius=theme.radius_large)
+        .border(1, theme.outline_variant, radius=theme.radius_large)
+        .apply(node, theme)
     )
     node.shadow_elevation = 1
     return node
 
 
-def _inventory_panel(title: str, names: tuple[str, ...], theme: NativeTheme = _DEFAULT_THEME) -> LayoutNode:
+def _inventory_panel(title, names, theme=_DEFAULT_THEME, *, actions=None, hosts=None, report=None) -> LayoutNode:
     previews = []
     for name in names:
         previews.append(
             LayoutNode.column(
                 _text(name, role="label", theme=theme),
                 LayoutNode.row(
-                    _component_preview(name, theme=theme),
+                    studio.preview(name, theme, hosts=hosts, report=report)[0],
+                    clip_children=True,
                     width=212,
                     height=112,
                     main_align=MainAxisAlignment.CENTER,
                     cross_align=Alignment.CENTER,
                 ),
+                *([actions(name)] if actions else []),
                 spacing=7,
                 padding=Insets.all(10),
                 width=232,
@@ -353,9 +403,13 @@ def _inventory_panel(title: str, names: tuple[str, ...], theme: NativeTheme = _D
         )
     return LayoutNode.column(
         _text(title, role="title", theme=theme),
-        _text("Live component previews", role="caption", color=theme.muted, theme=theme),
-        LayoutNode.row(*previews, spacing=10, flex_wrap=True,
-                       wrap_spacing=10, cross_align=Alignment.STRETCH),
+        LayoutNode.row(
+            *previews,
+            spacing=10,
+            flex_wrap=True,
+            wrap_spacing=10,
+            cross_align=Alignment.STRETCH,
+        ),
         spacing=12,
         padding=Insets.all(16),
         background=theme.surface,
@@ -367,630 +421,1368 @@ def _inventory_panel(title: str, names: tuple[str, ...], theme: NativeTheme = _D
     )
 
 
-def build_component_gallery(
-    theme: NativeTheme | None = None,
-    *,
-    initial_page: str = "Overview",
-    window=None,
-) -> LayoutNode:
-    """Build the interactive multi-page YUKTARA UI Component Studio app."""
-    t = theme or NativeTheme()
-    from compose.composition_local import LocalOverlayManager
+class ComponentGallery:
+    """Own one studio's navigation, search field, theme and demonstration state."""
 
-    app_container = LayoutNode.column(
-        background=t.background,
-        accessibility_role="main",
-        accessibility_label="YUKTARA component studio",
-    )
+    def __init__(
+        self,
+        theme=None,
+        *,
+        initial_page="Overview",
+        window=None,
+        store=None,
+        services=None,
+    ):
+        self.window = window
+        self.services = services
+        self.appearance = mutable_state_of(theme or NativeTheme())
+        page = initial_page if initial_page in GALLERY_PAGES else "Overview"
+        self.location = mutable_state_of(Location(page))
+        self.store = store
+        self.storage_error = ""
+        try:
+            workspace = store.load() if store else Workspace()
+        except Exception as exc:
+            # A malformed file or blocked browser storage must never be overwritten.
+            workspace = Workspace()
+            self.storage_error = f"Storage unavailable. Changes are session only. {exc}"
+        self.workspace = mutable_state_of(workspace)
+        preferences = workspace.appearance or Appearance(dark=self.theme.is_dark)
+        self.preferences = mutable_state_of(preferences)
+        if WEB and services is not None:
+            services.set_web_style(preferences.web_style())
+        if workspace.appearance is not None:
+            self.appearance.value = (
+                NativeTheme.dark() if preferences.dark else NativeTheme.light()
+            )
+            if window is not None:
+                window.configure_native_title_bar(
+                    mode=preferences.mode(), dark=preferences.dark
+                )
+        self.selected = mutable_state_of("Button")
+        self.recent = list(dict.fromkeys(n for n, action, _ in workspace.history
+                                        if action == "Viewed" and n in FAMILY))[:8]
+        self.inspecting = mutable_state_of(False)
+        self.drawer = mutable_state_of(False)
+        self.edits = {}
+        self.preview_hosts = {"window": window, "services": services}
+        self.drafts = {}
+        self.draft_bases = {}
+        self.conflicts = mutable_state_of(frozenset())
+        self.appearance_base = workspace.appearance
+        self.saving = False
+        self.filter_by = mutable_state_of("All")
+        self.pinned_only = mutable_state_of(False)
+        self.visible_rows = mutable_state_of(6)
+        self.queue_sort = (None, False)
+        self._create_controls(self.theme)
 
-    def _build_with_theme(active_theme: NativeTheme, active_page: str) -> None:
-        cur_t = active_theme
-        feedback = _text(
-            "Ready — interact with any control, search components, or switch pages.",
-            role="caption",
-            color=cur_t.muted,
-            theme=cur_t,
+    @property
+    def theme(self):
+        return self.appearance.value
+
+    @property
+    def form_values(self):
+        name = self.selected.value
+        if name not in self.drafts:
+            saved = self.workspace.value.reviews.get(name)
+            self.draft_bases[name] = saved
+            self.drafts[name] = self._fields(saved)
+        return self.drafts[name]
+
+    @staticmethod
+    def _fields(saved):
+        return (
+            {}
+            if not saved
+            else {
+                "Full name": saved.reviewer,
+                "Notes": saved.notes,
+                "Verdict": saved.verdict,
+            }
         )
 
-        def update_feedback(message: str) -> None:
-            feedback.text = message
+    def _adopt(self, latest, base, proposed):
+        # An unrelated pin can bring in a remote review while its form is open.
+        # Refresh untouched forms, but keep dirty forms tied to the original version.
+        conflicts = set()
+        for name, draft in self.drafts.items():
+            old = self.draft_bases[name]
+            saved = latest.reviews.get(name)
+            own_edit = proposed.reviews.get(name) != base.reviews.get(name)
+            if draft == self._fields(old) or (
+                own_edit
+                and saved
+                and draft.get("Full name", "").strip() == saved.reviewer
+                and draft.get("Notes", "").strip() == saved.notes
+                and draft.get("Verdict", VERDICTS[0]) == saved.verdict
+            ):
+                draft.clear()
+                draft.update(self._fields(saved))
+                self.draft_bases[name] = saved
+            elif own_edit:
+                self.draft_bases[name] = saved
+            elif old != saved:
+                conflicts.add(name)
+        if proposed.appearance != base.appearance:
+            self.appearance_base = latest.appearance
+        self.workspace.value = latest
+        self.conflicts.value = frozenset(conflicts)
 
-        def _open_alert() -> None:
-            overlays = LocalOverlayManager.current
-            if overlays is None:
-                update_feedback("Alert triggered (no active overlay host).")
-                return
-            handle_box: list[Any] = [None]
+    def resolve_review(self, name, *, keep):
+        saved = self.workspace.value.reviews.get(name)
+        if not keep:
+            self.drafts[name] = self._fields(saved)
+        self.draft_bases[name] = saved
+        self.conflicts.value = self.conflicts.value - {name}
+        self.report(
+            "Draft retained. Save to replace the stored review."
+            if keep
+            else "Saved version loaded."
+        )
 
-            def _close(reason: str) -> None:
-                if handle_box[0] is not None:
-                    overlays.dismiss(handle_box[0], reason=reason)
-                    handle_box[0] = None
+    def _commit(self, workspace, message):
+        if self.saving:
+            self.report("A save is in progress. Retry when it finishes.")
+            return False
+        base = self.workspace.value
 
-            dialog = AlertDialog(
-                title="Delete Workspace?",
-                subtitle="This removes cached previews. Component source files remain untouched.",
+        def failed(exc):
+            if isinstance(exc, SaveConflict):
+                self._adopt(exc.latest, base, base)
+            self.report(f"Could not save changes. {exc}")
+            return False
+
+        def complete(latest):
+            self._adopt(latest, base, workspace)
+            self.report(
+                message
+                if self.store and not self.storage_error
+                else f"{message} (session only)"
+            )
+            return True
+
+        if not self.store or self.storage_error:
+            return complete(workspace)
+        if WEB:
+            import asyncio
+
+            async def save():
+                try:
+                    latest = await self.store.save_web(base, workspace)
+                except Exception as exc:
+                    failed(exc)
+                else:
+                    complete(latest)
+                finally:
+                    self.saving = False
+
+            self.saving = True
+            self.report("Saving changes…")
+            asyncio.ensure_future(save())
+            return True
+        try:
+            latest = self.store.save(base, workspace)
+        except Exception as exc:
+            return failed(exc)
+        return complete(latest)
+
+    def _record(self, name, action, **changes):
+        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        current = self.workspace.value
+        history = [(name, action, stamp), *current.history[:99]]
+        return self._commit(
+            replace(current, history=history, **changes), f"{name} · {action}"
+        )
+
+    def toggle_pin(self, name):
+        pins = self.workspace.value.pins.copy()
+        if name in pins:
+            pins.remove(name)
+            return self._record(name, "Unpinned", pins=pins)
+        return self._record(name, "Pinned", pins=[name, *pins])
+
+    def save_review(self):
+        name = self.selected.value
+        draft = {
+            "Full name": "",
+            "Notes": "",
+            "Verdict": VERDICTS[0],
+            **self.form_values,
+        }
+        if self.draft_bases[name] != self.workspace.value.reviews.get(name):
+            self.report(
+                "This review changed elsewhere. Choose the saved version or keep your draft."
+            )
+            return False
+        reviewer, notes = draft["Full name"].strip(), draft["Notes"].strip()
+        if not reviewer:
+            self.report("Enter your full name before saving.")
+            return False
+        if draft["Verdict"] == "Needs work" and not notes:
+            self.report("Describe what needs work before saving.")
+            return False
+        review = Review(
+            reviewer, draft["Verdict"], notes, datetime.now(timezone.utc).isoformat()
+        )
+        return self._record(
+            name,
+            f"Reviewed · {review.verdict}",
+            reviews={**self.workspace.value.reviews, name: review},
+        )
+
+    def delete_review(self, name):
+        if name in self.conflicts.value:
+            self.report("Resolve the changed review before deleting it.")
+            return False
+        reviews = self.workspace.value.reviews.copy()
+        if reviews.pop(name, None) is None:
+            return False
+        return self._record(name, "Review deleted", reviews=reviews)
+
+    def export(self):
+        if self.services is None:
+            self.report("Open Component Studio to export a workspace.")
+            return
+        name = datetime.now().strftime("yuktara-reviews-%Y%m%d-%H%M%S.json")
+        message = "Download requested" if WEB else "Workspace exported"
+        self.services.save_text(
+            name, self.workspace.value.encode(), self._completed(message)
+        )
+
+    def _completed(self, message):
+        def finish(error):
+            if error:
+                self.report(error)
+            else:
+                self.show_toast(message)
+
+        return finish
+
+    def _apply_system_theme(self):
+        mode = self.services.system_theme
+        if mode:
+            self.switch_theme(mode)
+            self.report(f"Applied system appearance ({mode})")
+        else:
+            self.report("System appearance unavailable.")
+
+    def review(self, name):
+        self.selected.value = name
+        self.navigate("Inputs & Forms")
+        self.report(f"Reviewing {name}")
+
+    def _pin_button(self, name):
+        pinned = name in self.workspace.value.pins
+        return ui.Button(
+            "Unpin" if pinned else "Pin",
+            variant="secondary" if pinned else "outline",
+            size="small",
+            on_click=lambda _: self.toggle_pin(name),
+            theme=self.theme,
+        ).build()
+
+    def _review_button(self, name):
+        label = "Edit review" if name in self.workspace.value.reviews else "Review"
+        return ui.Button(
+            label, size="small", on_click=lambda _: self.review(name), theme=self.theme
+        ).build()
+
+    def _actions(self, name):
+        return LayoutNode.row(
+            self._review_button(name), self._pin_button(name), spacing=8
+        )
+
+    def _create_controls(self, theme):
+        self.feedback = _text(
+            self.storage_error or "Try a preview or select Inspect. Ctrl + arrows moves between examples.",
+            role="caption",
+            color=theme.muted,
+            theme=theme,
+        )
+        self.search = self._search_bar(self.location.value.query, theme)
+
+    def _search_bar(self, value, theme):
+        return ui.SearchBar(
+            value=value,
+            label=None,
+            width=224,
+            placeholder="Name or property",
+            on_change=self._filter,
+            theme=theme,
+        ).build()
+
+    def report(self, message):
+        # Keep feedback local so an edit or drag never rebuilds the active page.
+        self.feedback.text = message
+        self.feedback.accessibility_label = message
+
+    def navigate(self, page):
+        self.drawer.value = False
+        current = self.location.value
+        if current.query:
+            self.search = self._search_bar("", self.theme)
+        self.report(f"Viewing {page}")
+        self.location.value = Location(page, family=current.family)
+
+    def _filter(self, query):
+        self.report(
+            f"Search results for “{query}”"
+            if query.strip()
+            else "Viewing All Components"
+        )
+        self.location.value = Location(
+            "All Components", query, self.location.value.family
+        )
+
+    def switch_theme(self, mode):
+        dark = mode == "dark"
+        if dark == self.theme.is_dark:
+            return
+        if self.window is not None:
+            self.window.configure_native_title_bar(dark=dark)
+        theme = NativeTheme.dark() if dark else NativeTheme.light()
+        self._create_controls(theme)
+        self.preferences.value = replace(self.preferences.value, dark=dark)
+        if WEB and self.services is not None:
+            self.services.set_web_style(self.preferences.value.web_style())
+        self.appearance.value = theme
+        self.report(f"{mode.title()} theme selected")
+
+    def _modal(self, factory, *, sheet=False):
+        manager = LocalOverlayManager.current
+        if manager is None:
+            self.report("Open the interactive gallery to use overlays.")
+            return
+
+        def close(message=None):
+            manager.dismiss(handle, reason="selected")
+            if message:
+                self.report(message)
+
+        content = factory(close).build()
+        if sheet:
+            handle = manager.show(
+                content, kind="custom", placement="bottom", modal=True
+            )
+        else:
+            handle = manager.show_dialog(content)
+
+    def open_alert(self):
+        name = self.selected.value
+
+        def confirm(close):
+            close()
+            self.delete_review(name)
+
+        self._modal(
+            lambda close: ui.AlertDialog(
+                title=f"Delete the review for {name}?",
+                subtitle="This removes the saved verdict and notes. Your pins are kept.",
                 destructive=True,
-                confirm_label="Delete",
+                confirm_label="Delete review",
                 cancel_label="Cancel",
-                on_confirm=lambda _e=None: (_close("confirm"), update_feedback("Dialog confirmed.")),
-                on_cancel=lambda _e=None: (_close("cancel"), update_feedback("Dialog cancelled.")),
-                theme=cur_t,
-            ).build()
-            handle_box[0] = overlays.show_dialog(dialog)
-            update_feedback("Opened AlertDialog overlay.")
+                on_confirm=lambda _e=None: confirm(close),
+                on_cancel=lambda _e=None: close("Dialog cancelled."),
+                theme=self.theme,
+            )
+        )
 
-        def _open_sheet() -> None:
-            overlays = LocalOverlayManager.current
-            if overlays is None:
-                update_feedback("Sheet triggered (no active overlay host).")
-                return
-            handle_box: list[Any] = [None]
-
-            def _close() -> None:
-                if handle_box[0] is not None:
-                    overlays.dismiss(handle_box[0], reason="dismiss")
-                    handle_box[0] = None
-
-            sheet = BottomSheet(
-                title="Quick Share",
+    def open_sheet(self):
+        def sheet(close):
+            return ui.BottomSheet(
+                title="Theme details",
                 content=LayoutNode.column(
-                    Text("Share Yuktara UI presets or export theme tokens.", role="body-small", color=cur_t.muted, theme=cur_t).build(),
-                    LayoutNode.row(
-                        Button("Copy Tokens", variant="filled", icon="check", on_click=lambda _e=None: (_close(), update_feedback("Tokens copied.")), theme=cur_t).build(),
-                        Button("Close", variant="plain", on_click=lambda _e=None: (_close(), update_feedback("Sheet closed.")), theme=cur_t).build(),
-                        spacing=10,
+                    _text(
+                        f"Primary color  #{self.theme.primary & 0xFFFFFF:06X}",
+                        theme=self.theme,
                     ),
+                    _text(f"Renderer  {RENDERER_NAME}", theme=self.theme),
+                    ui.Button(
+                        "Done",
+                        icon="check",
+                        on_click=lambda _e=None: close(),
+                        theme=self.theme,
+                    ).build(),
                     spacing=12,
                 ),
-                theme=cur_t,
-            ).build()
-            handle_box[0] = overlays.show(sheet, kind="custom", placement="bottom", modal=True)
-            update_feedback("Opened BottomSheet overlay.")
+                theme=self.theme,
+            )
 
-        def _show_toast(message: str = "Copied to clipboard") -> None:
-            overlays = LocalOverlayManager.current
-            if overlays is None:
-                update_feedback(f"Toast: {message}")
-                return
-            overlays.show_toast(
-                Toast(message, icon="circle-check", theme=cur_t).build(),
+        self._modal(sheet, sheet=True)
+
+    def show_toast(self, message):
+        manager = LocalOverlayManager.current
+        if manager is not None:
+            manager.show_toast(
+                ui.Toast(message, icon="circle-check", theme=self.theme).build(),
                 duration_ms=2200,
             )
-            update_feedback(f"Toast shown: {message}")
+        self.report(message)
 
-        def _open_spotlight() -> None:
-            overlays = LocalOverlayManager.current
-            if overlays is None:
-                update_feedback("Spotlight triggered (no active overlay host).")
-                return
-            handle_box: list[Any] = [None]
+    def open_spotlight(self):
+        def palette(close):
+            def command(action):
+                def run():
+                    close()
+                    action()
 
-            def _close_spotlight() -> None:
-                if handle_box[0] is not None:
-                    overlays.dismiss(handle_box[0], reason="selected")
-                    handle_box[0] = None
+                return run
 
-            palette = Spotlight(
+            pages = [
+                (
+                    page.title,
+                    "Navigate",
+                    page.icon,
+                    command(lambda p=page: self.navigate(p.title)),
+                )
+                for page in _SECTIONS
+            ]
+            mode = "light" if self.theme.is_dark else "dark"
+            return ui.Spotlight(
                 commands=(
-                    ("Overview", "Jump to page", "house", lambda: (_close_spotlight(), _navigate("Overview"))),
-                    ("Buttons & Actions", "Jump to page", "check", lambda: (_close_spotlight(), _navigate("Buttons & Actions"))),
-                    ("Selection & Sliders", "Jump to page", "activity", lambda: (_close_spotlight(), _navigate("Selection & Sliders"))),
-                    ("Inputs & Forms", "Jump to page", "file-text", lambda: (_close_spotlight(), _navigate("Inputs & Forms"))),
-                    ("Navigation & Cards", "Jump to page", "layout-grid", lambda: (_close_spotlight(), _navigate("Navigation & Cards"))),
-                    ("Data, Charts & Media", "Jump to page", "folder", lambda: (_close_spotlight(), _navigate("Data, Charts & Media"))),
-                    ("Switch Theme", "Appearance", "settings", lambda: (_close_spotlight(), _switch_theme("light" if cur_t.is_dark else "dark"))),
-                    ("Show Toast", "Action", "bell", lambda: (_close_spotlight(), _show_toast("Spotlight action triggered!"))),
-                ),
-                theme=cur_t,
-            ).build()
-            handle_box[0] = overlays.show_dialog(palette)
-            update_feedback("Opened Spotlight command palette.")
-
-        # --- Page Builders ---
-        def _page_overview() -> list[LayoutNode]:
-            hero = _panel(
-                "01 · Welcome to YUKTARA UI Studio",
-                LayoutNode.column(
-                    Text("APPLE HIG + LIQUID GLASS", role="overline", color=cur_t.primary, weight="semibold", theme=cur_t).build(),
-                    Text("Make every interaction feel crisp and unmistakable.", role="h3", weight="bold", theme=cur_t).build(),
-                    Text("Optical tracking, concentric corner radii, keyboard-only gradient focus rings, and spring physics.", role="body", color=cur_t.muted, theme=cur_t).build(),
-                    LayoutNode.row(
-                        Avatar(name="Ada Lovelace", status="online", size=44, theme=cur_t).build(),
-                        Avatar(name="Alan Turing", status="busy", size=44, theme=cur_t).build(),
-                        AvatarGroup(("Ada Lovelace", "Alan Turing", "Grace Hopper", "Linus Torvalds", "Tim Berners-Lee"), theme=cur_t).build(),
-                        Badge("v3.3", variant="primary", theme=cur_t).build(),
-                        StatusIndicator("Synced", variant="success", theme=cur_t).build(),
-                        Badge("Beta", variant="warning", dot=True, theme=cur_t).build(),
-                        spacing=12, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
+                    *pages,
+                    (
+                        "Switch Theme",
+                        "Appearance",
+                        "settings",
+                        command(lambda: self.switch_theme(mode)),
                     ),
-                    spacing=8,
+                    ("Export reviews", "Action", "save", command(self.export)),
                 ),
-                theme=cur_t,
+                theme=self.theme,
             )
-            m1 = MetricCard("Components", str(len(_API_COMPONENT_NAMES)), delta="20 families", subtitle="Ready to use", theme=cur_t).build()
-            m2 = MetricCard("Frame Budget", "< 100 ms", delta="Skia CPU", subtitle="Doherty threshold", theme=cur_t).build()
-            m1.weight = 1
-            m2.weight = 1
-            quick_stats = _panel(
-                "Quick Metrics & Playground",
-                LayoutNode.column(
-                    LayoutNode.row(
-                        m1,
-                        m2,
-                        spacing=14,
-                        cross_align=Alignment.STRETCH,
-                    ),
-                    LayoutNode.row(
-                        Button("Show Toast", variant="filled", icon="check", on_click=lambda _e=None: _show_toast("Workspace synced!"), theme=cur_t).build(),
-                        Button("Open Dialog", variant="tinted", on_click=lambda _e=None: _open_alert(), theme=cur_t).build(),
-                        Button("Open Sheet", variant="glass", on_click=lambda _e=None: _open_sheet(), theme=cur_t).build(),
-                        Switch("Liquid Glass", checked=True, show_icon=True, on_change=lambda v: update_feedback(f"Liquid Glass {'on' if v else 'off'}."), theme=cur_t).build(),
-                        Slider(value=68, width=180, on_change=lambda v: update_feedback(f"Slider: {round(v)}%"), theme=cur_t).build(),
-                        Dropdown(("Apple HIG", "Material 3", "Yuktara Clarity"), value="Yuktara Clarity", on_change=lambda v: update_feedback(f"Design: {v}"), theme=cur_t).build(),
-                        spacing=12, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
-                    ),
-                    spacing=14,
-                ),
-                theme=cur_t,
+
+        self._modal(palette)
+
+    def _status(self, name):
+        review = self.workspace.value.reviews.get(name)
+        return review.verdict if review else "Pending"
+
+    def _queue(self):
+        return [
+            name
+            for name in sorted(FAMILY)
+            if (not self.pinned_only.value or name in self.workspace.value.pins)
+            and (
+                self.filter_by.value == "All"
+                or self._status(name) == self.filter_by.value
             )
-            glass_backdrop = LayoutNode.box(
-                width=580,
-                height=128,
-                radius=cur_t.radius_large,
-            )
-            glass_backdrop.paint_callback = lambda r, target, colors=(cur_t.primary, 0xFF5856D6, 0xFFAF52DE): (
-                r.draw_linear_gradient_rect(
-                    target.bounds.x, target.bounds.y, target.bounds.width, target.bounds.height,
-                    colors, radius=target.radius,
-                )
-            )
-            glass_overlay = LayoutNode.row(
-                GlassCard(
-                    title="Liquid Glass",
-                    subtitle="Two-pass blur + specular rim",
-                    theme=cur_t,
-                ).build(),
-                Button("Glass Action", variant="glass", icon="check", on_click=lambda _e=None: _show_toast("Liquid Glass active!"), theme=cur_t).build(),
-                IconButton("bell", "Alerts", variant="glass", on_click=lambda _e=None: update_feedback("Glass IconButton clicked."), theme=cur_t).build(),
-                spacing=12,
-                padding=Insets.all(14),
-                cross_align=Alignment.CENTER,
-            )
-            glass_stage = LayoutNode.stack(
-                glass_backdrop,
-                glass_overlay,
-                align=Alignment.CENTER,
-                radius=cur_t.radius_large,
-            )
-            glass_showcase = _panel(
-                "02 · Live Liquid Glass Refraction",
-                glass_stage,
-                theme=cur_t,
-            )
-            return [hero, glass_showcase, quick_stats]
+        ]
 
-        def _page_buttons() -> list[LayoutNode]:
-            return [
-                _panel(
-                    "Button Variants & Roles (Apple HIG + M3 Expressive)",
-                    LayoutNode.row(
-                        Button("Filled", variant="filled", icon="check", on_click=lambda _e=None: update_feedback("Filled clicked."), theme=cur_t).build(),
-                        Button("Elevated", variant="elevated", on_click=lambda _e=None: update_feedback("Elevated clicked."), theme=cur_t).build(),
-                        Button("Tinted", variant="tinted", on_click=lambda _e=None: update_feedback("Tinted clicked."), theme=cur_t).build(),
-                        Button("Outlined", variant="outlined", on_click=lambda _e=None: update_feedback("Outlined clicked."), theme=cur_t).build(),
-                        Button("Plain", variant="plain", on_click=lambda _e=None: update_feedback("Plain clicked."), theme=cur_t).build(),
-                        Button("Glass", variant="glass", on_click=lambda _e=None: update_feedback("Glass clicked."), theme=cur_t).build(),
-                        Button("Gradient", variant="gradient", icon="check", on_click=lambda _e=None: update_feedback("Gradient clicked."), theme=cur_t).build(),
-                        Button("Delete", variant="filled", role="destructive", icon="trash", on_click=lambda _e=None: _open_alert(), theme=cur_t).build(),
-                        Button("Cancel", variant="plain", role="cancel", on_click=lambda _e=None: update_feedback("Cancel role triggered."), theme=cur_t).build(),
-                        spacing=10, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
-                    ),
-                    theme=cur_t,
-                ),
-                _panel(
-                    "Sizes, IconButtons & Grouped Actions",
-                    LayoutNode.row(
-                        Button("XS", size="xs", theme=cur_t).build(),
-                        Button("Small", size="small", theme=cur_t).build(),
-                        Button("Medium", size="medium", theme=cur_t).build(),
-                        Button("Large", size="large", theme=cur_t).build(),
-                        IconButton("settings", "Settings", variant="tonal", on_click=lambda _e=None: update_feedback("Tonal IconButton clicked."), theme=cur_t).build(),
-                        IconButton("bell", "Alerts", variant="glass", on_click=lambda _e=None: update_feedback("Glass IconButton clicked."), theme=cur_t).build(),
-                        IconButton("check", "Pin", variant="outlined", on_selected_change=lambda v: update_feedback(f"IconButton pinned: {v}"), theme=cur_t).build(),
-                        FloatingActionButton("Add", icon="plus", size="regular", on_click=lambda _e=None: _show_toast("Created new item"), theme=cur_t).build(),
-                        SplitButton(
-                            "Save",
-                            icon="save",
-                            variant="primary",
-                            on_click=lambda _e=None: _show_toast("Saved."),
-                            on_menu_click=lambda _e=None: update_feedback("Save options opened."),
-                            menu_items=(
-                                ("Save a Copy", lambda _e=None: update_feedback("Saved a copy.")),
-                                ("Export as PDF", lambda _e=None: update_feedback("Exported as PDF.")),
-                                ("Export as PNG", lambda _e=None: update_feedback("Exported as PNG.")),
-                            ),
-                            theme=cur_t,
-                        ).build(),
-                        ToggleButton("Pin", selected=True, on_change=lambda v: update_feedback(f"Pinned: {v}"), theme=cur_t).build(),
-                        SegmentedControl(("Day", "Week"), value="Week", on_change=lambda value: update_feedback(f"Range: {value}"), theme=cur_t).build(),
-                        spacing=10, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
-                    ),
-                    theme=cur_t,
-                ),
-            ]
-
-        def _page_selection() -> list[LayoutNode]:
-            return [
-                _panel(
-                    "Toggles, Checkboxes & Segmented Controls",
-                    LayoutNode.row(
-                        Switch("Liquid Glass", checked=True, show_icon=True, on_change=lambda v: update_feedback(f"Liquid Glass {'on' if v else 'off'}."), theme=cur_t).build(),
-                        Checkbox("Remember me", checked=True, on_change=lambda v: update_feedback(f"Remember me {'checked' if v else 'unchecked'}."), theme=cur_t).build(),
-                        TriStateCheckbox("Select all", checked=None, description="3 of 5 selected", theme=cur_t).build(),
-                        RadioButton("Primary", selected=True, theme=cur_t).build(),
-                        SegmentedControl(("Overview", "Specs", "Tokens"), value="Overview", on_change=lambda v: update_feedback(f"Segment: {v}"), theme=cur_t).build(),
-                        spacing=14, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
-                    ),
-                    theme=cur_t,
-                ),
-                _panel(
-                    "Chips, Sliders, Steppers & Dropdowns",
-                    LayoutNode.row(
-                        Chip("Assist", leading_icon="settings", elevated=True, theme=cur_t).build(),
-                        FilterChip("Active", selected=True, theme=cur_t).build(),
-                        InputChip("Yuktara UI", on_remove=lambda: update_feedback("Chip removed."), theme=cur_t).build(),
-                        SuggestionChip("Try Light Mode" if cur_t.is_dark else "Try Dark Mode", on_click=lambda _e=None: _switch_theme("light" if cur_t.is_dark else "dark"), theme=cur_t).build(),
-                        Stepper(value=4, minimum=0, maximum=10, on_change=lambda v: update_feedback(f"Stepper: {v:g}"), theme=cur_t).build(),
-                        Slider(value=68, width=200, on_change=lambda v: update_feedback(f"Slider: {round(v)}%"), theme=cur_t).build(),
-                        RatingBar(value=4, on_change=lambda v: update_feedback(f"Rated {int(v)}/5"), theme=cur_t).build(),
-                        Dropdown(("Apple HIG", "Material 3", "Yuktara Clarity"), value="Yuktara Clarity", label="Design System", helper_text="Opens Liquid Glass menu", on_change=lambda v: update_feedback(f"Design: {v}"), theme=cur_t).build(),
-                        spacing=12, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
-                    ),
-                    theme=cur_t,
-                ),
-            ]
-
-        def _page_inputs() -> list[LayoutNode]:
-            return [
-                _panel(
-                    "Apple Input Field Anatomy",
-                    LayoutNode.row(
-                        TextField(label="Full name", required=True, placeholder="Ada Lovelace", helper_text="As shown on your ID", max_length=40, show_counter=True, on_change=lambda _v: update_feedback("Name updated."), theme=cur_t).build(),
-                        TextField(label="Billing amount", prefix="$", suffix="USD", value="1250.00", optional_text="Optional", theme=cur_t).build(),
-                        TextField(label="Username", value="yuktara", success="Available", variant="filled", theme=cur_t).build(),
-                        TextField(label="Email", value="invalid@", error="Enter a valid domain", leading_icon="info", theme=cur_t).build(),
-                        SecureField(label="Password", value="hunter2", theme=cur_t).build(),
-                        OTPField(value="482910", theme=cur_t).build(),
-                        NumberField(prefix="$", value="99.50", theme=cur_t).build(),
-                        TextArea(label="Notes", placeholder="Apple macOS Sequoia multiline field...", rows=3, theme=cur_t).build(),
-                        spacing=14, flex_wrap=True, wrap_spacing=12,
-                    ),
-                    theme=cur_t,
-                ),
-            ]
-
-        def _page_navigation_cards() -> list[LayoutNode]:
-            return [
-                _panel(
-                    "Navigation Bars, Tabs & Breadcrumbs",
-                    LayoutNode.column(
-                        NavigationBar((NavigationItem("Home", icon="house"), NavigationItem("Explore", icon="search"), NavigationItem("Settings", icon="settings")), selected=0, glass=True, theme=cur_t).build(),
-                        LayoutNode.row(
-                            Tabs((TabItem("Design", icon="layout-grid", badge=3), TabItem("Motion"), TabItem("Tokens")), selected=0, theme=cur_t).build(),
-                            Tabs(("All", "Active", "Archived"), selected=1, variant="pill", theme=cur_t).build(),
-                            Breadcrumbs(("Workspace", "Yuktara UI", "Studio"), theme=cur_t).build(),
-                            Pagination(current=2, total=4, theme=cur_t).build(),
-                            spacing=16, flex_wrap=True, wrap_spacing=10, cross_align=Alignment.CENTER,
-                        ),
-                        spacing=12,
-                    ),
-                    theme=cur_t,
-                ),
-                _panel(
-                    "Cards, Lists & Liquid Glass Surfaces",
-                    LayoutNode.column(
-                        LayoutNode.row(
-                            ProfileCard(name="Ada Lovelace", role="Principal Architect", bio="Designing fluid Apple-grade native interfaces.", on_action=lambda _e=None: update_feedback("Followed Ada."), theme=cur_t).build(),
-                            MediaCard(title="Spatial Audio", subtitle="Dolby Atmos · 3:42", on_play=lambda _e=None: update_feedback("Playing Spatial Audio."), theme=cur_t).build(),
-                            ProductCard(title="Studio Display", price="$1,599", on_action=lambda _e=None: update_feedback("Added Studio Display."), theme=cur_t).build(),
-                            ActionCard(title="Cloud Sync", subtitle="iCloud Drive active", on_action=lambda _e=None: update_feedback("Sync opened."), theme=cur_t).build(),
-                            ExpandableCard(title="Release Notes", subtitle="Tap to expand", expanded=False, theme=cur_t).build(),
-                            ChartCard(title="Frame Budget", value="12.4 ms", theme=cur_t).build(),
-                            spacing=12, flex_wrap=True, wrap_spacing=12,
-                        ),
-                        LayoutNode.row(
-                            ElevatedCard(title="Elevated Card", subtitle="Ambient + key shadow elevation", theme=cur_t).build(),
-                            GlassCard(title="Liquid Glass Card", subtitle="Backdrop blur + specular border", theme=cur_t).build(),
-                            Card(title="Selected Card", subtitle="Active ring + primary tint", selected=True, on_click=lambda _e=None: update_feedback("Card selected."), theme=cur_t).build(),
-                            ListTile("Notifications", subtitle="Daily digest at 9:00 AM", trailing=Badge("12", variant="primary", theme=cur_t), on_click=lambda _e=None: update_feedback("ListTile clicked."), theme=cur_t).build(),
-                            GroupBox("Preferences", children=(ListTile("Haptics", subtitle="System feedback", theme=cur_t),), theme=cur_t).build(),
-                            GroupedList((ListTile("Wi-Fi", subtitle="Yuktara-5G", theme=cur_t), ListTile("AirDrop", subtitle="Contacts Only", theme=cur_t)), title="Connectivity", theme=cur_t).build(),
-                            DisclosureGroup("Advanced Tokens", subtitle="60% corner smoothing active", badge="New", expanded=False, on_toggle=lambda ex: update_feedback(f"Disclosure {'opened' if ex else 'closed'}"), theme=cur_t).build(),
-                            spacing=12, flex_wrap=True, wrap_spacing=12,
-                        ),
-                        Banner("Tokens Synced", subtitle="Light & dark palettes meet WCAG AA contrast.", variant="info", action_label="Inspect", theme=cur_t).build(),
-                        spacing=12,
-                    ),
-                    theme=cur_t,
-                ),
-            ]
-
-        def _page_data_charts() -> list[LayoutNode]:
-            return [
-                _panel(
-                    "Charts & Data Visualization",
-                    LayoutNode.row(
-                        MetricCard("Active Users", "24,810", delta="+18.2%", subtitle="vs last 30 days", theme=cur_t).build(),
-                        BarChart("Weekly Activity", theme=cur_t).build(),
-                        LineChart("Latency (ms)", theme=cur_t).build(),
-                        CandlestickChart("NVDA", theme=cur_t).build(),
-                        DonutChart("Storage", theme=cur_t).build(),
-                        GaugeChart("Health", value=84, theme=cur_t).build(),
-                        Sparkline(theme=cur_t).build(),
-                        spacing=12, flex_wrap=True, wrap_spacing=12, cross_align=Alignment.CENTER,
-                    ),
-                    theme=cur_t,
-                ),
-                _panel(
-                    "Pickers, Progress, Tables & Media",
-                    LayoutNode.row(
-                        Calendar(value=date(2026, 12, 12), today=date(2026, 12, 12), theme=cur_t).build(),
-                        LayoutNode.column(
-                            StepProgress(("Design", "Build", "Ship"), current=1, theme=cur_t).build(),
-                            ProgressBar(value=72, label="Sync progress", theme=cur_t).build(),
-                            LayoutNode.row(
-                                CircularProgressIndicator(value=72, theme=cur_t).build(),
-                                Shimmer(width=140, height=18, theme=cur_t).build(),
-                                DownloadProgress(title="yuktara-ui.whl", value=68, theme=cur_t).build(),
-                                Timer(seconds=125, theme=cur_t).build(),
-                                ColorPicker(theme=cur_t).build(),
-                                TimePicker(hour=9, minute=30, theme=cur_t).build(),
-                                Thumbnail(alt="Thumb", theme=cur_t).build(),
-                                CoverImage(width=180, height=96, alt="Cover", theme=cur_t).build(),
-                                AudioPlayer(on_toggle=lambda p: update_feedback("Playing audio." if p else "Paused audio."), theme=cur_t).build(),
-                                Carousel(on_change=lambda idx: update_feedback(f"Carousel slide {idx + 1}"), theme=cur_t).build(),
-                                spacing=12, flex_wrap=True, cross_align=Alignment.CENTER,
-                            ),
-                            Table(headers=("Component", "Guideline", "Status"), rows=(("Button", "Apple + M3", "Ready"), ("TextField", "UX Anatomy", "Ready"), ("GlassCard", "Liquid Glass", "Ready")), striped=True, theme=cur_t).build(),
-                            KeyValueList((("Renderer", "Skia CPU/GPU"), ("Host", "SDL3")), theme=cur_t).build(),
-                            spacing=10, weight=1,
-                        ),
-                        spacing=14, flex_wrap=True,
-                    ),
-                    theme=cur_t,
-                ),
-            ]
-
-        def _page_overlays() -> list[LayoutNode]:
-            return [
-                _panel(
-                    "Interactive Overlay Launcher",
-                    LayoutNode.row(
-                        Button("Open Spotlight", variant="filled", icon="search", on_click=lambda _e=None: _open_spotlight(), theme=cur_t).build(),
-                        Button("Open Alert Dialog", variant="filled", role="destructive", icon="triangle-alert", on_click=lambda _e=None: _open_alert(), theme=cur_t).build(),
-                        Button("Open Bottom Sheet", variant="tinted", icon="layout-grid", on_click=lambda _e=None: _open_sheet(), theme=cur_t).build(),
-                        Button("Show Toast", variant="glass", icon="circle-check", on_click=lambda _e=None: _show_toast("Saved to workspace"), theme=cur_t).build(),
-                        spacing=12, flex_wrap=True,
-                    ),
-                    theme=cur_t,
-                ),
-                _panel(
-                    "Overlay Component Previews",
-                    LayoutNode.row(
-                        AlertDialog("Delete Project?", subtitle="This action cannot be undone.", destructive=True, confirm_label="Delete", theme=cur_t).build(),
-                        BottomSheet(title="Quick Share", content=Text("Invite collaborators to Yuktara UI.", theme=cur_t), theme=cur_t).build(),
-                        LayoutNode.column(
-                            Snackbar("Changes saved", action_label="Undo", icon="check", theme=cur_t).build(),
-                            Toast("Copied to clipboard", theme=cur_t).build(),
-                            Tooltip("Press Ctrl+K to search", theme=cur_t).build(),
-                            spacing=8,
-                        ),
-                        spacing=12, flex_wrap=True,
-                    ),
-                    theme=cur_t,
-                ),
-            ]
-
-        def _page_catalog(query: str = "") -> list[LayoutNode]:
-            q = query.strip().lower()
-            if q:
-                matches = tuple(name for name in sorted(_API_COMPONENT_NAMES) if q in name.lower())
-                if not matches:
-                    return [
-                        _panel(
-                            f"Search Results for '{query}'",
-                            Text("No matching components found. Try 'Button', 'Card', 'Slider', or 'Chart'.", role="body", color=cur_t.muted, theme=cur_t).build(),
-                            theme=cur_t,
-                        )
-                    ]
-                return [_inventory_panel(f"Search Results ({len(matches)} matches)", matches[:24], theme=cur_t)]
-
-            category_host = LayoutNode.column(
-                accessibility_role="region",
-                accessibility_label="Selected component family",
-            )
-            category_buttons: list[LayoutNode] = []
-
-            def show_category(index: int) -> None:
-                title, names = CATEGORIES[index]
-                category_host.children = [_inventory_panel(title, names, theme=cur_t)]
-                for btn_idx, btn in enumerate(category_buttons):
-                    selected = btn_idx == index
-                    btn.background = cur_t.primary if selected else cur_t.surface_container_low
-                    if btn.children:
-                        btn.children[0].text_color = cur_t.on_primary if selected else cur_t.foreground
-
-            for index, (title, _names) in enumerate(CATEGORIES):
-                label = title.split("·", 1)[-1].strip()
-                btn = LayoutNode.box(
-                    _text(label, role="caption", theme=cur_t),
-                    padding=Insets.symmetric(horizontal=10, vertical=8),
-                    min_height=40,
-                    background=cur_t.surface_container_low,
-                    radius=12,
-                    accessibility_role="button",
-                    accessibility_label=label,
-                    on_click=lambda _e=None, i=index: show_category(i),
-                )
-                category_buttons.append(btn)
-
-            show_category(0)
-            category_nav = LayoutNode.row(
-                *category_buttons,
-                spacing=8,
-                flex_wrap=True,
-                wrap_spacing=8,
-                cross_align=Alignment.CENTER,
-            )
-            return [
-                _panel("20-Category Component Explorer", category_nav, theme=cur_t),
-                category_host,
-            ]
-
-        page_builders = {
-            "Overview": _page_overview,
-            "Buttons & Actions": _page_buttons,
-            "Selection & Sliders": _page_selection,
-            "Inputs & Forms": _page_inputs,
-            "Navigation & Cards": _page_navigation_cards,
-            "Data, Charts & Media": _page_data_charts,
-            "Overlays & Dialogs": _page_overlays,
-            "All Components": lambda: _page_catalog(""),
+    def _next_pending(self):
+        current = self.selected.value
+        pending = {
+            name
+            for name in self._queue()
+            if name != current and self._status(name) == "Pending"
         }
+        if not pending:
+            return None
+        # Include the current row as a pivot even when saving removed it from Pending.
+        order = sorted(pending | {current})
+        column, descending = self.queue_sort
+        if column is not None:
 
-        content = LayoutNode.column(spacing=16, padding=Insets.all(20))
-        scroll = LayoutNode.scroll(
-            content,
-            scroll_axis="vertical",
-            accessibility_role="region",
-            accessibility_label="YUKTARA component studio content",
-        )
-        scroll.weight = 1
+            def key(name):
+                return (name, FAMILY[name], "Pending")[column].casefold()
 
-        current_page = [active_page if active_page in page_builders else "Overview"]
+            order.sort(key=key, reverse=descending)
+        return order[(order.index(current) + 1) % len(order)]
 
-        def _navigate(page_name: str, query: str = "") -> None:
-            current_page[0] = page_name
-            scroll.scroll_y = 0.0
-            content.children = _page_catalog(query) if query else page_builders[page_name]()
-            update_feedback(f"Search: '{query}'" if query else f"Viewing {page_name}")
-
-        def _switch_theme(mode: str) -> None:
-            next_theme = NativeTheme.dark() if mode == "dark" else NativeTheme.light()
-            if window is not None:
-                window.configure_native_title_bar(dark=mode == "dark")
-            _build_with_theme(next_theme, current_page[0])
-
-        search_bar = SearchBar(
-            label=None,
-            placeholder=f"Search {len(_API_COMPONENT_NAMES)} components...",
-            width=224,
-            on_change=lambda q: _navigate("All Components" if q.strip() else current_page[0], q) if q.strip() else _navigate(current_page[0]),
-            theme=cur_t,
+    def _next_button(self):
+        pending = self._next_pending()
+        return ui.Button(
+            "Next pending" if pending else "No other pending",
+            disabled=pending is None,
+            on_click=lambda _: self.review(pending),
+            theme=self.theme,
         ).build()
 
-        sidebar = Sidebar(
-            items=(
-                NavigationItem("Overview", icon="house"),
-                NavigationItem("Buttons & Actions", icon="check"),
-                NavigationItem("Selection & Sliders", icon="activity"),
-                NavigationItem("Inputs & Forms", icon="file-text"),
-                NavigationItem("Navigation & Cards", icon="layout-grid"),
-                NavigationItem("Data, Charts & Media", icon="folder"),
-                NavigationItem("Overlays & Dialogs", icon="bell"),
-                NavigationItem("All Components", icon="search", badge=len(CATEGORIES)),
+    def _export_button(self):
+        return ui.Button(
+            "Export JSON",
+            variant="outline",
+            on_click=lambda _: self.export(),
+            theme=self.theme,
+        ).build()
+
+    def _delete_button(self):
+        return ui.Button(
+            "Delete review",
+            disabled=self.selected.value not in self.workspace.value.reviews,
+            variant="outline",
+            on_click=lambda _: self.open_alert(),
+            theme=self.theme,
+        ).build()
+
+    def _cards(self, title, names, empty):
+        t = self.theme
+        if not names:
+            return _panel(title, _text(empty, color=t.muted, theme=t), theme=t)
+        return _inventory_panel(title, names, theme=t, actions=self._actions)
+
+    def _button(self, label, action, *, active=False):
+        return ui.Button(label, size="small", variant="primary" if active else "outline",
+                         theme=self.theme, on_click=lambda e=None: action()).build()
+
+    def _links(self, names):
+        return LayoutNode.row(*(self._button(n, lambda n=n: self.show(n)) for n in names),
+                              flex_wrap=True, spacing=6, wrap_spacing=6)
+
+    def show(self, name):
+        self.selected.value = name
+        self.drawer.value = False
+        self.inspecting.value = False
+        self.recent = [name, *(n for n in self.recent if n != name)][:8]
+        self.location.value = replace(self.location.value, detail=name)
+        self._record(name, "Viewed")
+
+    def _browse(self):
+        self.location.value = replace(self.location.value, detail="")
+        self.drawer.value = False
+
+    def _matches(self, loc):
+        if loc.query.strip():
+            return studio.search(loc.query)
+        if loc.page == "All Components":
+            return CATEGORIES[loc.family][1]
+        featured = ("Button", "Switch", "Slider", "TextField", "Checkbox", "SegmentedControl",
+                    "Dropdown", "Stepper", "Tabs", "Badge", "AvatarGroup", "BarChart")
+        return [*featured, *sorted(studio.WIDGETS.difference(featured))]
+
+    def _gallery(self):
+        loc = self.location.value
+        names = self._matches(loc)
+        title = "Components" if loc.page == "Overview" else PAGES[loc.family]
+        if loc.query.strip():
+            title = "Search results"
+        start = (loc.number-1)*PAGE_SIZE
+        total = (len(names)+PAGE_SIZE-1)//PAGE_SIZE
+        panels = [LayoutNode.row(_text(f"{title}  ·  {len(names)}", role="title", theme=self.theme),
+                                 flex_wrap=True, spacing=10)]
+        if loc.page == "Overview":
+            pins = [n for n in self.workspace.value.pins if n in FAMILY]
+            if pins or self.recent:
+                panels.append(_panel("Favorites and recent views",
+                                     self._links(tuple(dict.fromkeys(pins+self.recent))[:8]), theme=self.theme))
+            host_count = sum(bool(studio.ADAPTERS[n].hosts) for n in studio.WIDGETS)
+            panels.append(ui.Text(
+                f"{len(studio.WIDGETS)} widgets  ·  {host_count} use host services  ·  "
+                f"{len(FAMILY)-len(studio.WIDGETS)} supporting exports",
+                role="caption", color=self.theme.muted, theme=self.theme).build())
+            panels.append(_panel("Recently updated", self._links(
+                ("Spreadsheet", "OfficeRibbon", "RichTextEditor", "TreeTable")), theme=self.theme))
+        if total > 1:
+            pager = ui.Pagination(current=loc.number, total=total, theme=self.theme,
+                                  on_change=self._set_page_number).build()
+            pager.flex_wrap = True
+            pager.wrap_spacing = 4
+            panels.append(pager)
+        if not names:
+            panels.append(_text("No matches. Try loading, Button or Slider.", theme=self.theme))
+        else:
+            def actions(name):
+                return LayoutNode.row(self._button("Inspect", lambda: self.show(name), active=True),
+                                      self._pin_button(name), spacing=6)
+            panels.append(_inventory_panel("Live examples", names[start:start+PAGE_SIZE],
+                                           theme=self.theme, actions=actions, hosts=self.preview_hosts,
+                                           report=self.report))
+        return panels
+
+    def overview(self):
+        return self._gallery()
+
+    def _copy(self, text):
+        if self.services is None:
+            self.report("Clipboard unavailable in this host")
+            return
+        self.services.copy_text(text, lambda error: self.report(str(error) if error else "Copied"))
+
+    def _detail(self, name):
+        t = self.theme
+        meta = studio.metadata(name)
+        adapter = studio.ADAPTERS[name]
+        values = self.edits.setdefault(name, {})
+        stage = LayoutNode.column(padding=Insets.all(16), min_height=110, clip_children=True,
+                                  background=t.surface_container_low, radius=t.radius_medium,
+                                  accessibility_label="Live preview")
+        import textwrap
+        def lines(text):
+            return [ui.Text(line or " ", role="body-small", selectable=True, theme=t).build()
+                    for part in text.splitlines()
+                    for line in (textwrap.wrap(part, 48, replace_whitespace=False,
+                                               subsequent_indent="    ") or [""])]
+        code = LayoutNode.column(spacing=2)
+        status = ui.Text("", role="caption", theme=t).build()
+        message = ui.Text("", role="caption", theme=t, color=t.muted).build()
+        message.accessibility_live = "polite"
+
+        def refresh(candidate=None):
+            options = values if candidate is None else candidate
+            node, error = studio.preview(name, t, options, self.preview_hosts,
+                                         lambda text: setattr(message, "text", text))
+            if candidate is not None:
+                if error:
+                    message.text = error
+                    return
+                values.update(candidate)
+            stage.children[:] = [node]
+            code.children[:] = lines(adapter.example(values))
+            status.text = "Preview unavailable" if error else meta.status
+            status.text_color = t.danger if error else t.muted
+            message.text = ""
+
+        def edit(key, raw, parse):
+            try:
+                value = parse(raw)
+            except (ValueError, TypeError) as exc:
+                message.text = f"{key} · {exc}"
+                return
+            refresh({**values, key: value})
+
+        controls = LayoutNode.column(spacing=12)
+        def reset():
+            values.clear()
+            controls.children[:] = self._editors(name, values, edit)
+            refresh()
+        controls.children[:] = self._editors(name, values, edit)
+        refresh()
+        inspector = LayoutNode.column(
+            LayoutNode.row(_text("Properties", role="title", theme=t), self._button("Reset", reset),
+                           spacing=12, cross_align=Alignment.CENTER), controls, spacing=16,
+            padding=Insets.all(14), background=t.surface, radius=t.radius_large,
+            border_width=1, border_color=t.outline_variant, accessibility_label="Property inspector")
+        def section(title, *nodes):
+            return LayoutNode.column(_text(title, role="label", weight="semibold", theme=t), *nodes,
+                                     spacing=10, padding=Insets.all(16), background=t.surface,
+                                     border_width=1, border_color=t.outline_variant, radius=t.radius_large)
+        def copy(label, get):
+            return self._button(label, lambda: self._copy(get()))
+        imports = f"from components import {name}"
+        docs = [ui.Text(f"{k}  ·  {studio.parameter_help(k, p)}", theme=t, role="body-small").build()
+                for k,p in meta.properties]
+        content = [
+            LayoutNode.row(self._button("Back", self._browse), self._actions(name),
+                           flex_wrap=True, spacing=8, wrap_spacing=6),
+            ui.Text(name, role="headline", weight="bold", theme=t).build(), status,
+            ui.Text(meta.description, theme=t).build(),
+            section("Live preview" if name in studio.WIDGETS else "Reference", stage, message,
+                    self._button("Replay", refresh)),
+            section("Python", code, LayoutNode.row(copy("Copy example", lambda: adapter.example(values)),
+                    copy("Copy import", lambda: imports), flex_wrap=True, spacing=8, wrap_spacing=6)),
+            section("API", LayoutNode.column(*lines(meta.signature), spacing=2),
+                    copy("Copy signature", lambda: meta.signature),
+                    ui.Text("Variants  ·  " + (", ".join(meta.variants) or "No declared variants"),
+                            theme=t).build(), *docs),
+            section("Related", self._links(meta.related)),
+        ]
+        return content, inspector
+
+    def _editors(self, name, values, edit):
+        t = self.theme
+        editors = []
+        for key, value, choices, parse in studio.editable(name, values):
+            def update(raw, k=key, converter=parse):
+                edit(k, raw, converter)
+            if isinstance(value, bool):
+                node = ui.Switch(key, checked=value, on_change=update, theme=t).build()
+            elif choices:
+                node = ui.Dropdown(options=choices, value=str(value), label=key,
+                                   on_change=update, width=220, theme=t).build()
+            else:
+                text = studio.display_value(key, value)
+                node = ui.TextField(label=key, value=text, on_change=update, width=220, theme=t).build()
+            editors.append(node)
+        return editors or [ui.Text("No editable scalar properties.", theme=t, role="caption").build()]
+
+
+    def buttons(self):
+        t = self.theme
+        name = self.selected.value
+        platform = []
+        if self.services is not None:
+            platform.append(
+                _panel(
+                    "Device controls",
+                    ui.Button(
+                        "Copy import",
+                        on_click=lambda _: self.services.copy_text(
+                            f"from component import {name}",
+                            self._completed("Import copied"),
+                        ),
+                        theme=t,
+                    ).build(),
+                    ui.Button(
+                        "Toggle fullscreen",
+                        variant="secondary",
+                        on_click=lambda _: self.services.toggle_fullscreen(
+                            self._completed("Fullscreen change requested")
+                        ),
+                        theme=t,
+                    ).build(),
+                    ui.Button(
+                        "Use system theme",
+                        variant="outline",
+                        on_click=lambda _: self._apply_system_theme(),
+                        theme=t,
+                    ).build(),
+                    theme=t,
+                )
+            )
+        platform.append(self._title_bar_panel())
+        return [
+            _panel(
+                f"{name}   /   {self._status(name)}",
+                self._actions(name),
+                self._delete_button(),
+                self._next_button(),
+                theme=t,
             ),
-            selected=current_page[0],
-            title="YUKTARA",
-            width=248,
-            header=search_bar,
-            on_select=lambda item: _navigate(item.label),
-            theme=cur_t,
-        ).build()
+            _panel(
+                "Workspace",
+                self._export_button(),
+                ui.Button(
+                    "Theme details",
+                    variant="secondary",
+                    on_click=lambda _: self.open_sheet(),
+                    theme=t,
+                ).build(),
+                ui.Button(
+                    "Activity log",
+                    variant="outline",
+                    on_click=lambda _: self.navigate("Overlays & Dialogs"),
+                    theme=t,
+                ).build(),
+                theme=t,
+            ),
+            *platform,
+            self._cards("Preview", [name], ""),
+        ]
 
-        theme_switch = SegmentedControl(
-            ("Light", "Dark"),
-            value="Dark" if cur_t.is_dark else "Light",
-            on_change=lambda v: _switch_theme("dark" if v == "Dark" else "light"),
-            theme=cur_t,
-        ).build()
+    def preview_appearance(self, settings):
+        if self.window is not None:
+            self.window.configure_native_title_bar(
+                mode=settings.mode(), dark=settings.dark
+            )
+        self.switch_theme("dark" if settings.dark else "light")
+        self.preferences.value = settings
+        if WEB and self.services is not None:
+            self.services.set_web_style(settings.web_style())
+        self.report("Preview updated. Save appearance to keep these settings.")
 
-        header = AppBar(
+    def save_appearance(self):
+        if self.appearance_base != self.workspace.value.appearance:
+            self.report(
+                "Appearance changed elsewhere. Revert to the saved settings before editing."
+            )
+            return False
+        return self._commit(
+            replace(self.workspace.value, appearance=self.preferences.value),
+            "Appearance saved",
+        )
+
+    def revert_appearance(self):
+        self.appearance_base = self.workspace.value.appearance
+        self.preview_appearance(self.appearance_base or Appearance())
+
+    def _title_bar_panel(self):
+        t = self.theme
+        settings = self.preferences.value
+        saved = self.workspace.value.appearance or Appearance()
+        active = "Configure desktop and web"
+        if WEB and self.services is not None:
+            blur = self.services.supports_css("backdrop-filter", "blur(1px)")
+            active = (
+                "Browser supports backdrop blur" if blur else "Solid glass fallback"
+            )
+        if self.window is not None and len(TitleBar.options()) > 1:
+            effect = self.window.applied_title_bar_mode.replace("_", " ").title()
+            active = f"Active effect: {effect}"
+
+        def picker(label, key, options):
+            def option(mode):
+                selected = getattr(settings, key) == mode
+                return ui.Button(
+                    mode.value.replace("_", " ").title(),
+                    size="small",
+                    variant="primary" if selected else "outline",
+                    on_click=lambda _: self.preview_appearance(
+                        replace(settings, **{key: mode})
+                    ),
+                    theme=t,
+                ).build()
+
+            return LayoutNode.row(
+                _text(label, role="label", theme=t),
+                *(option(mode) for mode in options),
+                spacing=6,
+                flex_wrap=True,
+                wrap_spacing=6,
+                cross_align=Alignment.CENTER,
+            )
+
+        controls = [
+            ui.Button(
+                "Save appearance",
+                size="small",
+                on_click=lambda _: self.save_appearance(),
+                theme=t,
+            ).build(),
+            ui.Button(
+                "Revert",
+                size="small",
+                variant="outline",
+                disabled=settings == saved
+                and self.appearance_base == self.workspace.value.appearance,
+                on_click=lambda _: self.revert_appearance(),
+                theme=t,
+            ).build(),
+            ui.Button(
+                "Reset defaults",
+                size="small",
+                variant="outline",
+                on_click=lambda _: self.preview_appearance(Appearance()),
+                theme=t,
+            ).build(),
+        ]
+        if self.services is not None:
+            controls.append(
+                ui.Button(
+                    "Copy code",
+                    variant="secondary",
+                    size="small",
+                    on_click=lambda _: self.services.copy_text(
+                        settings.snippet(), self._completed("Window setup copied")
+                    ),
+                    theme=t,
+                ).build()
+            )
+        return _panel(
+            f"Window appearance   /   {active}",
+            LayoutNode.column(
+                LayoutNode.row(*controls, spacing=8, flex_wrap=True, wrap_spacing=8),
+                picker("Web", "web", WebFrame),
+                picker("Windows", "windows", TitleBar.options("win32")),
+                picker("macOS", "macos", TitleBar.options("darwin")),
+                spacing=12,
+                weight=1,
+            ),
+            theme=t,
+        )
+
+    def selection(self):
+        t = self.theme
+        names = self._queue()
+        filters = _panel(
+            "Review queue",
+            ui.SegmentedControl(
+                ("All", "Pending", *VERDICTS),
+                value=self.filter_by.value,
+                on_change=lambda value: setattr(self.filter_by, "value", value),
+                theme=t,
+            ).build(),
+            ui.Switch(
+                "Pinned only",
+                checked=self.pinned_only.value,
+                on_change=lambda value: setattr(self.pinned_only, "value", value),
+                theme=t,
+            ).build(),
+            theme=t,
+        )
+        if not names:
+            return [
+                filters,
+                _panel(
+                    "No matches",
+                    _text("Change the filters to see more components.", theme=t),
+                    theme=t,
+                ),
+            ]
+
+        def select(index):
+            self.queue_sort = (grid.sort_column, grid.descending)
+            self.review(names[index])
+
+        grid = ui.DataGrid(
+            headers=("Component", "Family", "Review"),
+            rows=[(n, FAMILY[n], self._status(n)) for n in names],
+            width=660,
+            body_height=44 * self.visible_rows.value,
+            striped=True,
+            sort_column=self.queue_sort[0],
+            descending=self.queue_sort[1],
+            on_select=select,
+            theme=t,
+        )
+        return [
+            filters,
+            _panel(
+                f"{len(names)} components   /   Select a row to review",
+                _text(f"Visible rows   {self.visible_rows.value}", theme=t),
+                ui.Slider(
+                    value=self.visible_rows.value,
+                    minimum=3,
+                    maximum=10,
+                    step=1,
+                    on_change=lambda v: setattr(self.visible_rows, "value", int(v)),
+                    theme=t,
+                ).build(),
+                theme=t,
+            ),
+            grid.build(),
+        ]
+
+    def inputs(self):
+        t = self.theme
+        name = self.selected.value
+        draft = self.form_values
+        saved = self.workspace.value.reviews.get(name)
+        kind = getattr(ui, name)
+        summary = (
+            f"Saved as {saved.verdict} by {saved.reviewer}"
+            if saved
+            else "No saved review"
+        )
+        conflicts = []
+        if name in self.conflicts.value:
+            conflicts.append(
+                _panel(
+                    "Review changed in another session. Your draft is still below.",
+                    ui.Button(
+                        "Load saved version",
+                        variant="outline",
+                        on_click=lambda _: self.resolve_review(name, keep=False),
+                        theme=t,
+                    ).build(),
+                    ui.Button(
+                        "Keep my draft",
+                        on_click=lambda _: self.resolve_review(name, keep=True),
+                        theme=t,
+                    ).build(),
+                    theme=t,
+                )
+            )
+        return [
+            *conflicts,
+            _panel(
+                f"Review {name}   /   {FAMILY[name]}",
+                ui.TextField(
+                    label="Full name",
+                    placeholder="Your name",
+                    required=True,
+                    width=320,
+                    value=draft.get("Full name", ""),
+                    max_length=64,
+                    on_change=lambda v: draft.update({"Full name": v}),
+                    theme=t,
+                ).build(),
+                ui.SegmentedControl(
+                    VERDICTS,
+                    value=draft.get("Verdict", VERDICTS[0]),
+                    on_change=lambda v: draft.update(Verdict=v),
+                    theme=t,
+                ).build(),
+                theme=t,
+            ),
+            _panel(
+                "Notes required for Needs work",
+                ui.TextArea(
+                    label="Notes",
+                    placeholder="What did you observe?",
+                    rows=3,
+                    width=460,
+                    value=draft.get("Notes", ""),
+                    on_change=lambda v: draft.update(Notes=v),
+                    theme=t,
+                ).build(),
+                theme=t,
+            ),
+            _panel(
+                summary,
+                ui.Button(
+                    "Save review", on_click=lambda _: self.save_review(), theme=t
+                ).build(),
+                self._pin_button(name),
+                self._delete_button(),
+                self._next_button(),
+                theme=t,
+            ),
+            _panel(
+                f"{kind.__module__}.{name}", _component_preview(name, theme=t), theme=t
+            ),
+        ]
+
+    def navigation_cards(self):
+        state = self.workspace.value
+        recent = sorted(
+            (n for n in state.reviews if n in FAMILY),
+            key=lambda n: state.reviews[n].updated,
+            reverse=True,
+        )
+        pins = [n for n in state.pins if n in FAMILY]
+        return [
+            self._cards(
+                "Recently reviewed", recent[:6], "Saved reviews will appear here."
+            ),
+            self._cards(
+                "Pinned", pins[:12], "Choose Pin on any component to add a shortcut."
+            ),
+            _panel(
+                "Find more",
+                ui.Button(
+                    "All components",
+                    on_click=lambda _: self.navigate("All Components"),
+                    theme=self.theme,
+                ).build(),
+                self._next_button(),
+                theme=self.theme,
+            ),
+        ]
+
+    def data_charts(self):
+        t = self.theme
+        rows = []
+        for title, members in CATEGORIES:
+            statuses = [self._status(name) for name in members]
+            rows.append(
+                (
+                    title.split("\u00b7", 1)[-1].strip(),
+                    len(members),
+                    statuses.count("Ready"),
+                    statuses.count("Needs work"),
+                    statuses.count("Pending"),
+                )
+            )
+        return [
+            _panel(
+                "Catalog distribution in family order",
+                ui.BarChart(
+                    "Components per family",
+                    data=[row[1] for row in rows],
+                    width=440,
+                    height=140,
+                    theme=t,
+                ).build(),
+                self._export_button(),
+                theme=t,
+            ),
+            _panel(
+                "Select a family to browse its components",
+                ui.DataGrid(
+                    headers=("Family", "Total", "Ready", "Needs work", "Pending"),
+                    rows=rows,
+                    width=660,
+                    column_widths=(240, 90, 90, 130, 110),
+                    striped=True,
+                    on_select=self._select_family,
+                    theme=t,
+                ).build(),
+                theme=t,
+            ),
+        ]
+
+    def overlays(self):
+        t = self.theme
+        events = [
+            ui.TimelineEvent(name, stamp[:19].replace("T", " ") + " UTC", action)
+            for name, action, stamp in self.workspace.value.history
+            if name in FAMILY
+        ]
+        log = (
+            ui.Timeline(
+                events=events, on_select=lambda event: self.review(event.title), theme=t
+            ).build()
+            if events
+            else _text("Pin a component or save a review to start the log.", theme=t)
+        )
+        return [
+            _panel(
+                f"Workspace   /   {self.selected.value}",
+                self._delete_button(),
+                self._export_button(),
+                ui.Button(
+                    "Theme details",
+                    variant="secondary",
+                    on_click=lambda _: self.open_sheet(),
+                    theme=t,
+                ).build(),
+                theme=t,
+            ),
+            _panel("Recent activity   /   Last 100 changes", log, theme=t),
+        ]
+
+    def _page(self, page: str) -> LayoutNode:
+        """Return an entire family for scripts/render_component_catalogue.py."""
+        return _inventory_panel(page, dict(CATEGORIES)[page], theme=self.theme)
+
+    def catalog(self):
+        t = self.theme
+        loc = self.location.value
+        query = loc.query.strip().casefold()
+        panels = []
+        if query:
+            names = sorted(
+                name for name in _API_COMPONENT_NAMES if query in name.casefold()
+            )
+            if not names:
+                return [
+                    _panel(
+                        "No components found",
+                        _text("Try Button, Card, Slider or Chart.", theme=t),
+                        theme=t,
+                    )
+                ]
+            title = f"{len(names)} results for “{loc.query.strip()}”"
+        else:
+
+            def family_button(index, title):
+                selected = index == loc.family
+                label = title.split("·", 1)[-1].strip()
+                return ui.Button(
+                    label,
+                    size="small",
+                    variant="primary" if selected else "secondary",
+                    on_click=lambda _: self._select_family(index),
+                    theme=t,
+                ).build()
+
+            panels.append(
+                _panel(
+                    "Component families",
+                    *(family_button(i, title) for i, title in enumerate(PAGES)),
+                    theme=t,
+                )
+            )
+            title, names = CATEGORIES[loc.family]
+
+        total = (len(names) + PAGE_SIZE - 1) // PAGE_SIZE
+        start = (loc.number - 1) * PAGE_SIZE
+        if total > 1:
+            panels.append(
+                ui.Pagination(
+                    current=loc.number,
+                    total=total,
+                    theme=t,
+                    on_change=lambda number: self._set_page_number(number),
+                ).build()
+            )
+        panels.append(
+            _inventory_panel(
+                title, names[start : start + PAGE_SIZE], theme=t, actions=self._actions
+            )
+        )
+        return panels
+
+    def _select_family(self, index):
+        if self.location.value.query:
+            self.search = self._search_bar("", self.theme)
+        self.drawer.value = False
+        self.location.value = Location("All Components", family=index)
+        self.report(PAGES[index])
+
+    def _set_page_number(self, number):
+        self.location.value = replace(self.location.value, number=number, detail="")
+
+    def _sidebar(self, location):
+        t = self.theme
+        def link(label, action, selected=False):
+            node = ui.Text(label, weight="semibold" if selected else "normal", role="body-small",
+                           color=t.primary if selected else t.foreground, theme=t).build()
+            node.padding = Insets.symmetric(horizontal=10, vertical=8)
+            node.radius = t.radius_medium
+            node.background = t.primary_soft if selected else None
+            resting = node.background
+            node.on_pointer_enter = lambda e: setattr(node, "background", t.surface_container_high)
+            node.on_pointer_leave = lambda e: setattr(node, "background", resting)
+            node.on_click = lambda e=None: action()
+            node.accessibility_role = "button"
+            node.accessibility_label = label
+            node.accessibility_selected = selected
+            node.focus_ring_color = t.focus
+            return node
+        def heading(label):
+            return _text(label, role="caption", color=t.muted, weight="bold", theme=t)
+        rows = [link("All widgets", lambda: self.navigate("Overview"),
+                     location.page == "Overview" and not location.detail)]
+        if location.query.strip():
+            matches = self._matches(location)
+            rows.append(heading(f"{len(matches)} matches"))
+            rows.extend(link(n, lambda n=n: self.show(n), location.detail == n)
+                        for n in matches[:40])
+        pins = [n for n in self.workspace.value.pins if n in FAMILY]
+        for title, names in (("Favorites", pins), ("Recently viewed", self.recent)):
+            if names:
+                rows.append(heading(title))
+                rows.extend(link(n, lambda n=n: self.show(n), location.detail == n) for n in names)
+        rows.append(heading("Browse by category"))
+        for i, (title, names) in enumerate(CATEGORIES):
+            selected = location.page == "All Components" and not location.query and location.family == i
+            rows.append(link(f"{title}  ·  {len(names)}", lambda i=i: self._select_family(i), selected))
+            if selected:
+                rows.extend(link("   "+n, lambda n=n: self.show(n), location.detail == n) for n in names)
+        rows.append(heading("Workspace"))
+        rows.extend(link(p.title, lambda page=p.title: self.navigate(page)) for p in _SECTIONS[1:-1])
+        rows.append(self._export_button())
+        body = LayoutNode.column(*rows, spacing=4)
+        return LayoutNode.column(self.search, LayoutNode.scroll(body, scroll_axis="vertical", weight=1,
+                                 key="studio-navigation"), width=254, padding=Insets.all(12),
+                                 background=t.surface, spacing=10, accessibility_role="navigation")
+
+
+    def _header(self):
+        t = self.theme
+        return ui.AppBar(
             "Component Studio",
-            leading=_company_brand(cur_t),
+            leading=_company_brand(t),
             actions=(
-                Button("Command Palette", variant="glass", size="small", icon="search", on_click=lambda _e=None: _open_spotlight(), theme=cur_t).build(),
-                theme_switch,
-                Badge(f"{len(_API_COMPONENT_NAMES)} exports", variant="primary", theme=cur_t),
+                ui.Button(
+                    "Commands · Ctrl+K",
+                    variant="glass",
+                    size="small",
+                    icon="search",
+                    on_click=lambda _: self.open_spotlight(),
+                    theme=t,
+                ).build(),
+                ui.SegmentedControl(
+                    ("Light", "Dark"),
+                    value="Dark" if t.is_dark else "Light",
+                    on_change=lambda value: self.switch_theme(value.lower()),
+                    theme=t,
+                ).build(),
+                ui.Badge(
+                    f"{len(_API_COMPONENT_NAMES)} exports", variant="primary", theme=t
+                ),
             ),
             prominent=True,
             glass=False,
-            theme=cur_t,
+            theme=t,
         ).build()
 
-        body = LayoutNode.row(
-            sidebar,
-            scroll,
-            spacing=0,
-            weight=1,
-            cross_align=Alignment.STRETCH,
-        )
-
-        status_bar = LayoutNode.row(
-            feedback,
-            LayoutNode.box(width=0, height=1, weight=1),
-            Text(f"{'Dark' if cur_t.is_dark else 'Light'} · {len(CATEGORIES)} categories", role="caption", color=cur_t.muted, theme=cur_t).build(),
+    def _status_bar(self):
+        t = self.theme
+        mode = "Dark" if t.is_dark else "Light"
+        self.feedback.weight = 1
+        self.feedback.text_clip = True
+        bar = LayoutNode.row(
+            self.feedback,
+            _text(
+                f"{mode} · {len(CATEGORIES)} categories",
+                role="caption",
+                color=t.muted,
+                theme=t,
+            ),
             padding=Insets.symmetric(horizontal=16, vertical=6),
             min_height=30,
-            background=cur_t.surface,
+            background=t.surface,
             cross_align=Alignment.CENTER,
         )
-        status_bar.paint_callback = lambda r, target: r.draw_line(
-            target.bounds.x, target.bounds.y,
-            target.bounds.right, target.bounds.y,
-            cur_t.outline_variant, stroke_width=1,
+        bar.paint_callback = lambda r, node: r.draw_line(
+            node.bounds.x,
+            node.bounds.y,
+            node.bounds.right,
+            node.bounds.y,
+            t.outline_variant,
+            stroke_width=1,
         )
+        return bar
 
-        _navigate(current_page[0])
-        app_container.background = cur_t.background
-        app_container.children = [
-            header,
-            body,
-            status_bar,
-        ]
+    def _shortcut(self, event):
+        from components._keys import _MOD_CTRL, _KEY_LEFT, _KEY_RIGHT
+        key = event.key
+        if not key.modifiers & _MOD_CTRL:
+            return False
+        if key.keycode == ord("k"):
+            self.open_spotlight()
+        elif key.keycode == ord("b"):
+            self.drawer.value = not self.drawer.value
+        elif key.keycode in (_KEY_LEFT, _KEY_RIGHT):
+            loc = self.location.value
+            names = self._matches(loc)
+            if not names:
+                return False
+            index = names.index(loc.detail) if loc.detail in names else -1
+            self.show(names[(index + (1 if key.keycode == _KEY_RIGHT else -1)) % len(names)])
+        else:
+            return False
+        return True
 
-    _build_with_theme(t, initial_page)
-    return app_container
+    def _screen(self):
+        location = self.location.value
+        inspector = None
+        if location.detail:
+            panels, inspector = self._detail(location.detail)
+        elif location.page in ("Overview", "All Components"):
+            panels = self._gallery()
+        else:
+            panels = getattr(self, _SECTIONS_BY_TITLE[location.page].builder)()
+        if self.storage_error:
+            panels.insert(0, ui.Text(self.storage_error, theme=self.theme).build())
+        content = LayoutNode.column(*panels, spacing=14, padding=Insets.all(16))
+        viewport = LayoutNode.scroll(content, weight=1, scroll_axis="vertical",
+            key=f"studio:{location.detail or location.page}:{location.family}:{location.number}",
+            accessibility_role="region", accessibility_label=location.detail or location.page)
+        sidebar = self._sidebar(location)
+        wide = [sidebar, viewport]
+        compact = viewport
+        if inspector:
+            side = LayoutNode.scroll(inspector, width=268, scroll_axis="vertical",
+                                     accessibility_label="Inspector")
+            wide.append(side)
+            tabs = ui.SegmentedControl(("Preview", "Properties"),
+                value="Properties" if self.inspecting.value else "Preview",
+                on_change=lambda value: setattr(self.inspecting, "value", value == "Properties"),
+                theme=self.theme).build()
+            compact = LayoutNode.column(tabs, LayoutNode.scroll(inspector, scroll_axis="vertical", weight=1)
+                if self.inspecting.value else viewport, weight=1)
+        desktop = LayoutNode.row(*wide, weight=1, cross_align=Alignment.STRETCH)
+        medium = LayoutNode.row(sidebar, compact, weight=1, cross_align=Alignment.STRETCH)
+        def drawer():
+            self.drawer.value = not self.drawer.value
+        small_header = LayoutNode.row(self._button("Browse", drawer),
+            self._button("Light" if self.theme.is_dark else "Dark",
+                         lambda: self.switch_theme("light" if self.theme.is_dark else "dark")),
+            self._button("Commands", self.open_spotlight), spacing=6, flex_wrap=True, wrap_spacing=4)
+        small = LayoutNode.column(small_header, sidebar if self.drawer.value else compact, spacing=8)
+        sidebar.weight = 0
+        if self.drawer.value:
+            small.children[-1] = LayoutNode.row(sidebar, weight=1, cross_align=Alignment.STRETCH)
+        normal = LayoutNode.column(self._header(), desktop)
+        middle = LayoutNode.column(self._header(), medium)
+        body = ui.Responsive(variants=((0, small), (840, middle), (1160, normal)),
+                             theme=self.theme).build()
+        body.weight = 1
+        root = LayoutNode.column(body, self._status_bar(), background=self.theme.background,
+            accessibility_role="main", accessibility_label="Yuktara Component Studio")
+        root.on_shortcut = self._shortcut
+        return root
 
-
-class ComponentGallery:
-    """Reusable gallery entry point for interactive and raster renderers."""
-
-    def _page(self, page: str) -> LayoutNode:
-        for title, names in CATEGORIES:
-            if title == page:
-                return _inventory_panel(title, names)
-        raise KeyError(f"Unknown component gallery page: {page}")
 
     def build(self) -> LayoutNode:
-        return build_component_gallery()
+        return composable(self._screen)()
 
 
-def main() -> None:
-    renderer = SkiaRenderer(RenderSize(WINDOW_WIDTH, WINDOW_HEIGHT))
-    icon_path = PROJECT_ROOT / "src" / "assets" / "logos" / "company-logo.ico"
-    window = SDL3Window(
-        "YUKTARA Technologies",
+def build_component_gallery(
+    theme=None, *, initial_page="Overview", window=None
+) -> LayoutNode:
+    """Build a standalone studio for native, browser and offscreen hosts."""
+    return ComponentGallery(theme, initial_page=initial_page, window=window).build()
+
+
+def main(*, max_frames=None) -> None:
+    app = DesktopApp(
+        title="YUKTARA Technologies",
         resizable=True,
-        icon_path=str(icon_path),
-        title_bar_mode="mica",
-        title_bar_dark=True,
+        icon_path=str(files("assets").joinpath("logos", "company-logo.ico")),
+        title_bar_mode=TitleBar.NATIVE,
+        title_bar_dark=False,
     )
-    root = build_component_gallery(window=window)
-    runtime = NativeRuntime(lambda: root, renderer, WINDOW_WIDTH, WINDOW_HEIGHT)
-    skia = renderer._module()
-    window.run_runtime(runtime, lambda _app: renderer_frame(renderer, skia_module=skia))
+    app.run(
+        lambda: ComponentGallery(
+            window=app.window, store=LocalStore(), services=app.services
+        ).build(),
+        max_frames=max_frames,
+    )
 
 
 if __name__ == "__main__":

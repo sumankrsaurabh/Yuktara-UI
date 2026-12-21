@@ -50,7 +50,7 @@ def _button(
 
 def _card(title: str, *children: LayoutNode, key: str | None = None) -> LayoutNode:
     return LayoutNode.column(
-        Text(title, role="label", color=MUTED),
+        Text(title, role="label", color=MUTED).build(),
         LayoutNode.row(
             *children,
             spacing=12,
@@ -73,7 +73,7 @@ def build_button_gallery() -> LayoutNode:
         "Click any enabled button to see its action here.",
         role="body",
         color=MUTED,
-    )
+    ).build()
 
     def action(label: str):
         def update(_event=None) -> None:
@@ -84,16 +84,16 @@ def build_button_gallery() -> LayoutNode:
     variants = tuple(
         _button(
             label,
-            style=style,
+            variant=style,
             key=f"button-style-{style}",
             on_click=action(f"style={style}"),
         )
         for label, style in (
-            ("Primary", "filled"),
-            ("Secondary", "tinted"),
-            ("Outline", "outlined"),
+            ("Primary", "primary"),
+            ("Secondary", "secondary"),
+            ("Outline", "outline"),
             ("Ghost", "ghost"),
-            ("Destructive", "destructive"),
+            ("Destructive", "danger"),
             ("Text", "text"),
         )
     )
@@ -259,7 +259,7 @@ def build_button_gallery() -> LayoutNode:
     )
 
     scroll_content = LayoutNode.column(
-        Text("Complete button gallery", role="h3", color=INK),
+        Text("Complete button gallery", role="h3", color=INK).build(),
         _card("Button styles", *variants, key="button-variants"),
         _card("Small, medium, and large", *sizes, key="button-sizes"),
         _card("Icon and interaction states", *states, key="button-states"),
@@ -302,12 +302,12 @@ def build_button_gallery() -> LayoutNode:
     body = LayoutNode.row(scroll_node, cross_align=Alignment.STRETCH)
     body.weight = 1
     header = LayoutNode.column(
-        Text("Button library", role="title", color=INK),
+        Text("Button library", role="title", color=INK).build(),
         Text(
             "Apple-inspired buttons and native button-like controls",
             role="caption",
             color=MUTED,
-        ),
+        ).build(),
         spacing=4,
         padding=Insets.symmetric(horizontal=20, vertical=12),
         height=78,

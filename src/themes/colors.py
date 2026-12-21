@@ -1,6 +1,6 @@
 """Color tokens for the theme layer.
 
-Colors are plain 0xAARRGGBB ints, so this layer has no Skia dependency
+Colors are plain 0xAARRGGBB ints, so this layer has no graphics dependency
 and the render layer can pass them straight to a Paint.
 
 Widgets use the role names on `Palette`, never raw hex values.
@@ -9,24 +9,6 @@ Widgets use the role names on `Palette`, never raw hex values.
 from dataclasses import dataclass
 
 __all__ = ["DARK", "LIGHT", "Palette", "with_alpha"]
-
-_LEGACY_COLOR_API = frozenset({
-    "Appearance", "Color", "ColorScheme", "ColorTheme", "CONTRAST_LARGE_UI",
-    "CONTRAST_PAIRS", "CONTRAST_TEXT", "ContrastResult", "Intent",
-    "IntentColors", "InteractionState", "STATE_LAYER_OPACITY", "ThemeColors",
-    "apply_state_layer", "audit_contrast", "colors_for_scheme",
-    "contrast_failures", "contrast_ratio", "fallback_argb", "resolve_scheme",
-    "tonal_palette", "OKLCH", "oklch_scale",
-})
-
-
-def __getattr__(name: str):
-    if name not in _LEGACY_COLOR_API:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    from core import colors as legacy_colors
-
-    return getattr(legacy_colors, name)
-
 
 def with_alpha(color: int, opacity: float) -> int:
     """Return `color` with its alpha channel set to `opacity` (0.0 to 1.0)."""
@@ -100,13 +82,13 @@ DARK = Palette(
     text=0xFFF5F5F7,
     text_secondary=0xFFA1A1A6,
     text_disabled=0xFF636366,
-    text_on_accent=0xFFFFFFFF,
+    text_on_accent=0xFF0E0E13,
     border=0xFF3A3A42,
     border_strong=0xFF6C6C75,
     focus_ring=0xFF8E91FF,
-    accent=0xFF5B5FEF,
-    accent_hover=0xFF4F53E0,
-    accent_pressed=0xFF4347C7,
+    accent=0xFF8285FF,
+    accent_hover=0xFF8E91FF,
+    accent_pressed=0xFFA5A8FF,
     accent_soft=0xFF22234A,
     success=0xFF30D158,
     warning=0xFFFF9F0A,

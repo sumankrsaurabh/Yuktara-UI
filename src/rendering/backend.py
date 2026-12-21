@@ -20,6 +20,41 @@ class RendererCapabilities:
     backdrop_blur: bool = False
 
 
+_OPTIONAL_CAPABILITY_METHODS = {
+    "images": "draw_image",
+    "svg": "draw_svg",
+    "shaped_text": "draw_glyph_run",
+    "layers": "save_layer",
+    "backdrop_blur": "draw_backdrop_blur",
+}
+
+
+def inspect_backend_capabilities(backend: object) -> tuple[RendererCapabilities, tuple[str, ...]]:
+    """Intersect advertised features with callable methods and report gaps.
+
+    Backend declarations are mandatory. Optional features are enabled only
+    when both declared and implemented.
+    """
+    advertised = getattr(backend, "capabilities", None)
+    if not isinstance(advertised, RendererCapabilities):
+        raise TypeError("backend.capabilities must be a RendererCapabilities instance")
+    name = advertised.name
+    supported = {}
+    fallbacks = []
+    for feature, method_name in _OPTIONAL_CAPABILITY_METHODS.items():
+        callable_method = callable(getattr(backend, method_name, None))
+        declared = getattr(advertised, feature)
+        supported[feature] = bool(declared and callable_method)
+        if declared and not callable_method:
+            fallbacks.append(f"{feature}: advertised but {method_name} is unavailable")
+    capabilities = RendererCapabilities(
+        name=name,
+        hardware_accelerated=bool(getattr(advertised, "hardware_accelerated", False)),
+        **supported,
+    )
+    return capabilities, tuple(fallbacks)
+
+
 @runtime_checkable
 class RenderBackend(Protocol):
     """Immediate drawing interface consumed by the retained-tree painter.
@@ -48,3 +83,23 @@ class RenderBackend(Protocol):
     def restore(self) -> None: ...
 
     def clip_rect(self, x: float, y: float, width: float, height: float) -> None: ...
+
+
+@runtime_checkable
+class TextMeasurerProvider(Protocol):
+    """Optional renderer capability for metrics matching its painted fonts."""
+
+    def create_text_measurer(self) -> Any: ...
+
+
+@runtime_checkable
+class ResizableRenderBackend(Protocol):
+    """Optional renderer capability for logical size and pixel-scale updates."""
+
+    def resize(self, size: Any) -> None: ...
+
+
+__all__ = [
+    "RenderBackend", "RendererCapabilities", "ResizableRenderBackend",
+    "TextMeasurerProvider", "inspect_backend_capabilities",
+]

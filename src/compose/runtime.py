@@ -14,24 +14,28 @@ from themes._generated_design_tokens import (
 )
 from layout import LayoutEngine, LayoutNode, Rect
 from rendering import LayoutTreePainter
-from rendering import RenderBackend
+from rendering import RenderBackend, inspect_backend_capabilities
 from integrations.dispatcher import InputDispatcher
-from reactivity import Component, Scheduler
+from integrations.materials import TITLE_BAR_MODES, TitleBar
+from integrations.services import PlatformServices
+from integrations.web_style import WebStyle
+from reactivity import ComponentInstance, Scheduler
 from text import TextMeasurer
-from rendering.renderer import RenderSize, SkiaRenderer
+from rendering.renderer import RenderSize
 from integrations.events import EventType
-from component.overlay_manager import OverlayManager
+from components.overlay_manager import OverlayManager
 from compose.animation_engine import (
     AnimationHandle,
     AnimationManager,
     DecaySpec,
     SpringSpec,
 )
-from component.adaptive_helpers import compute_window_adaptive_info
+from components.adaptive_helpers import compute_window_adaptive_info
 from themes._generated_design_tokens import TOKEN_COLOR_LIGHT_BACKGROUND
 from core.theme import NativeTheme
 from .animations import AnimationClock, LocalAnimationClock
 from .composition_local import LocalRules, LocalTheme
+from reactivity.state import EffectTaskRunner, provide_effect_task_runner
 from .state import flush_recompositions
 from .dispatchers import RuntimeDispatchers
 
@@ -72,13 +76,16 @@ class RuntimeDiagnostics:
     last_frame_ns: int = 0
     total_frame_ns: int = 0
     max_frame_ns: int = 0
+    effect_error_count: int = 0
+    last_effect_error: str | None = None
+    backend_fallbacks: tuple[str, ...] = ()
 
 
 class NativeRuntime:
     """Own one native component tree and its UI-thread lifecycle.
 
     Layout and input coordinates are expressed in logical window pixels.
-    Touch events from SDL3 are normalized to [0, 1] and converted here. Pixel
+    Touch events from native are normalized to [0, 1] and converted here. Pixel
     dimensions and device scale are tracked separately so a high-DPI surface
     can be resized without changing component layout coordinates.
     """
@@ -121,17 +128,13 @@ class NativeRuntime:
             scale_x=self.scale_x, scale_y=self.scale_y,
         )
         self.renderer = renderer
+        self.safe_area = None
+        self.renderer_capabilities, self._backend_fallbacks = inspect_backend_capabilities(renderer)
         self.clear_color = clear_color
-        if text_measurer is None and isinstance(renderer, SkiaRenderer):
-            shaper = None
-            try:
-                import uharfbuzz
-            except ImportError:
-                pass
-            else:
-                from text import HarfBuzzShaper
-                shaper = HarfBuzzShaper(uharfbuzz)
-            text_measurer = TextMeasurer(renderer._skia, renderer._fonts, shaper=shaper)
+        if text_measurer is None:
+            create_text_measurer = getattr(renderer, "create_text_measurer", None)
+            if callable(create_text_measurer):
+                text_measurer = create_text_measurer()
         self.layout_engine = LayoutEngine(text_measurer=text_measurer)
         if hasattr(self.layout_engine, "adaptive_info"):
             self.layout_engine.adaptive_info = self.adaptive_info
@@ -140,8 +143,12 @@ class NativeRuntime:
         self.dispatchers = RuntimeDispatchers(self.scheduler, lambda: self._started)
         self.animation_clock = AnimationClock(reduced_motion=reduced_motion)
         self._root_builder = build
-        self.component = Component(self._build_root, scheduler=self.scheduler,
-                                   on_invalidate=self._component_changed)
+        self.effect_task_runner = EffectTaskRunner()
+        self.component = ComponentInstance(
+            self._build_root,
+            scheduler=self.scheduler,
+            on_invalidate=self._component_changed,
+        )
         self._scope_invalidation_key = object()
         if overlays is not None and not isinstance(overlays, OverlayManager):
             raise TypeError("overlays must be an OverlayManager instance")
@@ -157,6 +164,7 @@ class NativeRuntime:
         self.dispatcher = None
         self.frame_count = 0
         self.reconcile_count = 0
+        self.recomposition_count = 0
         self._rendering = False
         self._dispatching = False
         self._event_batch_depth = 0
@@ -172,16 +180,45 @@ class NativeRuntime:
         self._started = False
         self.quit_requested = False
         self.window_focused = True
-        self._diagnostics = RuntimeDiagnostics()
+        self._diagnostics = RuntimeDiagnostics(backend_fallbacks=self._backend_fallbacks)
 
     def _build_root(self):
         from .composition_local import LocalOverlayManager
-        with LocalAnimationClock.provides(self.animation_clock), LocalOverlayManager.provides(self.overlays):
-            root = self._root_builder()
+        with provide_effect_task_runner(self.effect_task_runner):
+            with LocalAnimationClock.provides(self.animation_clock), LocalOverlayManager.provides(self.overlays):
+                root = self._root_builder()
         scope = getattr(root, "_recompose_scope", None)
         if scope is not None:
-            scope.set_invalidation_callback(self._scope_invalidated)
+            scope.set_invalidation_callback(
+                self._scope_invalidated,
+                on_effect_error=self._scope_effect_error,
+            )
         return root
+
+    def _scope_effect_error(self, error, handler):
+        def report():
+            message = f"{type(error).__name__}: {error}"
+            self._diagnostics = replace(
+                self._diagnostics,
+                effect_error_count=self._diagnostics.effect_error_count + 1,
+                last_effect_error=message,
+            )
+            if handler is not None:
+                try:
+                    handler(error)
+                except BaseException as handler_error:
+                    self._diagnostics = replace(
+                        self._diagnostics,
+                        last_effect_error=(
+                            f"effect error handler failed: "
+                            f"{type(handler_error).__name__}: {handler_error}"
+                        ),
+                    )
+
+        if get_ident() == self._owner_thread_id:
+            report()
+        else:
+            self.scheduler.schedule(object(), report)
 
     def _scope_invalidated(self, _scope):
         if not self._started:
@@ -232,12 +269,14 @@ class NativeRuntime:
         owner_thread_id = get_ident()
         self.dispatchers.reopen()
         self.scheduler.bind_owner_thread(owner_thread_id)
+        self.effect_task_runner = EffectTaskRunner()
         self._owner_thread_id = owner_thread_id
         self.overlays.on_change = self._overlay_changed
         self.animations.on_change = self._animation_changed
         self.frame_count = 0
         self.reconcile_count = 0
-        self._diagnostics = RuntimeDiagnostics()
+        self.recomposition_count = 0
+        self._diagnostics = RuntimeDiagnostics(backend_fallbacks=self._backend_fallbacks)
         self.quit_requested = False
         self.window_focused = True
         self._started = True
@@ -253,6 +292,7 @@ class NativeRuntime:
                 self.render()
         except Exception:
             self.component.unmount()
+            self.effect_task_runner.shutdown()
             if self.dispatcher is not None:
                 self.dispatcher.reset()
             self.dispatcher = None
@@ -558,7 +598,12 @@ class NativeRuntime:
         for node in affected.values():
             self._update_interaction_motion(node)
 
-    def render(self):
+    schedule_frame = None
+
+    def render(self, *, immediate=False, layout=True):
+        if self.schedule_frame is not None and not immediate:
+            self.schedule_frame(layout=layout)
+            return
         self._assert_owner_thread()
         if self.root is None:
             return
@@ -579,11 +624,13 @@ class NativeRuntime:
                 measure_calls_before = self.layout_engine.measure_calls
                 arrange_calls_before = self.layout_engine.arrange_calls
                 layout_started_ns = perf_counter_ns()
-                self.layout_engine.layout(self.root, Rect(0, 0, self.width, self.height))
+                if layout or passes:
+                    self.layout_engine.layout(self.root, self.safe_area or Rect(0, 0, self.width, self.height))
                 layout_ns = perf_counter_ns() - layout_started_ns
 
                 overlay_layout_started_ns = perf_counter_ns()
-                self.overlays.layout(self.layout_engine, self.width, self.height)
+                if layout or passes:
+                    self.overlays.layout(self.layout_engine, self.width, self.height)
                 overlay_layout_ns = perf_counter_ns() - overlay_layout_started_ns
                 measure_calls = self.layout_engine.measure_calls - measure_calls_before
                 arrange_calls = self.layout_engine.arrange_calls - arrange_calls_before
@@ -639,6 +686,7 @@ class NativeRuntime:
         recomposed = flush_recompositions()
         if not recomposed:
             return 0
+        self.recomposition_count += recomposed
         scope = getattr(self.component.node, "_recompose_scope", None)
         if scope is not None and scope._node is not self.component.node:
             self.component.node = scope._node
@@ -707,11 +755,12 @@ class NativeRuntime:
                 callback(width, height)
             pending.extend(node.children)
 
-    def dispatch(self, event):
+    def dispatch(self, event, *, logical=False):
         self._assert_owner_thread()
         if self.dispatcher is None:
             return None
-        event = self._normalize_input_event(event)
+        if not logical:
+            event = self._normalize_input_event(event)
         self._dispatching = True
         try:
             from .composition_local import LocalOverlayManager
@@ -795,6 +844,7 @@ class NativeRuntime:
             delta_seconds = float(delta_ms) / 1000.0
             stepped = self.animation_clock.tick(delta_seconds)
             spinner_animated = self._advance_indeterminate_indicators(delta_seconds)
+            self.spinner_active = spinner_animated
             if stepped or spinner_animated:
                 self._pending_render = True
             return self.overlays.advance_time(delta_ms)
@@ -871,8 +921,9 @@ class NativeRuntime:
         if hasattr(self.layout_engine, "adaptive_info"):
             self.layout_engine.adaptive_info = self.adaptive_info
         self._notify_viewport_resize(width, height)
-        if isinstance(self.renderer, SkiaRenderer):
-            self.renderer.resize(RenderSize(
+        resize_renderer = getattr(self.renderer, "resize", None)
+        if callable(resize_renderer):
+            resize_renderer(RenderSize(
                 max(1, int(round(self.width))),
                 max(1, int(round(self.height))),
                 self.scale_x,
@@ -888,8 +939,18 @@ class NativeRuntime:
         if not self._started and self.component.node is None:
             return
         root_scope = getattr(self.component.node, "_recompose_scope", None)
+        scope_dispose_error = None
         if root_scope is not None:
             root_scope.set_invalidation_callback(None)
+            try:
+                root_scope.dispose()
+            except Exception as exc:
+                scope_dispose_error = exc
+        try:
+            self.effect_task_runner.shutdown()
+        except Exception as exc:
+            if scope_dispose_error is None:
+                scope_dispose_error = exc
         if self.dispatcher is not None:
             self.dispatcher.reset()
         self.dispatcher = None
@@ -910,32 +971,41 @@ class NativeRuntime:
         self._pending_render = False
         self._started = False
         self.dispatchers.close()
+        if scope_dispose_error is not None:
+            raise scope_dispose_error
 
 
 @dataclass
 class DesktopApp:
-    """Run a composable layout tree in a native SDL3 window."""
+    """Run a composable layout tree in a native native window."""
 
     title: str = "Yuktara-UI Application"
-    width: int = 1280
-    height: int = 800
+    width: int | None = None
+    height: int | None = None
     theme: NativeTheme = field(default_factory=NativeTheme)
     resizable: bool = True
     borderless: bool = False
     icon_path: str | None = None
-    title_bar_mode: str = "auto"
+    title_bar_mode: TitleBar | str = TitleBar.AUTO
     title_bar_dark: bool | None = None
     renderer_backend: str = "cpu"
+    web_style: WebStyle = field(default_factory=WebStyle)
     overlays: OverlayManager = field(default_factory=OverlayManager, init=False)
     window: object | None = field(default=None, init=False, repr=False)
+    services: PlatformServices = field(default_factory=PlatformServices, init=False, repr=False)
     renderer: object | None = field(default=None, init=False, repr=False)
     runtime: NativeRuntime | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self):
+        if not isinstance(self.web_style, WebStyle):
+            raise TypeError("web_style must be a WebStyle")
         if not isinstance(self.title, str) or not self.title.strip():
             raise ValueError("title must be a non-empty string")
-        _positive_integer_dimension(self.width, "window width")
-        _positive_integer_dimension(self.height, "window height")
+        if (self.width is None) != (self.height is None):
+            raise ValueError("window width and height must be provided together")
+        if self.width is not None:
+            _positive_integer_dimension(self.width, "window width")
+            _positive_integer_dimension(self.height, "window height")
         if not isinstance(self.theme, NativeTheme):
             raise TypeError("theme must be a NativeTheme instance")
         if not isinstance(self.resizable, bool):
@@ -946,8 +1016,8 @@ class DesktopApp:
             raise TypeError("icon_path must be a string or None")
         if not isinstance(self.title_bar_mode, str):
             raise TypeError("title_bar_mode must be a string")
-        if self.title_bar_mode not in {"auto", "mica", "acrylic", "transparent", "none"}:
-            raise ValueError("title_bar_mode must be auto, mica, acrylic, transparent, or none")
+        if self.title_bar_mode not in TITLE_BAR_MODES:
+            raise ValueError(f"title_bar_mode must be one of {TITLE_BAR_MODES}")
         if self.title_bar_dark is not None and not isinstance(self.title_bar_dark, bool):
             raise TypeError("title_bar_dark must be a bool or None")
         if not isinstance(self.renderer_backend, str) or self.renderer_backend not in {
@@ -956,67 +1026,23 @@ class DesktopApp:
             raise ValueError("renderer_backend must be 'cpu' or 'opengl'.")
 
     def run(self, root_builder: Callable[[], LayoutNode], *,
-            max_frames: int | None = None) -> None:
+            max_frames: int | None = None,
+            on_lifecycle: Callable[[str], None] | None = None) -> None:
         """Open the window and run until quit; ``max_frames`` supports smoke tests."""
         if not callable(root_builder):
             raise TypeError("root_builder must be callable")
+        if on_lifecycle is not None and not callable(on_lifecycle):
+            raise TypeError("on_lifecycle must be callable or None")
         if max_frames is not None and (
             isinstance(max_frames, bool) or not isinstance(max_frames, int) or max_frames < 1
         ):
             raise ValueError("max_frames must be a positive integer or None")
 
-        from integrations.sdl3 import SDL3Window
-        from integrations.skia_bridge import renderer_frame
-        from rendering.renderer import RenderSize, SkiaRenderer
-
-        self.window = SDL3Window(
-            title=self.title,
-            width=self.width,
-            height=self.height,
-            resizable=self.resizable,
-            borderless=self.borderless,
-            gpu_backend=self.renderer_backend,
-            icon_path=self.icon_path,
-            title_bar_mode=self.title_bar_mode,
-            title_bar_dark=self.title_bar_dark,
-        )
-        background = self.theme.background
-        self.window.letterbox_color = (
-            (background >> 16) & 0xFF,
-            (background >> 8) & 0xFF,
-            background & 0xFF,
-            (background >> 24) & 0xFF,
-        )
-        self.renderer = SkiaRenderer(RenderSize(self.width, self.height))
-
-        def build_root() -> LayoutNode:
-            with LocalTheme.provides(self.theme):
-                with LocalRules.provides(self.theme.rules):
-                    root = root_builder()
-            if not isinstance(root, LayoutNode):
-                raise TypeError("root_builder must return a LayoutNode")
-            return root
-
-        self.runtime = NativeRuntime(
-            build_root,
-            self.renderer,
-            self.width,
-            self.height,
-            clear_color=self.theme.background,
-            overlays=self.overlays,
-        )
-
-        def frame_provider(runtime: NativeRuntime):
-            if self.renderer_backend == "opengl":
-                runtime.render()
-                return None
-            return renderer_frame(
-                runtime.renderer,
-                skia_module=runtime.renderer._module(),
-            )
-
-        self.window.run_runtime(
-            self.runtime,
-            frame_provider,
-            max_frames=max_frames,
-        )
+        from core.mobile import mobile_build
+        capture = mobile_build.get()
+        if capture is not None:
+            with LocalTheme.provides(self.theme), LocalRules.provides(self.theme.rules):
+                capture.screen(self.title, root_builder())
+            return
+        from backends import launch
+        launch(self, root_builder, max_frames, on_lifecycle)

@@ -16,7 +16,7 @@ from .state import State, mutable_state_of, remember
 
 @dataclass
 class AnimationClock:
-    """Stepped once per SDL3 frame with delta_seconds."""
+    """Stepped once per native frame with delta_seconds."""
 
     def __init__(self, *, reduced_motion: bool = False) -> None:
         if not isinstance(reduced_motion, bool):

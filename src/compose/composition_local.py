@@ -7,8 +7,13 @@ from typing import Any, Callable, Generic, Iterator, Mapping, TypeVar
 
 from core.design_rules import LayoutRules
 from core.theme import NativeTheme
+from .lifecycle import ViewModelStoreOwner
+from .saved_state import SavedStateHandle
 
 T = TypeVar("T")
+_provided: ContextVar[dict[CompositionLocal[Any], Any]] = ContextVar(
+    "yuktara_provided_locals", default={}
+)
 
 
 class CompositionLocal(Generic[T]):
@@ -29,10 +34,17 @@ class CompositionLocal(Generic[T]):
     @contextmanager
     def provides(self, value: T) -> Iterator[T]:
         token = self._value.set(value)
+        scope = _provided.set({**_provided.get(), self: value})
         try:
             yield value
         finally:
+            _provided.reset(scope)
             self._value.reset(token)
+
+
+def capture_locals() -> Mapping[CompositionLocal[Any], Any]:
+    """Snapshot explicit providers without retaining unrelated runtime context."""
+    return _provided.get().copy()
 
 
 @contextmanager
@@ -53,3 +65,10 @@ def CompositionLocalProvider(*providers: object) -> Iterator[None]:
 LocalTheme: CompositionLocal[NativeTheme] = CompositionLocal(NativeTheme)
 LocalRules: CompositionLocal[LayoutRules] = CompositionLocal(LayoutRules)
 LocalOverlayManager: CompositionLocal[Any] = CompositionLocal(lambda: None)
+LocalViewModelStoreOwner: CompositionLocal[ViewModelStoreOwner | None] = CompositionLocal(
+    lambda: None
+)
+LocalSavedStateHandle: CompositionLocal[SavedStateHandle | None] = CompositionLocal(
+    lambda: None
+)
+LocalNavController: CompositionLocal[Any | None] = CompositionLocal(lambda: None)

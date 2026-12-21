@@ -1,4 +1,4 @@
-"""Skia-backed Unicode-aware text measurement and line geometry.
+"""Unicode-aware text measurement and line geometry.
 
 The layout engine keeps source offsets in Python string indices (Unicode code
 points), while cluster boundaries prevent caret/selection operations from
@@ -13,7 +13,8 @@ from math import isfinite
 from typing import Any, Mapping, Sequence
 import unicodedata
 
-from core.typography import FontConfig, FontResolver
+from core.typography import FontConfig
+from backends.fonts import FontResolver, FontMetrics
 from .shaping import HarfBuzzShaper, ShapedGlyphRun
 from .linebreak import can_break_between, is_nonbreaking_boundary
 
@@ -125,6 +126,8 @@ class TextStyleSpan:
     color: object | None = None
     underline: bool = False
     background: object | None = None
+    italic: bool = False
+    italic: bool = False
 
     def __post_init__(self):
         if self.start < 0 or self.end <= self.start:
@@ -135,6 +138,8 @@ class TextStyleSpan:
             raise ValueError("font_size must be finite and positive")
         if self.font_weight is not None and self.font_weight not in {"normal", "medium", "semibold", "bold"}:
             raise ValueError("unsupported font_weight")
+        if not isinstance(self.underline, bool) or not isinstance(self.italic, bool):
+            raise TypeError("underline and italic must be bool values")
 
 
 @dataclass(frozen=True, slots=True)
@@ -331,10 +336,10 @@ class TextLayout:
         return tuple(result)
 
 
-class TextMeasurer:
-    """Measure text using Skia's typeface metrics and cluster-aware geometry."""
+class TextMeasurer(FontMetrics):
+    """Measure text using the supplied typeface metrics and cluster-aware geometry."""
 
-    def __init__(self, skia_module: Any = None, font_resolver: FontResolver | None = None,
+    def __init__(self, font_module: Any = None, font_resolver: FontResolver | None = None,
                  *, shaper: HarfBuzzShaper | None = None, base_direction: str = "auto",
                  font_configs: Mapping[str, FontConfig] | None = None,
                  line_break_provider=None, max_cached_layouts: int = 1024):
@@ -349,8 +354,8 @@ class TextMeasurer:
             if not isinstance(config, FontConfig):
                 raise TypeError(f"font_configs[{family!r}] must be a FontConfig")
             normalized_configs[family] = config
-        self._skia = skia_module
-        self._resolver = font_resolver or FontResolver(skia_module)
+        self._font_module = font_module
+        self._resolver = font_resolver or FontResolver(font_module)
         self._shaper = shaper
         self._base_direction = base_direction
         self._font_configs = normalized_configs
@@ -427,6 +432,7 @@ class TextMeasurer:
                 base_config, family=family,
                 size=float(span.font_size or base_config.size),
                 weight=span.font_weight or base_config.weight,
+                italic=span.italic or base_config.italic,
             )
             yield text[start - source_start:end - source_start], start, effective, span.color, span.underline, span.background
             cursor = end
@@ -457,46 +463,6 @@ class TextMeasurer:
             else:
                 width += float(self._font(segment_config).measureText(segment))
         return width
-
-    def _module(self):
-        if self._skia is None:
-            try:
-                from dependencies import ensure_skia_python
-                ensure_skia_python()
-                import skia
-            except Exception as exc:
-                raise RuntimeError(
-                    "Yuktara UI could not prepare Skia Python (skia-python 144.1) "
-                    "for text measurement. Check the network connection or disable "
-                    "automatic setup with YUKTARA_UI_NO_AUTO_INSTALL=1."
-                ) from exc
-            self._skia = skia
-            if self._resolver._skia is None:
-                self._resolver = FontResolver(skia)
-        return self._skia
-
-    def _font(self, config: FontConfig):
-        skia = self._module()
-        typeface = self._resolver.resolve(config)
-        cache_key = (id(typeface), config.size)
-        font = self._font_cache.get(cache_key)
-        if font is None:
-            font = skia.Font(typeface, config.size)
-            # Keep typeface alive alongside the cached SkFont.
-            self._font_cache[cache_key] = (font, typeface)
-            return font
-        return font[0]
-
-    @staticmethod
-    def _font_metrics(font):
-        metrics = font.getMetrics()
-        ascent = abs(float(getattr(metrics, "fAscent", 0.0)))
-        descent = max(0.0, float(getattr(metrics, "fDescent", 0.0)))
-        leading = max(0.0, float(getattr(metrics, "fLeading", 0.0)))
-        if ascent + descent == 0:
-            ascent = font.getSize() * 0.8
-            descent = font.getSize() * 0.2
-        return ascent, descent, leading
 
     def _break_after(self, left: str, right: str | None = None) -> bool:
         if right is None:
@@ -616,6 +582,7 @@ class TextMeasurer:
                 base_config, family=family,
                 size=float(span.font_size or base_config.size),
                 weight=span.font_weight or base_config.weight,
+                italic=span.italic or base_config.italic,
             )
             metric_sets.append(self._font_metrics(self._font(effective)))
         ascent = max(metrics[0] for metrics in metric_sets)

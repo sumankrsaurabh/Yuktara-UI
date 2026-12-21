@@ -20,9 +20,9 @@ import sys
 import time
 from pathlib import Path
 
+from compose.runtime import NativeRuntime
 from compose.state import composable, mutable_state_of
 from layout import LayoutNode
-from compose.runtime import NativeRuntime
 
 
 class NullRenderer:
@@ -128,7 +128,8 @@ def benchmark_case(rows: int, iterations: int, warmup: int) -> dict:
                 name: summarize(values) for name, values in diagnostics.items()
             },
             "total_frames": runtime.frame_count,
-            "total_recompositions": runtime.reconcile_count,
+            "total_recompositions": runtime.recomposition_count,
+            "total_component_reconciliations": runtime.reconcile_count,
         }
     finally:
         runtime.stop()
@@ -173,6 +174,10 @@ def main() -> int:
             "Uses the real NativeRuntime, component reconciliation, layout engine and tree painter.",
             "The renderer is a no-op; Skia rasterization, SDL presentation and GPU execution are excluded.",
             "Resize alternates viewport width by one logical pixel to exercise resize/layout work.",
+            (
+                "Recomposition totals count RecomposeScope flushes; "
+                "component reconciliations are reported separately."
+            ),
             "Compare runs only on the same machine, Python build and dependency set.",
         ],
     }

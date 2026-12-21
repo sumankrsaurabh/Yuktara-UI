@@ -91,23 +91,28 @@ def _label(
     max_lines: int | None = None,
     key: str | None = None,
 ) -> LayoutNode:
+    options = {
+        "role": role,
+        "align": align,
+        "wrap": wrap,
+        "max_lines": max_lines,
+        "key": key,
+    }
+    if size is not None:
+        options["size"] = size
+    if weight is not None:
+        options["weight"] = weight
     return _measured(
         Label(
             text,
-            role=role,
-            size=size,
-            weight=weight,
-            align=align,
-            wrap=wrap,
-            max_lines=max_lines,
-            key=key,
+            **options,
         ).build()
     )
 
 
 def _panel(title: str, sample: LayoutNode, *, key: str | None = None) -> LayoutNode:
     return LayoutNode.column(
-        Text(title, role="label", color=MUTED),
+        Text(title, role="label", color=MUTED).build(),
         sample,
         spacing=6,
         padding=Insets.all(10),
@@ -121,7 +126,7 @@ def _panel(title: str, sample: LayoutNode, *, key: str | None = None) -> LayoutN
 
 def _section(title: str, *samples: LayoutNode) -> LayoutNode:
     return LayoutNode.column(
-        Text(title, role="h4", color=INK),
+        Text(title, role="h4", color=INK).build(),
         *samples,
         spacing=10,
         accessibility_role="region",
@@ -308,14 +313,11 @@ def build_text_gallery() -> LayoutNode:
         "Second paragraph demonstrates independent paragraph layout."
     )
     paragraphs = _measured(
-        RichText(
-            paragraph_source,
-            size=17,
-            paragraph_styles=(
-                ParagraphStyle(line_height=28, space_after=8),
-                ParagraphStyle(line_height=24, alignment="start"),
-            ),
-        ).build()
+        RichText(paragraph_source, size=17).build()
+    )
+    paragraphs.text_paragraph_styles = (
+        ParagraphStyle(line_height=28, space_after=8),
+        ParagraphStyle(line_height=24, alignment="start"),
     )
 
     scroll_content = column(
@@ -374,12 +376,12 @@ def build_text_gallery() -> LayoutNode:
     )
     body.weight = 1
     header = LayoutNode.column(
-        Text("Text rendering lab", role="title", color=INK),
+        Text("Text rendering lab", role="title", color=INK).build(),
         Text(
             "Wheel to scroll • blue outlines = text bounds • green lines = baselines • rulers are logical pixels",
             role="caption",
             color=MUTED,
-        ),
+        ).build(),
         spacing=4,
         padding=Insets.symmetric(horizontal=20, vertical=8),
         height=78,

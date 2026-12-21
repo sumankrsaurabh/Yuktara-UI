@@ -9,7 +9,7 @@ Each package owns a distinct part of the UI stack:
 |---|---|
 | `assets/` | Bundled fonts, icons, and their licenses |
 | `component/` | Public components and their shared construction helpers |
-| `compose/` | Composition state, modifiers, animations, and runtime orchestration |
+| `compose/` | Composition state, Activity/ViewModel lifecycle, navigation, saved state, modifiers, animations, and runtime orchestration |
 | `core/` | Shared design rules, accessibility, document, and typography models |
 | `dependencies/` | Optional native-runtime discovery and installation |
 | `integrations/` | SDL3 windows, input events, dispatch, and platform bridges |
@@ -59,3 +59,8 @@ components above them, and composed patterns at the top.
 Unit tests validate pure Python behavior and injected interfaces. Hardware and
 window integration must be validated separately on Windows, Linux, and macOS
 with actual SDL3 and Skia builds.
+
+See [the public API plan](docs/architecture/PUBLIC_API_PLAN.md) for the
+proposed Compose-inspired authoring model, public ownership map, compatibility
+rules, and implementation gates. The plan does not itself authorize runtime
+changes or API removals.

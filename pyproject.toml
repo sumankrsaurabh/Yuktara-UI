@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=78", "wheel"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "yuktara-ui"
-version = "3.3.0.dev0"
+version = "0.1.0"
 description = "Native Python UI framework by Yuktara Technologies, using SDL3 and Skia"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Proprietary - project source distribution" }
+license = "LicenseRef-Proprietary"
 authors = [{ name = "Yuktara Technologies" }]
 keywords = ["ui", "gui", "desktop", "skia", "sdl3", "native", "framework", "compose"]
 classifiers = [
@@ -23,8 +23,10 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
+codes = ["qrcode>=7", "python-barcode>=0.15"]
 # One-line install for running apps: pip install "yuktara-ui[app]"
-app = ["skia-python==144.1", "PySDL3>=0.9.12b1"]
+app = ["skia-python==144.1", "PySDL3>=0.9.12b1", "pyobjc-framework-Cocoa>=12; sys_platform == 'darwin'"]
+macos = ["pyobjc-framework-Cocoa>=12; sys_platform == 'darwin'"]
 native = ["skia-python==144.1"]
 platform = ["PySDL3>=0.9.12b1"]
 gpu = ["skia-python==144.1"]
@@ -36,10 +38,11 @@ svg = ["resvg-py>=0.5"]
 content = ["mistune>=3.0"]
 dev = [
     "pytest==9.2.0",
-    "build>=1.2",
-    "hypothesis>=6.100",
-    "ruff>=0.6",
-    "mypy>=1.11",
+    "build==1.6.1",
+    "hypothesis==6.168.5; python_version < '3.11'",
+    "hypothesis==6.177.0; python_version >= '3.11'",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
 ]
 profiling = ["pyinstrument>=4.6", "pytest-benchmark>=4.0", "scalene>=2.4"]
 gallery = ["watchdog>=4.0"]
@@ -49,36 +52,42 @@ icons = [
     "material-design-icons==0.1.5",
 ]
 full = [
+    "pyobjc-framework-Cocoa>=12; sys_platform == 'darwin'",
     "skia-python==144.1",
     "Pillow>=10",
     "uharfbuzz>=0.50",
     "freetype-py>=2.4",
     "resvg-py>=0.5",
     "pytest==9.2.0",
-    "build>=1.2",
-    "hypothesis>=6.100",
-    "ruff>=0.6",
-    "mypy>=1.11",
+    "build==1.6.1",
+    "hypothesis==6.168.5; python_version < '3.11'",
+    "hypothesis==6.177.0; python_version >= '3.11'",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
     "pyinstrument>=4.6",
 ]
 
 [project.scripts]
 yuktara-ui = "dependencies.cli:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = [
-    "assets*",
+    "assets",
     "component*",
     "compose*",
     "core*",
     "dependencies*",
-    "integrations*",
+    "integrations*", "backends*", "components*",
     "layout*",
     "reactivity*",
     "rendering*",
     "text*",
     "themes*",
+    "yuktara",
 ]
 namespaces = false
 
@@ -86,6 +95,8 @@ namespaces = false
 "" = "src"
 
 [tool.setuptools.package-data]
+integrations = ["web/*.html", "mobile/*.java", "mobile/*.xml", "mobile/*.swift", "mobile/*.pbxproj",
+                "sdl_android/*.gradle", "sdl_android/*.java", "sdl_android/*.xml", "sdl_android/*.py"]
 assets = [
     "fonts/*.ttf",
     "fonts/OFL.txt",
@@ -101,3 +112,32 @@ assets = [
 testpaths = ["tests"]
 addopts = "-ra"
 pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F821"]
+per-file-ignores = { "src/components/extended.py" = ["E402"], "src/components/lazy.py" = ["E402"], "src/reactivity/__init__.py" = ["E402"], "src/themes/colorspace.py" = ["E741"], "examples/*.py" = ["E402"] }
+
+[tool.mypy]
+files = [
+    "src/components/__init__.py",
+    "src/components/_component_base.py",
+    "src/core/accessibility.py",
+    "src/core/design_rules.py",
+    "src/compose/application.py",
+    "src/compose/state.py",
+    "src/layout/geometry.py",
+    "src/layout/custom.py",
+    "src/layout/surface_geometry.py",
+    "src/layout/node.py",
+    "src/integrations/events.py",
+    "src/integrations/dispatcher.py",
+    "src/rendering/backend.py",
+    "src/rendering/tree_painter.py",
+    "src/reactivity/reconcile.py",
+    "src/reactivity/__init__.py",
+    "src/reactivity/component.py",
+]
+mypy_path = "src"
