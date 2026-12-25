@@ -5,17 +5,21 @@ state. A scope retains values created with `remember()` and subscribes to state
 read through `.value` during composition.
 
 ```python
-from component import Button, Label, column
-from compose.state import composable, mutable_state_of, remember
+from yuktara.ui import Button, Column, Text
+from yuktara.ui.lifecycle import remember_state
+from compose.state import composable
 
 
 @composable
 def Counter():
-    count = remember(lambda: mutable_state_of(0))
-    return column(
-        Label(f"Count: {count.value}"),
-        Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
-    )
+    count = remember_state(0)
+    return Column(
+        children=(
+            Text(f"Count: {count.value}"),
+            Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
+        ),
+        spacing=12,
+    ).build()
 ```
 
 Nested composable identity follows parent scope, Python call site, and optional

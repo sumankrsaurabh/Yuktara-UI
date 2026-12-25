@@ -1,4 +1,4 @@
-"""Yuktara Clarity component library, built on shared native primitives."""
+"""Internal widget implementations; applications should import from `component`."""
 from core.design_rules import (
     INV_PHI, INV_PHI_COMPLEMENT, LayoutRules, PHI, golden_rect, golden_split, inner_radius,
     modular_scale, nested_radius, nested_radius_for_insets, snap_to_grid,

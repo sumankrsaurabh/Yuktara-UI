@@ -18,7 +18,8 @@ have their own Python package.
 ```text
 src/
   assets/          bundled fonts and icons
-  component/       public controls and component implementations
+  yuktara/ui/      app-facing widgets, Material 3, lifecycle, and window APIs
+  component/       curated compatibility exports
   compose/         composition state, Activity/ViewModel lifecycle, and runtime
   core/            shared UI models and design rules
   dependencies/    optional native dependency setup
@@ -30,9 +31,9 @@ src/
   themes/          semantic theme and color APIs
 ```
 
-Import APIs directly from their owning packages, such as `component`,
-`layout`, `compose`, and `rendering`. There are no compatibility facade
-packages.
+Import app widgets from `yuktara.ui` and `yuktara.ui.material3`, lifecycle
+helpers from `yuktara.ui.lifecycle`, and window APIs from `yuktara.ui.window`.
+Lower-level layout and rendering packages are framework implementation details.
 
 See the [public API map](docs/guides/api-reference.md) for canonical imports
 and the [component guide](docs/guides/components.md) for specialized controls
@@ -40,14 +41,12 @@ versus catalog shells.
 
 ### Public API ownership
 
-The canonical app entry is `compose.application.run_app`. Stateful screens use
-function composition from `compose.state`; `compose.dsl.UI` provides declarative
-node factories.
-`component.WidgetComponent` owns widget configuration, while
-`reactivity.ComponentInstance` owns mounted lifecycle and reconciliation.
+The canonical app surface is `yuktara.ui`; `yuktara.ui.material3` contains the
+Material 3 widget catalog. Stateful screens use `yuktara.ui.lifecycle`, and
+windows use `yuktara.ui.window.AppWindow` with `set_content`.
 
-`core.theme.NativeTheme` and `compose.composition_local.LocalTheme` are the
-only theme APIs. Generated `CatalogComponent` names are catalog shells unless
+`yuktara.NativeTheme` and `compose.composition_local.LocalTheme` are the
+theme APIs. Generated `CatalogComponent` names are catalog shells unless
 the component guide marks a specialized implementation. All framework APIs
 remain experimental at version `0.1.0`.
 
@@ -257,7 +256,7 @@ Use these APIs from a click handler after `DesktopApp.run` opens the window.
 
 ```python
 def copy_import(event):
-    app.services.copy_text("from component import Button", finished)
+    app.services.copy_text("from yuktara.ui import Button", finished)
 
 def finished(error):
     print(error or "Copied")
@@ -328,7 +327,7 @@ chainable `modifier`. The mounted reactive lifecycle role is
 apply consistently across component families:
 
 ```python
-from component import Button
+from yuktara.ui import Button
 from compose.modifier import Modifier
 
 Button(
@@ -360,38 +359,45 @@ backend must be selected explicitly with `renderer_backend="opengl"`. See the
 framework gaps and incremental implementation backlog.
 
 Yuktara UI handles the native window, renderer, theme, and default monitor-based
-window size. A minimal text app uses the component and application packages:
+window size. A minimal text app uses the public UI and window packages:
 
 ```python
-from component import Label, column
-from compose.application import run_app
+from yuktara.ui import Text
+from yuktara.ui.window import AppWindow, set_content
 
 def app():
-    return column(Label("Hello, World!", role="title"))
+    return Text("Hello, World!", role="title").build()
 
-run_app(app)
+window = AppWindow(title="Hello, World!")
+set_content(window, app)
+window.run()
 # Opt in to SDL3/OpenGL + Skia GPU rendering:
-# run_app(app, renderer_backend="opengl")
+# window.renderer_backend = "opengl"
 ```
 
 For stateful screens, use the function composition API:
 
 ```python
-from component import Button, Label, column
-from compose.application import run_app
-from compose.state import composable, mutable_state_of, remember
+from yuktara.ui import Button, Column, Text
+from yuktara.ui.lifecycle import remember_state
+from yuktara.ui.window import AppWindow, set_content
+from compose.state import composable
 
 
 @composable
 def Counter():
-    count = remember(lambda: mutable_state_of(0))
-    return column(
-        Label(f"Count: {count.value}", role="headline"),
-        Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
-    )
+    count = remember_state(0)
+    return Column(
+        children=(
+            Text(f"Count: {count.value}", role="headline"),
+            Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
+        ),
+    ).build()
 
 
-run_app(Counter)
+window = AppWindow(title="Counter")
+set_content(window, Counter)
+window.run()
 ```
 
 The object-oriented `compose.dsl.Composable` and `UI` API remains available

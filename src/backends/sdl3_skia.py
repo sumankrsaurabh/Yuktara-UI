@@ -84,6 +84,7 @@ class NativeBackend(DrawingBackend):
 
 def launch(self, root_builder, max_frames, on_lifecycle):
     from compose.runtime import NativeRuntime, LocalTheme, LocalRules, LayoutNode, PlatformServices
+    from compose.composition_local import LocalWindow
     from integrations.sdl3 import SDL3Window
     from rendering.renderer import RenderSize, SkiaRenderer
 
@@ -97,6 +98,9 @@ def launch(self, root_builder, max_frames, on_lifecycle):
         height=self.height,
         resizable=self.resizable,
         borderless=self.borderless,
+        min_width=self.min_width,
+        min_height=self.min_height,
+        window_corner_radius=self.window_corner_radius,
         gpu_backend=self.renderer_backend,
         icon_path=self.icon_path,
         title_bar_mode=self.title_bar_mode,
@@ -123,7 +127,8 @@ def launch(self, root_builder, max_frames, on_lifecycle):
         def build_root() -> LayoutNode:
             with LocalTheme.provides(self.theme):
                 with LocalRules.provides(self.theme.rules):
-                    root = root_builder()
+                    with LocalWindow.provides(self.window):
+                        root = root_builder()
             if not isinstance(root, LayoutNode):
                 raise TypeError("root_builder must return a LayoutNode")
             return root

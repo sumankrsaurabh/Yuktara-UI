@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from threading import RLock
+from types import MappingProxyType
 from typing import Callable, Mapping
 from uuid import uuid4
-from types import MappingProxyType
 
 from layout import LayoutNode
 
@@ -25,6 +25,27 @@ from .saved_state import SavedStateHandle
 from .state import State, composable
 from .viewmodel import view_model
 
+MAX_KEY_LENGTH = 256
+MAX_BACK_STACK_SIZE = 256
+
+
+def _validate_identifier(value: str, name: str) -> str:
+    if not isinstance(value, str) or not value or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    if len(value) > MAX_KEY_LENGTH:
+        raise ValueError(f"{name} exceeds maximum length of {MAX_KEY_LENGTH}")
+    if "\x00" in value:
+        raise ValueError(f"{name} must not contain null bytes")
+    return value
+
+
+def _raise_if_errors(message: str, errors: list[Exception]) -> None:
+    if not errors:
+        return
+    if len(errors) == 1:
+        raise errors[0]
+    raise ExceptionGroup(message, errors)
+
 
 @dataclass(frozen=True)
 class NavDestination:
@@ -34,8 +55,7 @@ class NavDestination:
     content: Callable[[NavBackStackEntry], LayoutNode]
 
     def __post_init__(self) -> None:
-        if not isinstance(self.route, str) or not self.route.strip():
-            raise ValueError("destination route must be a non-empty string")
+        _validate_identifier(self.route, "destination route")
         if not callable(self.content):
             raise TypeError("destination content must be callable")
 
@@ -53,10 +73,8 @@ class NavBackStackEntry:
     _destroyed: bool = field(default=False, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.route, str) or not self.route.strip():
-            raise ValueError("back stack route must be a non-empty string")
-        if not isinstance(self.entry_id, str) or not self.entry_id:
-            raise ValueError("back stack entry_id must be a non-empty string")
+        _validate_identifier(self.route, "back stack route")
+        _validate_identifier(self.entry_id, "back stack entry_id")
         if not isinstance(self.saved_state_handle, SavedStateHandle):
             raise TypeError("saved_state_handle must be a SavedStateHandle")
         if not isinstance(self.view_model_store, ViewModelStore):
@@ -117,18 +135,21 @@ class NavController(ViewModel):
         restored_state: Mapping[str, object] | None = None,
         saved_state_handle: SavedStateHandle | None = None,
         saved_state_key: str = "navigation",
+        max_back_stack_size: int = MAX_BACK_STACK_SIZE,
     ) -> None:
         super().__init__()
         if saved_state_handle is not None and not isinstance(
             saved_state_handle, SavedStateHandle
         ):
             raise TypeError("saved_state_handle must be a SavedStateHandle or None")
-        if not isinstance(saved_state_key, str) or not saved_state_key:
-            raise ValueError("saved_state_key must be a non-empty string")
+        _validate_identifier(saved_state_key, "saved_state_key")
+        if max_back_stack_size <= 0:
+            raise ValueError("max_back_stack_size must be positive")
         self._lock = RLock()
+        self._max_back_stack_size = max_back_stack_size
         self._back_stack: list[NavBackStackEntry] = []
         self._revision = State(0)
-        self._entry_state_subscriptions = {}
+        self._entry_state_subscriptions: dict[str, object] = {}
         self._host_saved_state_handle = saved_state_handle
         self._saved_state_key = saved_state_key
         self._revision_subscription = None
@@ -143,6 +164,7 @@ class NavController(ViewModel):
         else:
             if not isinstance(start_destination, str) or not start_destination.strip():
                 raise ValueError("start_destination must be a non-empty route")
+            _validate_identifier(start_destination, "start_destination")
             first = self._new_entry(start_destination, arguments or {})
             first.activate()
             self._back_stack.append(first)
@@ -153,14 +175,15 @@ class NavController(ViewModel):
         self._persist_saved_state()
 
     def _observe_entry_state(self, entry: NavBackStackEntry) -> None:
-        self._entry_state_subscriptions[entry.entry_id] = (
-            entry.saved_state_handle.revision.subscribe(
-                lambda _new, _old: self._persist_saved_state()
-            )
+        sub = entry.saved_state_handle.revision.subscribe(
+            lambda _new, _old: self._persist_saved_state()
         )
+        with self._lock:
+            self._entry_state_subscriptions[entry.entry_id] = sub
 
     def _forget_entry_state(self, entry: NavBackStackEntry) -> None:
-        subscription = self._entry_state_subscriptions.pop(entry.entry_id, None)
+        with self._lock:
+            subscription = self._entry_state_subscriptions.pop(entry.entry_id, None)
         if subscription is not None:
             subscription.cancel()
 
@@ -217,15 +240,26 @@ class NavController(ViewModel):
     ) -> NavBackStackEntry:
         if self.is_cleared:
             raise RuntimeError("a cleared NavController cannot navigate")
-        if not isinstance(route, str) or not route.strip():
-            raise ValueError("route must be a non-empty string")
+        _validate_identifier(route, "route")
         entry = self._new_entry(route, arguments)
         with self._lock:
-            if self._back_stack:
-                self._back_stack[-1].deactivate()
-            entry.activate()
+            if len(self._back_stack) >= self._max_back_stack_size:
+                entry.destroy()
+                raise RuntimeError(
+                    f"navigation back stack limit ({self._max_back_stack_size}) reached"
+                )
+            previous = self._back_stack[-1] if self._back_stack else None
+            if previous is not None:
+                previous.deactivate()
+            try:
+                entry.activate()
+            except Exception:
+                entry.destroy()
+                if previous is not None:
+                    previous.activate()
+                raise
             self._back_stack.append(entry)
-            self._observe_entry_state(entry)
+        self._observe_entry_state(entry)
         self._revision.value += 1
         return entry
 
@@ -237,7 +271,7 @@ class NavController(ViewModel):
                 return False
             removed = self._back_stack.pop()
             current = self._back_stack[-1]
-            self._forget_entry_state(removed)
+        self._forget_entry_state(removed)
         try:
             removed.destroy()
         finally:
@@ -267,8 +301,12 @@ class NavController(ViewModel):
         raw_entries = snapshot.get("back_stack")
         if not isinstance(raw_entries, (list, tuple)) or not raw_entries:
             raise ValueError("navigation state must contain a non-empty back_stack")
-        restored = []
-        seen_entry_ids = set()
+        if len(raw_entries) > self._max_back_stack_size:
+            raise ValueError(
+                f"saved back_stack exceeds maximum size of {self._max_back_stack_size}"
+            )
+        restored: list[NavBackStackEntry] = []
+        seen_entry_ids: set[str] = set()
         for raw in raw_entries:
             if not isinstance(raw, Mapping):
                 raise TypeError("each saved back stack entry must be a mapping")
@@ -278,50 +316,59 @@ class NavController(ViewModel):
             saved = raw.get("saved_state", {})
             if not isinstance(route, str) or not isinstance(entry_id, str):
                 raise ValueError("saved entries need string route and entry_id values")
-            if not entry_id or entry_id in seen_entry_ids:
-                raise ValueError("saved navigation entry ids must be non-empty and unique")
+            _validate_identifier(route, "saved route")
+            _validate_identifier(entry_id, "saved entry_id")
+            if entry_id in seen_entry_ids:
+                raise ValueError("saved navigation entry ids must be unique")
             seen_entry_ids.add(entry_id)
             if not isinstance(arguments, Mapping) or not isinstance(saved, Mapping):
                 raise TypeError("saved arguments and state must be mappings")
-            restored.append(self._new_entry(
-                route,
-                arguments,
-                entry_id=entry_id,
-                saved_state=saved,
-            ))
+            restored.append(
+                self._new_entry(
+                    route,
+                    arguments,
+                    entry_id=entry_id,
+                    saved_state=saved,
+                )
+            )
 
         for entry in restored[:-1]:
             entry.lifecycle.handle_event(LifecycleEvent.START)
             entry.lifecycle.handle_event(LifecycleEvent.STOP)
         restored[-1].activate()
+
         with self._lock:
             previous = self._back_stack
             self._back_stack = restored
+
+        errors: list[Exception] = []
         for entry in previous:
             self._forget_entry_state(entry)
-            entry.destroy()
+            try:
+                entry.destroy()
+            except Exception as exc:
+                errors.append(exc)
         for entry in restored:
             self._observe_entry_state(entry)
         self._revision.value += 1
+        _raise_if_errors("errors occurred while restoring navigation state", errors)
 
     def on_cleared(self) -> None:
         with self._lock:
             entries = tuple(self._back_stack)
             self._back_stack.clear()
-        if self._revision_subscription is not None:
-            self._revision_subscription.cancel()
+            rev_sub = self._revision_subscription
             self._revision_subscription = None
+        if rev_sub is not None:
+            rev_sub.cancel()
+        errors: list[Exception] = []
         for entry in entries:
             self._forget_entry_state(entry)
-        first_error: Exception | None = None
-        for entry in entries:
             try:
                 entry.destroy()
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
-        if first_error is not None:
-            raise first_error
+                errors.append(exc)
+        _raise_if_errors("errors occurred while clearing NavController", errors)
 
 
 def remember_nav_controller(
@@ -331,8 +378,7 @@ def remember_nav_controller(
     arguments: Mapping[str, object] | None = None,
 ) -> NavController:
     """Get an Activity-scoped controller restored from the active saved state."""
-    if not isinstance(key, str) or not key:
-        raise ValueError("navigation key must be a non-empty string")
+    _validate_identifier(key, "navigation key")
     owner = LocalViewModelStoreOwner.current
     if owner is None:
         raise RuntimeError("remember_nav_controller() requires an Activity owner")
@@ -397,6 +443,10 @@ def current_nav_controller() -> NavController:
 
 
 __all__ = [
-    "NavBackStackEntry", "NavController", "NavDestination", "NavHost",
-    "current_nav_controller", "remember_nav_controller",
+    "NavBackStackEntry",
+    "NavController",
+    "NavDestination",
+    "NavHost",
+    "current_nav_controller",
+    "remember_nav_controller",
 ]

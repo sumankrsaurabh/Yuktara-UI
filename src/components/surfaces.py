@@ -187,6 +187,7 @@ class AppBar(WidgetComponent):
     prominent: bool = False
     glass: bool = True
     elevation: int = 0
+    draggable: bool = False
 
     def build(self):
         t = self.theme
@@ -205,6 +206,19 @@ class AppBar(WidgetComponent):
         if self.glass:
             node.backdrop_blur = 18.0
             node.backdrop_refraction = True
+        if not isinstance(self.draggable, bool):
+            raise TypeError("draggable must be a boolean")
+        if self.draggable:
+            from compose.composition_local import LocalWindow
+
+            start_drag = getattr(LocalWindow.current, "start_window_drag", None)
+            if callable(start_drag):
+                def begin_window_drag(event=None):
+                    pointer = getattr(event, "pointer", None)
+                    if pointer is None or pointer.source == "mouse":
+                        start_drag()
+
+                node.on_pointer_down = begin_window_drag
         node.paint_callback = lambda r, target: r.draw_line(
             target.bounds.x, target.bounds.bottom - 1,
             target.bounds.right, target.bounds.bottom - 1,

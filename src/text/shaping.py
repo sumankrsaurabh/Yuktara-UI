@@ -8,6 +8,7 @@ returns glyph IDs/positions for direct graphics drawing.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from typing import Any
 import unicodedata
@@ -61,12 +62,12 @@ class HarfBuzzShaper:
     UAX #9 embedding/isolate processing remains a separate bidi-engine task.
     """
 
-    def __init__(self, harfbuzz_module=None):
+    def __init__(self, harfbuzz_module: Any = None) -> None:
         self._hb = harfbuzz_module
         self._faces: dict[str, tuple[Any, Any, int]] = {}
         self._buffer: Any = None
 
-    def _module(self):
+    def _module(self) -> Any:
         if self._hb is None:
             try:
                 import uharfbuzz as hb
@@ -78,7 +79,7 @@ class HarfBuzzShaper:
             self._hb = hb
         return self._hb
 
-    def _get_buffer(self):
+    def _get_buffer(self) -> Any:
         hb = self._module()
         if self._buffer is None:
             self._buffer = hb.Buffer()
@@ -90,15 +91,17 @@ class HarfBuzzShaper:
                 self._buffer = hb.Buffer()
         return self._buffer
 
-    def _font(self, path: str):
-        path = str(Path(path).expanduser().resolve())
-        cached = self._faces.get(path)
+    def _font(self, path: str) -> tuple[Any, Any, int]:
+        if not isinstance(path, str) or not path or "\x00" in path:
+            raise ValueError("Shaping font path must be a non-empty string without null bytes")
+        resolved = str(Path(path).expanduser().resolve())
+        cached = self._faces.get(resolved)
         if cached is not None:
             return cached
-        if not Path(path).is_file():
-            raise FileNotFoundError(f"Configured shaping font does not exist: {path}")
+        if not Path(resolved).is_file():
+            raise FileNotFoundError(f"Configured shaping font does not exist: {resolved}")
         hb = self._module()
-        blob = hb.Blob.from_file_path(path)
+        blob = hb.Blob.from_file_path(resolved)
         face = hb.Face(blob)
         font = hb.Font(face)
         set_funcs = getattr(hb, "ot_font_set_funcs", None)
@@ -107,7 +110,7 @@ class HarfBuzzShaper:
         upem = int(getattr(face, "upem", 0) or 1000)
         font.scale = (upem, upem)
         result = (face, font, upem)
-        self._faces[path] = result
+        self._faces[resolved] = result
         return result
 
     @staticmethod
@@ -122,7 +125,9 @@ class HarfBuzzShaper:
         return None
 
     @classmethod
-    def _directional_spans(cls, text: str, base_direction: str):
+    def _directional_spans(
+        cls, text: str, base_direction: str
+    ) -> list[tuple[int, int, str]]:
         # Import locally to avoid a dependency cycle with grapheme segmentation.
         from .measure import grapheme_spans
 
@@ -136,17 +141,19 @@ class HarfBuzzShaper:
                 directions[index] = previous
             else:
                 previous = direction
-        result = []
+        result: list[tuple[int, int, str]] = []
         for (start, end), direction in zip(spans, directions):
-            direction = direction or base_direction
-            if result and result[-1][2] == direction and result[-1][1] == start:
-                result[-1] = (result[-1][0], end, direction)
+            resolved_dir = direction or base_direction
+            if result and result[-1][2] == resolved_dir and result[-1][1] == start:
+                result[-1] = (result[-1][0], end, resolved_dir)
             else:
-                result.append((start, end, direction))
+                result.append((start, end, resolved_dir))
         return result
 
     @classmethod
     def _base_direction(cls, text: str, requested: str = "auto") -> str:
+        if requested not in {"auto", "ltr", "rtl"}:
+            raise ValueError("base_direction must be 'auto', 'ltr' or 'rtl'")
         if requested in {"ltr", "rtl"}:
             return requested
         for char in text:
@@ -157,9 +164,24 @@ class HarfBuzzShaper:
                 return "rtl"
         return "ltr"
 
-    def _shape_segment(self, text: str, *, path: str, size: float,
-                       direction: str, font_family: str, typeface: Any,
-                       source_start: int) -> ShapedGlyphRun:
+    def _shape_segment(
+        self,
+        text: str,
+        *,
+        path: str,
+        size: float,
+        direction: str,
+        font_family: str,
+        typeface: Any,
+        source_start: int,
+    ) -> ShapedGlyphRun:
+        if (
+            isinstance(size, bool)
+            or not isinstance(size, (int, float))
+            or not isfinite(float(size))
+            or float(size) <= 0.0
+        ):
+            raise ValueError("font size must be a finite positive number")
         hb = self._module()
         _face, font, upem = self._font(path)
         buffer = self._get_buffer()
@@ -191,69 +213,93 @@ class HarfBuzzShaper:
             cursor_x += advance_x
         min_x = min((min(a, b) for _, a, b in glyph_clusters), default=0.0)
         max_x = max((max(a, b) for _, a, b in glyph_clusters), default=0.0)
-        if min_x < 0:
+        if min_x < 0.0:
             glyph_positions = [(x - min_x, y) for x, y in glyph_positions]
             glyph_clusters = [(c, a - min_x, b - min_x) for c, a, b in glyph_clusters]
         width = max(0.0, max_x - min_x)
 
-        logical_starts = sorted({0} | {max(0, min(len(text), c)) for c, _, _ in glyph_clusters})
+        logical_starts = sorted(
+            {0} | {max(0, min(len(text), c)) for c, _, _ in glyph_clusters}
+        )
         cluster_ends = {
-            start: (logical_starts[index + 1] if index + 1 < len(logical_starts) else len(text))
+            start: (
+                logical_starts[index + 1]
+                if index + 1 < len(logical_starts)
+                else len(text)
+            )
             for index, start in enumerate(logical_starts)
         }
         cluster_boxes: dict[int, list[float]] = {}
         for cluster, left, right in glyph_clusters:
-            cluster = max(0, min(len(text), cluster))
-            if cluster not in cluster_boxes:
-                cluster_boxes[cluster] = [min(left, right), max(left, right)]
+            clamped = max(0, min(len(text), cluster))
+            if clamped not in cluster_boxes:
+                cluster_boxes[clamped] = [min(left, right), max(left, right)]
             else:
-                cluster_boxes[cluster][0] = min(cluster_boxes[cluster][0], left, right)
-                cluster_boxes[cluster][1] = max(cluster_boxes[cluster][1], left, right)
-        clusters = []
-        for cluster, (left, right) in cluster_boxes.items():
-            end = cluster_ends.get(cluster, min(len(text), cluster + 1))
-            clusters.append(ShapedCluster(
-                source_start + cluster, source_start + end,
-                left, max(0.0, right - left), direction == "rtl",
-            ))
+                cluster_boxes[clamped][0] = min(cluster_boxes[clamped][0], left, right)
+                cluster_boxes[clamped][1] = max(cluster_boxes[clamped][1], left, right)
+        clusters = [
+            ShapedCluster(
+                source_start + cluster,
+                source_start + cluster_ends.get(cluster, min(len(text), cluster + 1)),
+                left,
+                max(0.0, right - left),
+                direction == "rtl",
+            )
+            for cluster, (left, right) in cluster_boxes.items()
+        ]
         clusters.sort(key=lambda item: item.x)
         return ShapedGlyphRun(
-            source_start, source_start + len(text), font_family, typeface,
-            float(size), direction, tuple(glyph_ids), tuple(glyph_positions),
-            tuple(clusters), width,
+            source_start,
+            source_start + len(text),
+            font_family,
+            typeface,
+            float(size),
+            direction,
+            tuple(glyph_ids),
+            tuple(glyph_positions),
+            tuple(clusters),
+            width,
         )
 
-    def shape(self, text: str, config, resolver, *, base_direction: str = "auto") -> ShapedText:
+    def shape(
+        self, text: str, config: Any, resolver: Any, *, base_direction: str = "auto"
+    ) -> ShapedText | None:
         """Shape text using per-family files declared in ``FontConfig``."""
         if not isinstance(text, str):
             raise TypeError("text must be a string")
+        base = self._base_direction(text, base_direction)
         if not text:
             return ShapedText((), (), 0.0)
         font_runs = resolver.resolve_runs(config, text)
-        base = self._base_direction(text, base_direction)
-        pieces = []
+        pieces: list[tuple[Any, int, int, str, str]] = []
+        path_resolver = getattr(resolver, "font_path_for_family", None)
         for font_run in font_runs:
-            path_resolver = getattr(resolver, "font_path_for_family", None)
-            path = (path_resolver(font_run.family, config) if callable(path_resolver)
-                    else config.path_for_family(font_run.family))
+            path = (
+                path_resolver(font_run.family, config)
+                if callable(path_resolver)
+                else config.path_for_family(font_run.family)
+            )
             if path is None:
-                raise ValueError(
-                    f"No font file configured for shaping family {font_run.family!r}. "
-                    "Set FontConfig.font_path or FontConfig.font_files."
-                )
+                # HarfBuzz glyph IDs must come from the same font file used for
+                # painting. Defer this run to the platform renderer when the
+                # resolved system face has no file supplied by the consumer.
+                return None
             for start, end, direction in self._directional_spans(font_run.text, base):
                 pieces.append((font_run, start, end, direction, path))
         if base == "rtl":
             pieces.reverse()
-        shaped_runs = []
+        shaped_runs: list[tuple[float, ShapedGlyphRun]] = []
         x_offset = 0.0
-        all_clusters = []
+        all_clusters: list[ShapedCluster] = []
         for font_run, local_start, local_end, direction, path in pieces:
             source_start = font_run.start + local_start
             shaped = self._shape_segment(
-                font_run.text[local_start:local_end], path=path,
-                size=config.size, direction=direction,
-                font_family=font_run.family, typeface=font_run.typeface,
+                font_run.text[local_start:local_end],
+                path=path,
+                size=config.size,
+                direction=direction,
+                font_family=font_run.family,
+                typeface=font_run.typeface,
                 source_start=source_start,
             )
             shaped_runs.append((x_offset, shaped))
@@ -264,14 +310,24 @@ class HarfBuzzShaper:
             x_offset += shaped.width
         positioned_runs = tuple(
             ShapedGlyphRun(
-                run.start, run.end, run.font_family, run.typeface, run.font_size,
-                run.direction, run.glyph_ids,
+                run.start,
+                run.end,
+                run.font_family,
+                run.typeface,
+                run.font_size,
+                run.direction,
+                run.glyph_ids,
                 tuple((x + offset, y) for x, y in run.positions),
-                tuple(ShapedCluster(c.start, c.end, c.x + offset, c.width, c.rtl)
-                      for c in run.clusters),
+                tuple(
+                    ShapedCluster(c.start, c.end, c.x + offset, c.width, c.rtl)
+                    for c in run.clusters
+                ),
                 run.width,
             )
             for offset, run in shaped_runs
         )
         all_clusters.sort(key=lambda item: item.x)
         return ShapedText(positioned_runs, tuple(all_clusters), x_offset)
+
+
+__all__ = ["HarfBuzzShaper", "ShapedCluster", "ShapedGlyphRun", "ShapedText"]

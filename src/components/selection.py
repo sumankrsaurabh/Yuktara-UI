@@ -242,9 +242,13 @@ class SegmentedControl(WidgetComponent):
     value: str | None = None
     on_change: Callable[[str], None] | None = None
     disabled: bool = False
+    size: str = "medium"
+    expand: bool = False
 
     def build(self):
         t = self.theme
+        if self.size not in {"small", "medium"}:
+            raise ValueError("SegmentedControl size must be 'small' or 'medium'")
         options = tuple(self.options)
         if not options or any(not isinstance(o, str) or not o for o in options):
             raise ValueError("SegmentedControl requires non-empty options")
@@ -253,9 +257,13 @@ class SegmentedControl(WidgetComponent):
         value = self.value or options[0]
         if value not in options:
             raise ValueError("value must be one of options")
-        segment_width = max(
-            48.0,
-            round(max(len(option) for option in options) * t.type_label_large * 0.58 + 24.0),
+        is_small = self.size == "small"
+        seg_h = 28 if is_small else 36
+        font_sz = t.type_label_medium if is_small else t.type_label_large
+        h_pad = t.space_2 if is_small else t.space_3
+        segment_width = None if self.expand else max(
+            44.0 if is_small else 48.0,
+            round(max(len(option) for option in options) * font_sz * 0.58 + (16.0 if is_small else 24.0)),
         )
         children = []
         outer_r = t.radius_medium
@@ -264,12 +272,13 @@ class SegmentedControl(WidgetComponent):
         for i, option in enumerate(options):
             selected = value == option
             text = _text_node(option, color=t.foreground if selected else t.muted,
-                              size=t.type_label_large, weight="semibold" if selected else "medium",
+                              size=font_sz, weight="semibold" if selected else "medium",
                               font=t.font, align="center", wrap=False)
-            segment = LayoutNode.box(text, width=segment_width, height=36,
-                                     min_height=36,
+            segment = LayoutNode.box(text, width=segment_width, height=seg_h,
+                                     min_height=seg_h,
+                                     weight=1 if self.expand else 0,
                                      align=Alignment.CENTER,
-                                     padding=Insets.symmetric(horizontal=t.space_3),
+                                     padding=Insets.symmetric(horizontal=h_pad),
                                      background=t.surface if selected else None,
                                      radius=seg_r,
                                      accessibility_role="radio", accessibility_label=option,
@@ -301,7 +310,7 @@ class SegmentedControl(WidgetComponent):
                               key=self.key, accessibility_role="radiogroup",
                               accessibility_label="Options", accessibility_value=value,
                               accessibility_disabled=self.disabled)
-        root.min_height = 42
+        root.min_height = seg_h + 6
         root._segment_nodes = {o: n for o, n in zip(options, children)}
         self._active_value = value
         self._built_root = root

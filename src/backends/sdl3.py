@@ -14,11 +14,18 @@ import threading
 from collections import deque
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
-from math import isfinite
+from math import cos, isfinite, radians, sin, sqrt
 from time import perf_counter
 from typing import Callable, Sequence
 
-from .materials import CocoaTitleBar, TITLE_BAR_MODES, TitleBar, windows_material
+from .materials import (
+    CocoaTitleBar,
+    TITLE_BAR_MODES,
+    TitleBar,
+    apply_cocoa_corner_radius,
+    apply_windows_corner_preference,
+    windows_material,
+)
 
 SDL_INIT_VIDEO = 0x00000020
 SDL_WINDOW_RESIZABLE = 0x00000020
@@ -40,6 +47,16 @@ SDL_EVENT_QUIT = 0x100
 SDL_RENDERER_VSYNC_DISABLED = 0
 SDL_RENDERER_VSYNC_ADAPTIVE = -1
 SDL_HINT_IME_IMPLEMENTED_UI = b"SDL_IME_IMPLEMENTED_UI"
+SDL_HITTEST_NORMAL = 0
+SDL_HITTEST_DRAGGABLE = 1
+SDL_HITTEST_RESIZE_TOPLEFT = 2
+SDL_HITTEST_RESIZE_TOP = 3
+SDL_HITTEST_RESIZE_TOPRIGHT = 4
+SDL_HITTEST_RESIZE_RIGHT = 5
+SDL_HITTEST_RESIZE_BOTTOMRIGHT = 6
+SDL_HITTEST_RESIZE_BOTTOM = 7
+SDL_HITTEST_RESIZE_BOTTOMLEFT = 8
+SDL_HITTEST_RESIZE_LEFT = 9
 
 
 class _SDLDialogFileFilter(ctypes.Structure):
@@ -68,6 +85,14 @@ class _SDLWindowsPoint(ctypes.Structure):
     _fields_ = [("x", ctypes.c_int32), ("y", ctypes.c_int32)]
 
 
+_SDLWindowHitTest = ctypes.CFUNCTYPE(
+    ctypes.c_int,
+    ctypes.c_void_p,
+    ctypes.POINTER(_SDLWindowsPoint),
+    ctypes.c_void_p,
+)
+
+
 class _SDLWindowsMessage(ctypes.Structure):
     _fields_ = [
         ("hwnd", ctypes.c_void_p),
@@ -88,9 +113,50 @@ _SDLWindowsMessageHook = getattr(
 )
 
 
+_SDLEventFilter = ctypes.CFUNCTYPE(
+    ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p
+)
+
+
 _SDLDialogCallback = ctypes.CFUNCTYPE(
     None, ctypes.c_void_p, ctypes.POINTER(ctypes.c_char_p), ctypes.c_int
 )
+
+
+def _window_resize_hit_test(x, y, width, height, edge_size):
+    """Return SDL's native resize hit-test region for a borderless window edge."""
+    if width <= 0 or height <= 0 or edge_size <= 0:
+        return SDL_HITTEST_NORMAL
+    left = x < edge_size
+    right = x >= width - edge_size
+    top = y < edge_size
+    bottom = y >= height - edge_size
+    if top and left:
+        return SDL_HITTEST_RESIZE_TOPLEFT
+    if top and right:
+        return SDL_HITTEST_RESIZE_TOPRIGHT
+    if bottom and left:
+        return SDL_HITTEST_RESIZE_BOTTOMLEFT
+    if bottom and right:
+        return SDL_HITTEST_RESIZE_BOTTOMRIGHT
+    if top:
+        return SDL_HITTEST_RESIZE_TOP
+    if right:
+        return SDL_HITTEST_RESIZE_RIGHT
+    if bottom:
+        return SDL_HITTEST_RESIZE_BOTTOM
+    if left:
+        return SDL_HITTEST_RESIZE_LEFT
+    return SDL_HITTEST_NORMAL
+
+
+def _resize_frame_due(now: float, previous: float | None, refresh_rate: float) -> bool:
+    """Limit live native resize redraws to the monitor's refresh cadence."""
+    if previous is None:
+        return True
+    if not isfinite(refresh_rate) or not 30.0 <= refresh_rate <= 240.0:
+        refresh_rate = 60.0
+    return now - previous >= 1.0 / refresh_rate
 
 
 def sys_byteorder_little() -> bool:
@@ -183,12 +249,153 @@ class SDL3Error(RuntimeError):
     """Raised when SDL3 cannot initialize or complete an operation."""
 
 
+_WINDOW_ANIMATION_INITIAL_SCALE = 0.1
+_WINDOW_ANIMATION_MIN_SCALE = 0.04
+_WINDOW_ANIMATION_MAX_SCALE = 1.03
+_WINDOW_ANIMATION_SPRING_STIFFNESS = 320.0
+_WINDOW_ANIMATION_SPRING_DAMPING = 0.78
+_WINDOW_ANIMATION_POSITION_THRESHOLD = 0.001
+_WINDOW_ANIMATION_VELOCITY_THRESHOLD = 0.01
+
+
+class _WindowTransition:
+    """Scale root content from a configurable launcher-like anchor."""
+
+    def __init__(self, root, origin=(0.5, 1.0)):
+        self.root = root
+        self._base_opacity = root.opacity
+        self._base_transform = root.paint_transform
+        bounds = root.bounds
+        self._center = (bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+        local_origin = (
+            bounds.x + bounds.width * origin[0],
+            bounds.y + bounds.height * origin[1],
+        )
+        dx, dy, scale, angle = self._base_transform or (0.0, 0.0, 1.0, 0.0)
+        center_x, center_y = self._center
+        relative_x = local_origin[0] - center_x
+        relative_y = local_origin[1] - center_y
+        angle_radians = radians(angle)
+        self._origin = (
+            center_x + dx + scale * (
+                relative_x * cos(angle_radians) - relative_y * sin(angle_radians)
+            ),
+            center_y + dy + scale * (
+                relative_x * sin(angle_radians) + relative_y * cos(angle_radians)
+            ),
+        )
+        self._progress = 1.0
+        self._position = 1.0
+        self._velocity = 0.0
+        self._target = 1.0
+        self._clock = None
+        self._handle = None
+
+    def _apply(self, progress):
+        self._progress = progress
+        visible_progress = max(0.0, min(1.0, progress))
+        self.root.opacity = self._base_opacity * visible_progress
+        if progress == 1.0:
+            self.root.paint_transform = self._base_transform
+            return
+        dx, dy, scale, angle = self._base_transform or (0.0, 0.0, 1.0, 0.0)
+        animated_scale = _WINDOW_ANIMATION_INITIAL_SCALE + (
+            1.0 - _WINDOW_ANIMATION_INITIAL_SCALE
+        ) * progress
+        animated_scale = max(
+            _WINDOW_ANIMATION_MIN_SCALE,
+            min(_WINDOW_ANIMATION_MAX_SCALE, animated_scale),
+        )
+        center_x, center_y = self._center
+        origin_x, origin_y = self._origin
+        animated_dx = (
+            animated_scale * dx
+            + (1.0 - animated_scale) * (origin_x - center_x)
+        )
+        animated_dy = (
+            animated_scale * dy
+            + (1.0 - animated_scale) * (origin_y - center_y)
+        )
+        self.root.paint_transform = (
+            animated_dx, animated_dy, scale * animated_scale, angle
+        )
+
+    def start_opening(self, clock):
+        self._position = 0.0
+        self._velocity = 0.0
+        self._apply(0.0)
+        self.animate_to(1.0, clock)
+
+    def animate_to(self, target, clock, *, on_finish=None):
+        if self._handle is not None and self._clock is not None:
+            self._clock.cancel(self._handle)
+            self._handle = None
+        self._target = target
+        if (
+            abs(self._position - target) < _WINDOW_ANIMATION_POSITION_THRESHOLD
+            and abs(self._velocity) < _WINDOW_ANIMATION_VELOCITY_THRESHOLD
+        ):
+            self._position = target
+            self._velocity = 0.0
+            self._apply(target)
+            if on_finish is not None:
+                on_finish()
+            return
+        if clock.reduced_motion:
+            self._position = target
+            self._velocity = 0.0
+            self._apply(target)
+            if on_finish is not None:
+                on_finish()
+            return
+
+        self._clock = clock
+
+        def step(dt):
+            remaining = dt
+            while remaining > 0.0:
+                step_dt = min(remaining, 1.0 / 120.0)
+                acceleration = (
+                    -_WINDOW_ANIMATION_SPRING_STIFFNESS
+                    * (self._position - target)
+                    - 2.0
+                    * _WINDOW_ANIMATION_SPRING_DAMPING
+                    * sqrt(_WINDOW_ANIMATION_SPRING_STIFFNESS)
+                    * self._velocity
+                )
+                self._velocity += acceleration * step_dt
+                self._position += self._velocity * step_dt
+                remaining -= step_dt
+            self._apply(self._position)
+            return not (
+                abs(self._position - target) < _WINDOW_ANIMATION_POSITION_THRESHOLD
+                and abs(self._velocity) < _WINDOW_ANIMATION_VELOCITY_THRESHOLD
+            )
+
+        def finish():
+            self._position = target
+            self._velocity = 0.0
+            self._apply(target)
+            self._handle = None
+            if on_finish is not None:
+                on_finish()
+
+        self._handle = clock.register(
+            step, on_finish=finish, requires_layout=False
+        )
+
+
 class SDL3Window:
     """SDL3 window using CPU texture presentation or an owned OpenGL context.
 
     SDL calls and presentation must remain on the thread that opens the window.
     The event API intentionally exposes raw SDL_Event bytes for the next input
     adapter layer; only the global quit event is normalized in this milestone.
+    ``window_animation_origin`` is a normalized client-area anchor; SDL does not
+    expose the operating system's Dock or taskbar icon position.
+    ``window_corner_radius`` uses native window rounding where the platform
+    supports it; Windows exposes a rounded/square preference rather than an
+    arbitrary per-window radius.
     """
 
     def __init__(
@@ -209,6 +416,8 @@ class SDL3Window:
             icon_path: str | None = None,
             title_bar_mode: TitleBar | str = TitleBar.AUTO,
             title_bar_dark: bool | None = None,
+            window_animation_origin: tuple[float, float] = (0.5, 1.0),
+            window_corner_radius: float | None = None,
     ) -> None:
         if (width is None) != (height is None):
             raise ValueError("width and height must be provided together")
@@ -244,6 +453,32 @@ class SDL3Window:
             raise ValueError(f"title_bar_mode must be one of {TITLE_BAR_MODES}")
         if title_bar_dark is not None and not isinstance(title_bar_dark, bool):
             raise TypeError("title_bar_dark must be a bool or None")
+        if window_corner_radius is not None:
+            if isinstance(window_corner_radius, bool) or not isinstance(
+                window_corner_radius, (int, float)
+            ):
+                raise TypeError(
+                    "window_corner_radius must be a finite non-negative number or None"
+                )
+            window_corner_radius = float(window_corner_radius)
+            if not isfinite(window_corner_radius) or window_corner_radius < 0:
+                raise ValueError(
+                    "window_corner_radius must be a finite non-negative number"
+                )
+        if (
+            not isinstance(window_animation_origin, tuple)
+            or len(window_animation_origin) != 2
+            or any(
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not isfinite(value)
+                or not 0.0 <= value <= 1.0
+                for value in window_animation_origin
+            )
+        ):
+            raise ValueError(
+                "window_animation_origin must be a normalized (x, y) tuple"
+            )
         self.title = title
         self.width = width
         self.height = height
@@ -263,10 +498,12 @@ class SDL3Window:
         self.library_path = library_path
         self.gpu_backend = gpu_backend
         self.icon_path = icon_path
+        self.window_animation_origin = window_animation_origin
         self.applied_title_bar_mode = 'auto'
         self._cocoa_title = None
         self.title_bar_mode = title_bar_mode
         self.title_bar_dark = title_bar_dark
+        self.window_corner_radius = window_corner_radius
         self._coordinate_scale = 1.0
         self._pixel_density = 1.0
         self._display_scale = 1.0
@@ -285,6 +522,7 @@ class SDL3Window:
         self._closed = False
         self._thread_id = None
         self._windows_message_hook = None
+        self._window_hit_test_callback = None
         self._dialog_lock = threading.Lock()
         self._dialog_results = deque()
         self._dialog_callbacks = {}
@@ -446,6 +684,68 @@ class SDL3Window:
                 import logging
                 logging.getLogger(__name__).warning("Native title bar unavailable: %s", exc)
                 self._release_title_bar()
+
+    def _apply_window_corner_radius(self):
+        radius = self.window_corner_radius
+        if radius is None:
+            return
+        try:
+            if sys.platform == "win32":
+                window_handle = self._get_windows_handle()
+                if not window_handle:
+                    return
+                dwm = ctypes.windll.dwmapi
+                set_attribute = dwm.DwmSetWindowAttribute
+                set_attribute.restype = ctypes.c_long
+                set_attribute.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_uint,
+                    ctypes.c_void_p,
+                    ctypes.c_uint,
+                ]
+                apply_windows_corner_preference(
+                    window_handle, radius, set_attribute
+                )
+            elif sys.platform == "darwin":
+                pointer = self._native_pointer(b"SDL.window.cocoa.window")
+                if pointer:
+                    apply_cocoa_corner_radius(pointer, radius)
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Native window corner radius unavailable: %s", exc
+            )
+
+    def _install_borderless_resize_hit_test(self):
+        try:
+            set_hit_test = self._bind(
+                "SDL_SetWindowHitTest",
+                ctypes.c_bool,
+                [ctypes.c_void_p, _SDLWindowHitTest, ctypes.c_void_p],
+            )
+        except AttributeError:
+            return
+        callback = _SDLWindowHitTest(self._borderless_resize_hit_test)
+        if set_hit_test(self._window, callback, None):
+            self._window_hit_test_callback = callback
+
+    def _borderless_resize_hit_test(self, _window, point, _data):
+        if not self.borderless or not self.resizable or not point:
+            return SDL_HITTEST_NORMAL
+        try:
+            width = ctypes.c_int()
+            height = ctypes.c_int()
+            self._bind(
+                "SDL_GetWindowSize",
+                None,
+                [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)],
+            )(self._window, ctypes.byref(width), ctypes.byref(height))
+            return _window_resize_hit_test(
+                point.contents.x, point.contents.y, width.value, height.value, 8
+            )
+        except Exception:
+            return SDL_HITTEST_NORMAL
 
     def _release_title_bar(self):
         if self._cocoa_title is not None:
@@ -636,6 +936,9 @@ class SDL3Window:
             if not self._window:
                 raise SDL3Error(f"SDL_CreateWindow failed: {self._error()}")
             self._apply_title_bar(initial=True)
+            self._apply_window_corner_radius()
+            if self.borderless and self.resizable:
+                self._install_borderless_resize_hit_test()
 
             try:
                 pixel_density = float(self._bind(
@@ -1281,9 +1584,10 @@ class SDL3Window:
             self._bind("SDL_Delay", None, [ctypes.c_uint32])(delay_ms)
 
     def run(self, draw_frame: Callable[[], PixelFrame], *, on_event=None) -> None:
-        """Run a raw SDL event/presentation loop until SDL_QUIT."""
+        """Run a raw SDL loop, presenting initially and after input events."""
         self.open()
         running = True
+        needs_draw = True
         try:
             while running:
                 events = self.poll_events()
@@ -1292,10 +1596,15 @@ class SDL3Window:
                         on_event(event)
                     if event.quit_requested:
                         running = False
-                if running:
+                if running and (needs_draw or events):
                     self.present(draw_frame())
-                    if not events:
-                        self._idle_if_unsynchronized()
+                    needs_draw = False
+                if running and not events:
+                    wait = self._bind(
+                        "SDL_WaitEventTimeout", ctypes.c_bool,
+                        [ctypes.c_void_p, ctypes.c_int32],
+                    )
+                    wait(None, 1000)
         finally:
             self.close()
 
@@ -1317,8 +1626,10 @@ class SDL3Window:
         last_text_input_area = None
         frame_count = 0
         last_presented_render_count: int | None = None
+        last_resize_frame_time: float | None = None
         previous = perf_counter()
         windows_hook_error: list[Exception] = []
+        resize_event_watch = None
         try:
             if self.gpu_backend == "opengl":
                 enable_gpu = getattr(runtime.renderer, "enable_gpu", None)
@@ -1330,10 +1641,73 @@ class SDL3Window:
             self.sync_runtime_size(runtime)
             runtime.start()
             runtime_started = True
+            transition = _WindowTransition(
+                runtime.root, origin=self.window_animation_origin
+            )
+            transition.start_opening(runtime.animation_clock)
+            runtime.render()
             if on_lifecycle is not None:
                 on_lifecycle("start")
                 on_lifecycle("resume")
                 lifecycle_resumed = True
+
+            def present_resized_window(
+                logical_width, logical_height, pixel_width, pixel_height
+            ):
+                nonlocal frame_count, last_presented_render_count
+                nonlocal last_resize_frame_time, previous
+                if (
+                    runtime.width == logical_width
+                    and runtime.height == logical_height
+                    and getattr(runtime, "pixel_width", pixel_width) == pixel_width
+                    and getattr(runtime, "pixel_height", pixel_height) == pixel_height
+                ):
+                    return
+                now = perf_counter()
+                refresh_rate = (
+                    self.display_metrics.refresh_rate
+                    if self.display_metrics is not None
+                    else 60.0
+                )
+                if not _resize_frame_due(
+                    now, last_resize_frame_time, refresh_rate
+                ):
+                    return
+                batch_events = getattr(runtime, "batch_events", None)
+                batch_context = (
+                    batch_events() if callable(batch_events) else nullcontext()
+                )
+                with batch_context:
+                    runtime.process_pending()
+                    runtime.advance_time(max(0.0, (now - previous) * 1000.0))
+                    previous = now
+                    runtime.resize(
+                        logical_width,
+                        logical_height,
+                        pixel_width=pixel_width,
+                        pixel_height=pixel_height,
+                    )
+
+                frame = frame_provider(runtime)
+                if self.gpu_backend == "opengl":
+                    if frame is not None:
+                        raise TypeError("OpenGL frame_provider must return None.")
+                    flush_gpu = getattr(runtime.renderer, "flush_gpu", None)
+                    if not callable(flush_gpu):
+                        raise SDL3Error(
+                            "The OpenGL renderer cannot submit its frame."
+                        )
+                    flush_gpu()
+                elif not isinstance(frame, PixelFrame):
+                    raise TypeError("frame_provider must return a PixelFrame")
+                self.present(frame)
+                last_resize_frame_time = perf_counter()
+                previous = last_resize_frame_time
+                frame_count += 1
+                last_presented_render_count = getattr(
+                    runtime, "frame_count", None
+                )
+
             if (
                 sys.platform == "win32"
                 and self.resizable
@@ -1345,7 +1719,6 @@ class SDL3Window:
                     raise SDL3Error("SDL did not provide the native Windows window handle.")
 
                 def redraw_during_windows_resize(_userdata, message):
-                    nonlocal frame_count, last_presented_render_count, previous
                     if windows_hook_error or not message:
                         return True
                     native_message = message.contents
@@ -1363,42 +1736,11 @@ class SDL3Window:
                         scale = self._coordinate_scale
                         logical_width = max(1, round(pixel_width / scale))
                         logical_height = max(1, round(pixel_height / scale))
-                        batch_events = getattr(runtime, "batch_events", None)
-                        batch_context = (
-                            batch_events() if callable(batch_events) else nullcontext()
-                        )
-                        with batch_context:
-                            now = perf_counter()
-                            runtime.process_pending()
-                            runtime.advance_time(max(0.0, (now - previous) * 1000.0))
-                            previous = now
-                            runtime.resize(
-                                logical_width,
-                                logical_height,
-                                pixel_width=pixel_width,
-                                pixel_height=pixel_height,
-                            )
-
-                        frame = frame_provider(runtime)
-                        if self.gpu_backend == "opengl":
-                            if frame is not None:
-                                raise TypeError(
-                                    "OpenGL frame_provider must return None."
-                                )
-                            flush_gpu = getattr(runtime.renderer, "flush_gpu", None)
-                            if not callable(flush_gpu):
-                                raise SDL3Error(
-                                    "The OpenGL renderer cannot submit its frame."
-                                )
-                            flush_gpu()
-                        elif not isinstance(frame, PixelFrame):
-                            raise TypeError(
-                                "frame_provider must return a PixelFrame"
-                            )
-                        self.present(frame)
-                        frame_count += 1
-                        last_presented_render_count = getattr(
-                            runtime, "frame_count", None
+                        present_resized_window(
+                            logical_width,
+                            logical_height,
+                            pixel_width,
+                            pixel_height,
                         )
                     except Exception as exc:
                         windows_hook_error.append(exc)
@@ -1407,7 +1749,68 @@ class SDL3Window:
                 self._set_windows_message_hook(
                     _SDLWindowsMessageHook(redraw_during_windows_resize)
                 )
+            if self.resizable and max_frames is None and self._lib is not None:
+                try:
+                    from . import sdl3_events
+
+                    get_window_id = self._bind(
+                        "SDL_GetWindowID", ctypes.c_uint32, [ctypes.c_void_p]
+                    )
+                    window_id = int(get_window_id(self._window))
+                    resize_event_types = {
+                        sdl3_events.SDL_EVENT_WINDOW_RESIZED,
+                        sdl3_events.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED,
+                    }
+
+                    def redraw_during_sdl_resize(_userdata, event_pointer):
+                        if (
+                            windows_hook_error
+                            or not event_pointer
+                            or threading.get_ident()
+                            != getattr(runtime, "_owner_thread_id", None)
+                        ):
+                            return True
+                        try:
+                            event_bytes = ctypes.string_at(
+                                event_pointer, sdl3_events.SDL_EVENT_SIZE
+                            )
+                            event_type = int.from_bytes(
+                                event_bytes[:4], sys.byteorder
+                            )
+                            if event_type not in resize_event_types:
+                                return True
+                            event = sdl3_events._Window.from_buffer_copy(event_bytes)
+                            if event.windowID != window_id:
+                                return True
+                            logical_size, pixel_size = self.get_sizes()
+                            present_resized_window(
+                                *logical_size,
+                                *pixel_size,
+                            )
+                        except Exception as exc:
+                            windows_hook_error.append(exc)
+                        return True
+
+                    resize_event_watch = _SDLEventFilter(
+                        redraw_during_sdl_resize
+                    )
+                    add_event_watch = self._bind(
+                        "SDL_AddEventWatch",
+                        ctypes.c_bool,
+                        [_SDLEventFilter, ctypes.c_void_p],
+                    )
+                    if not add_event_watch(resize_event_watch, None):
+                        resize_event_watch = None
+                except AttributeError:
+                    resize_event_watch = None
             running = True
+            closing = False
+            window_minimized = False
+            close_finished = [False]
+
+            def finish_closing():
+                close_finished[0] = True
+
             while running and not runtime.quit_requested:
                 frame_started = perf_counter()
                 events = self.poll_input_events()
@@ -1416,6 +1819,7 @@ class SDL3Window:
                 from integrations.events import EventType
                 metrics_dirty = False
                 display_changed = False
+                window_state_changed = False
                 metrics_events = {
                     EventType.WINDOW_RESIZED,
                     EventType.WINDOW_PIXEL_SIZE_CHANGED,
@@ -1436,8 +1840,34 @@ class SDL3Window:
                                 lifecycle_resumed = True
                         if on_event is not None:
                             on_event(event)
+                        if closing:
+                            continue
+                        if event.type == EventType.WINDOW_MINIMIZED:
+                            window_minimized = True
+                            continue
+                        if event.type in {
+                            EventType.WINDOW_MAXIMIZED,
+                            EventType.WINDOW_RESTORED,
+                        }:
+                            window_minimized = False
+                            window_state_changed = True
+                            metrics_dirty = True
+                            previous = perf_counter()
+                            continue
+                        if event.type in {
+                            EventType.QUIT,
+                            EventType.WINDOW_CLOSE_REQUESTED,
+                        }:
+                            closing = True
+                            transition.animate_to(
+                                0.0,
+                                runtime.animation_clock,
+                                on_finish=finish_closing,
+                            )
+                            continue
                         if event.type == EventType.WINDOW_EXPOSED:
-                            runtime.render()
+                            if not window_minimized:
+                                runtime.render()
                             continue
                         if event.type in metrics_events:
                             metrics_dirty = True
@@ -1454,6 +1884,8 @@ class SDL3Window:
                             break
                     if running and metrics_dirty:
                         self.sync_runtime_size(runtime)
+                    if running and window_state_changed and not window_minimized:
+                        runtime.render()
                     if running and display_changed:
                         self._apply_vsync()
                     runtime.process_pending()
@@ -1488,10 +1920,22 @@ class SDL3Window:
                     elif last_text_input_area is not None:
                         last_text_input_area = None
                     now = perf_counter()
-                    runtime.advance_time(max(0.0, (now - previous) * 1000.0))
+                    if not window_minimized or closing:
+                        runtime.advance_time(max(0.0, (now - previous) * 1000.0))
                     previous = now
+                if close_finished[0]:
+                    running = False
                 if not running or runtime.quit_requested:
                     break
+                if window_minimized:
+                    last_presented_render_count = getattr(runtime, "frame_count", None)
+                    if not events:
+                        wait = self._bind(
+                            "SDL_WaitEventTimeout", ctypes.c_bool,
+                            [ctypes.c_void_p, ctypes.c_int32],
+                        )
+                        wait(None, 16)
+                    continue
                 render_count = getattr(runtime, "frame_count", None)
                 # A bounded run is also used by headless smoke tests. Force
                 # presentation on each loop iteration so a static scene cannot
@@ -1536,6 +1980,16 @@ class SDL3Window:
                         self._set_windows_message_hook(None)
                 finally:
                     try:
+                        if resize_event_watch is not None:
+                            try:
+                                remove_event_watch = self._bind(
+                                    "SDL_RemoveEventWatch",
+                                    None,
+                                    [_SDLEventFilter, ctypes.c_void_p],
+                                )
+                                remove_event_watch(resize_event_watch, None)
+                            except Exception:
+                                pass
                         try:
                             if text_input_started and not self._closed:
                                 self.stop_text_input()
@@ -1666,6 +2120,7 @@ class SDL3Window:
                 self._release_title_bar()
                 self._bind("SDL_DestroyWindow", None, [ctypes.c_void_p])(self._window)
                 self._window = None
+                self._window_hit_test_callback = None
             if self._sdl_initialized:
                 try:
                     self._bind("SDL_Quit", None, [])()

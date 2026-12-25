@@ -1,6 +1,6 @@
 import pytest
 
-from component import DataGrid
+from components.data_views import DataGrid
 from integrations.dispatcher import InputDispatcher, SDLK_TAB, SDLK_RETURN
 from integrations.events import EventType, InputEvent, KeyEvent
 from layout import LayoutEngine, Rect

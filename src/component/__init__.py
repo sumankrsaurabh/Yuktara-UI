@@ -1,10 +1,11 @@
-"""Keep existing application imports bound to canonical widget classes."""
-from importlib import import_module
-from pkgutil import iter_modules
-import sys
-import components
-from components import *  # noqa: F403
-from components import __all__ as __all__
+"""Curated application-facing Material 3 component API."""
+from importlib import import_module as _import_module
+from pkgutil import iter_modules as _iter_modules
+import sys as _sys
 
-for info in iter_modules(components.__path__):
-    sys.modules[f"component.{info.name}"] = import_module(f"components.{info.name}")
+import components as _components
+from components.material3 import *  # noqa: F403
+from components.material3 import __all__ as __all__
+
+for info in _iter_modules(_components.__path__):
+    _sys.modules[f"component.{info.name}"] = _import_module(f"components.{info.name}")

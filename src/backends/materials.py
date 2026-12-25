@@ -59,6 +59,27 @@ BACKDROPS = {"auto": 0, "none": 1, "mica": 2, "acrylic": 3, "mica_alt": 4, "tran
 TITLE_BAR_MODES = tuple(mode.value for mode in TitleBar)
 
 
+def apply_windows_corner_preference(hwnd, radius, set_attribute):
+    """Use Windows' native rounded-corner preference for a nonzero radius."""
+    data = ctypes.c_uint32(2 if radius > 0 else 1)
+    return set_attribute(
+        int(hwnd), 33, ctypes.byref(data), ctypes.sizeof(data)
+    ) == 0
+
+
+def apply_cocoa_corner_radius(pointer, radius):
+    """Clip a Cocoa window's content view to the requested corner radius."""
+    import AppKit
+    import objc
+
+    window = objc.objc_object(c_void_p=pointer)
+    content = window.contentView()
+    content.setWantsLayer_(True)
+    layer = content.layer()
+    layer.setCornerRadius_(float(radius))
+    layer.setMasksToBounds_(radius > 0)
+
+
 def windows_material(hwnd, mode, dark, set_attribute):
     """Return the accepted backdrop mode, falling back to the system frame."""
     def apply(attribute, value):

@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import Context, ContextVar, copy_context
 from dataclasses import dataclass, field
 from functools import wraps
 from inspect import currentframe
+from math import isfinite
 from threading import Event, RLock, Thread, get_ident
-from typing import Callable, Generic, TypeVar
+from typing import Generic, TypeVar
 
 from layout import LayoutNode
 from ._composition import capture_layout_content, emit_layout_node
@@ -29,6 +31,14 @@ _ACTIVE_EFFECT_TASK_RUNNER: ContextVar[EffectTaskRunner | None] = ContextVar(
 )
 _DIRTY_SCOPES: list[RecomposeScope] = []
 _DIRTY_SCOPES_LOCK = RLock()
+
+
+def _raise_if_errors(message: str, errors: list[Exception]) -> None:
+    if not errors:
+        return
+    if len(errors) == 1:
+        raise errors[0]
+    raise ExceptionGroup(message, errors)
 
 
 @dataclass(eq=False)
@@ -103,9 +113,9 @@ class EffectTaskRunner:
         report_error: Callable[[BaseException], None],
     ) -> Callable[[], None]:
         loop = self._ensure_loop()
-        token = object()
         state: dict[str, asyncio.Task] = {}
         completed = Event()
+        created = Event()
 
         async def run_effect() -> None:
             try:
@@ -142,19 +152,27 @@ class EffectTaskRunner:
             task.add_done_callback(remove_task)
             created.set()
 
-        created = Event()
         loop.call_soon_threadsafe(create_task)
         created.wait()
 
         def cancel() -> None:
-            task = state["task"]
-            if not task.done():
-                loop.call_soon_threadsafe(task.cancel)
+            task = state.get("task")
+            if task is not None and not task.done() and loop.is_running():
+                try:
+                    loop.call_soon_threadsafe(task.cancel)
+                except RuntimeError:
+                    pass
             completed.wait(timeout=1.0)
 
         return cancel
 
     def shutdown(self, *, timeout: float = 1.0) -> None:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise TypeError("timeout must be a finite non-negative number")
+        timeout_val = float(timeout)
+        if not isfinite(timeout_val) or timeout_val < 0.0:
+            raise ValueError("timeout must be a finite non-negative number")
+
         with self._lock:
             if self._closed:
                 return
@@ -164,13 +182,19 @@ class EffectTaskRunner:
             thread = self._thread
         for task, _completed in tasks:
             if not task.done() and loop is not None and loop.is_running():
-                loop.call_soon_threadsafe(task.cancel)
+                try:
+                    loop.call_soon_threadsafe(task.cancel)
+                except RuntimeError:
+                    pass
         for _task, completed in tasks:
-            completed.wait(timeout=timeout)
+            completed.wait(timeout=timeout_val)
         if loop is not None and loop.is_running():
-            loop.call_soon_threadsafe(loop.stop)
+            try:
+                loop.call_soon_threadsafe(loop.stop)
+            except RuntimeError:
+                pass
         if thread is not None and thread.is_alive():
-            thread.join(timeout=timeout)
+            thread.join(timeout=timeout_val)
 
 
 @contextmanager
@@ -210,6 +234,8 @@ class State(Generic[T]):
     """Thread-safe observable value; recomposition remains on its scope's owner thread."""
 
     def __init__(self, initial: T, *, policy: Callable[[T, T], bool] | None = None) -> None:
+        if policy is not None and not callable(policy):
+            raise TypeError("state policy must be callable or None")
         self._value: T = initial
         self._equals = policy or (lambda a, b: a == b)
         self._subscribers: set[RecomposeScope | Subscription] = set()
@@ -335,7 +361,7 @@ class DerivedState(State[T]):
             else:
                 should_invalidate = False
                 self._refresh_locked()
-        if should_invalidate:
+        if should_invalidate and scope is not None:
             scope.invalidate()
 
     def _refresh_locked(self) -> None:
@@ -529,13 +555,12 @@ class RecomposeScope:
             return
         self._disposed = True
         self._clear_subscriptions()
-        first_error: Exception | None = None
+        errors: list[Exception] = []
         for child_scope in tuple(self._children.values()):
             try:
                 child_scope.dispose()
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
+                errors.append(exc)
         self._children.clear()
         self._slots.clear()
         self._next_slots = None
@@ -551,8 +576,7 @@ class RecomposeScope:
                 try:
                     cleanup()
                 except Exception as exc:
-                    if first_error is None:
-                        first_error = exc
+                    errors.append(exc)
         self._parent_scope = None
         self._on_invalidate = None
         self._on_effect_error = None
@@ -560,8 +584,7 @@ class RecomposeScope:
             try:
                 self._task_runner.shutdown()
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
+                errors.append(exc)
         self._task_runner = None
         self._owns_task_runner = False
         if self._node is not None:
@@ -573,8 +596,7 @@ class RecomposeScope:
             self._dirty = False
             while self in _DIRTY_SCOPES:
                 _DIRTY_SCOPES.remove(self)
-        if first_error is not None:
-            raise first_error
+        _raise_if_errors("errors occurred while disposing RecomposeScope", errors)
 
     def compose(self) -> LayoutNode:
         if self._disposed:
@@ -651,14 +673,13 @@ class RecomposeScope:
         self._slots = next_slots
         self._slot_kinds = next_slot_kinds
         self._effects = next_effects
-        first_error: Exception | None = None
+        errors: list[Exception] = []
         for identity, child_scope in previous_children.items():
             if identity not in next_children:
                 try:
                     child_scope.dispose()
                 except Exception as exc:
-                    if first_error is None:
-                        first_error = exc
+                    errors.append(exc)
 
         if self._node is not None:
             for child in self._node.children:
@@ -685,8 +706,7 @@ class RecomposeScope:
             try:
                 cleanup()
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
+                errors.append(exc)
         for effect in next_effects.values():
             if effect.started:
                 continue
@@ -697,30 +717,27 @@ class RecomposeScope:
                 effect.cleanup = cleanup
                 effect.started = True
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
+                errors.append(exc)
         for callback in pending_side_effects:
             try:
                 callback()
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
-        if first_error is not None:
-            raise first_error
+                errors.append(exc)
+        _raise_if_errors("errors occurred during RecomposeScope commit", errors)
         return new_node
 
 
 def remember(factory: Callable[[], T], *keys: object) -> T:
     """Persist state or expensive objects across recompositions of the current scope."""
+    if not callable(factory):
+        raise TypeError("remember factory must be callable")
     scope = _ACTIVE_SCOPE.get()
     if scope is None:
         return factory()
-    if scope._next_slots is None:
+    if scope._next_slots is None or scope._next_slot_kinds is None:
         raise RuntimeError("remember() must be called during composition")
     slot_id = scope._slot_cursor
     scope._slot_cursor += 1
-    if scope._next_slot_kinds is None:
-        raise RuntimeError("remember() must be called during composition")
     entry = (
         scope._slots.get(slot_id)
         if scope._slot_kinds.get(slot_id) == "remember"
@@ -741,12 +758,10 @@ def side_effect(callback: Callable[[], object]) -> None:
     if not callable(callback):
         raise TypeError("side effect must be callable")
     scope = _ACTIVE_SCOPE.get()
-    if scope is None or scope._pending_side_effects is None:
+    if scope is None or scope._pending_side_effects is None or scope._next_slot_kinds is None:
         raise RuntimeError("side_effect() must be called during composition")
     slot_id = scope._slot_cursor
     scope._slot_cursor += 1
-    if scope._next_slot_kinds is None:
-        raise RuntimeError("side_effect() must be called during composition")
     scope._next_slot_kinds[slot_id] = "side_effect"
     scope._pending_side_effects.append(callback)
 
@@ -759,12 +774,10 @@ def disposable_effect(
     if not callable(effect):
         raise TypeError("disposable_effect effect must be callable")
     scope = _ACTIVE_SCOPE.get()
-    if scope is None or scope._next_effects is None:
+    if scope is None or scope._next_effects is None or scope._next_slot_kinds is None:
         raise RuntimeError("disposable_effect() must be called during composition")
     slot_id = scope._slot_cursor
     scope._slot_cursor += 1
-    if scope._next_slot_kinds is None:
-        raise RuntimeError("disposable_effect() must be called during composition")
     previous = (
         scope._effects.get(slot_id)
         if scope._slot_kinds.get(slot_id) == "disposable_effect"
@@ -783,14 +796,7 @@ def launched_effect(
     effect: Callable[[], object],
     on_error: Callable[[BaseException], object] | None = None,
 ) -> None:
-    """Run an async effect on a dedicated loop thread until keys change or scope disposal.
-
-    The effect callback must return an awaitable. Cancellation is requested on
-    the effect loop during cleanup; it is cooperative, so coroutines should use
-    cancellable awaits and release their own resources in ``finally`` blocks.
-    Errors are sent to ``on_error`` when supplied, otherwise to asyncio's
-    standard loop exception handler.
-    """
+    """Run an async effect on a dedicated loop thread until keys change or scope disposal."""
     if not callable(effect):
         raise TypeError("launched_effect effect must be callable")
     if on_error is not None and not callable(on_error):
@@ -824,8 +830,10 @@ def launched_effect(
     )
 
 
-def flush_recompositions() -> int:
+def flush_recompositions(*, max_passes: int = 1000) -> int:
     """Recompose only scopes owned by the calling thread."""
+    if isinstance(max_passes, bool) or not isinstance(max_passes, int) or max_passes < 1:
+        raise ValueError("max_passes must be a positive int")
     owner = get_ident()
     count = 0
     while True:
@@ -839,31 +847,57 @@ def flush_recompositions() -> int:
                 break
             scope = _DIRTY_SCOPES.pop(index)
         if scope._dirty:
-            scope.compose()
             count += 1
+            if count > max_passes:
+                raise RuntimeError(
+                    f"flush_recompositions exceeded {max_passes} passes; "
+                    "check for an infinite invalidation loop"
+                )
+            scope.compose()
     return count
 
 
 def composable(
     fn: Callable[..., LayoutNode | None],
 ) -> Callable[..., LayoutNode]:
-    """Track a root or nested function as a retained composition scope.
-
-    Nested scopes retain state by their parent, Python call site, and optional
-    key. Unkeyed repeated calls at one site use their call order as identity.
-    Functions may return a layout node or emit nodes through ``compose.dsl.UI``.
-    """
+    """Track a root or nested function as a retained composition scope."""
     @wraps(fn)
     def wrapper(*args, key: object | None = None, **kwargs) -> LayoutNode:
-        caller = currentframe().f_back
-        call_site = (caller.f_code, caller.f_lineno) if caller is not None else (fn, 0)
+        frame = currentframe()
+        caller = frame.f_back if frame is not None else None
+        try:
+            call_site = (caller.f_code, caller.f_lineno) if caller is not None else (fn, 0)
+        finally:
+            del frame, caller
+
         parent = _ACTIVE_SCOPE.get()
+
         def composer():
             return capture_layout_content(lambda: fn(*args, **kwargs))
+
         if parent is not None:
             scope = parent._child_scope(call_site, key, composer)
             return emit_layout_node(scope.compose())
 
         scope = RecomposeScope(composer=composer, key=key)
         return emit_layout_node(scope.compose())
+
     return wrapper
+
+
+__all__ = [
+    "DerivedState",
+    "EffectTaskRunner",
+    "RecomposeScope",
+    "State",
+    "Subscription",
+    "composable",
+    "derived_state_of",
+    "disposable_effect",
+    "flush_recompositions",
+    "launched_effect",
+    "mutable_state_of",
+    "provide_effect_task_runner",
+    "remember",
+    "side_effect",
+]

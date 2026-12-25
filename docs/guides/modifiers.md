@@ -4,7 +4,7 @@
 operations apply in declaration order to the component's outer layout node.
 
 ```python
-from component import Button
+from yuktara.ui.material3 import Button
 from compose.modifier import Modifier
 
 button = Button(

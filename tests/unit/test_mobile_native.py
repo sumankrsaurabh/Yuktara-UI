@@ -5,7 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from component import Button, SecureField, Text
+from components.button import Button
+from components.text_input import SecureField
+from component import Text
 from compose.mobile import BindText, Increment
 from core.mobile import mobile_build
 from dependencies.mobile_screen import MobileBuildError, ScreenCompiler, compile_screen

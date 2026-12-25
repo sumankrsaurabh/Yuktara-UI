@@ -6,38 +6,44 @@
 See the [public API plan](PUBLIC_API_PLAN.md) for the complete ownership map,
 Compose-inspired contracts, migration phases, and stability acceptance criteria.
 
-The API favors ordinary Python functions and explicit node composition. It
-does not require a custom parser, context-manager DSL, implicit global theme,
-or call-site magic. Canonical APIs are used directly; unpublished compatibility
-surfaces are not maintained.
+The app-facing widget API is the curated Material 3 catalog exported by
+`yuktara.ui` and `yuktara.ui.material3`. Applications compose those widgets; layout nodes,
+geometry, and renderers are internal implementation details, not supported
+application imports. The API does not require a custom parser, context-manager
+DSL, implicit global theme, or call-site magic.
 
 ## Application entry point
 
-`run_app` is the canonical high-level entry point. The root builder is a
-zero-argument callable returning a `LayoutNode`; current component factories
-allow component instances as children:
+`AppWindow` and `set_content` provide the canonical high-level entry point. The root builder is a
+zero-argument callable returning a built widget tree. Applications create the
+tree through component instances and do not construct or manipulate the
+internal `LayoutNode` directly:
 
 ```python
-from component import Button, Label, column
-from compose.application import run_app
-from core.theme import NativeTheme
+from yuktara import NativeTheme
+from yuktara.ui import Button, Column, Text
+from yuktara.ui.window import AppWindow, set_content
 
 
 def App():
-    return column(
-        Label("Hello Yuktara", role="title"),
-        Button("Continue", on_click=handle_continue),
+    return Column(
+        children=(
+            Text("Hello Yuktara", role="title"),
+            Button("Continue", on_click=handle_continue),
+        ),
         spacing=12,
-    )
+    ).build()
 
 
-run_app(App, title="Example", theme=NativeTheme.light())
+window = AppWindow(title="Example", theme=NativeTheme.light())
+set_content(window, App)
+window.run()
 ```
 
-`DesktopApp` remains the configurable SDL3 window host. `NativeRuntime` remains
+`AppWindow` wraps the configurable desktop window host. `NativeRuntime` remains
 the lower-level lifecycle/layout/input/rendering engine; it is not the normal
 application entry point. Do not add a second `application()` abstraction until
-it provides a concrete improvement over `run_app`.
+it provides a concrete improvement over `AppWindow`.
 
 Class-based desktop applications may use `compose.activity.Activity` (also
 exported as `ComponentActivity`) to own a window lifecycle and ViewModel store.
@@ -51,21 +57,26 @@ The intended declarative form is a normal Python function that returns a node.
 `@composable` is available for state observation:
 
 ```python
-from component import Button, Label, column
-from compose.application import run_app
-from compose.state import composable, mutable_state_of, remember
+from yuktara.ui import Button, Column, Text
+from yuktara.ui.lifecycle import remember_state
+from compose.state import composable
+from yuktara.ui.window import AppWindow, set_content
 
 
 @composable
 def Counter():
-    count = remember(lambda: mutable_state_of(0))
-    return column(
-        Label(f"Count: {count.value}"),
-        Button("Increment", on_click=lambda _event: count.update(count.value + 1)),
-    )
+    count = remember_state(0)
+    return Column(
+        children=(
+            Text(f"Count: {count.value}"),
+            Button("Increment", on_click=lambda _event: count.update(count.value + 1)),
+        ),
+    ).build()
 
 
-run_app(Counter)
+window = AppWindow(title="Counter")
+set_content(window, Counter)
+window.run()
 ```
 
 Nested decorated calls retain scopes by parent, Python call site, and optional
@@ -73,21 +84,21 @@ key. Unkeyed siblings at one call site retain by call order. These semantics
 are implemented, but remain experimental until the focused compatibility
 coverage described in the public API plan is complete.
 
-`compose.dsl.UI` provides declarative node factories. State retention and
-recomposition are provided by `compose.state.composable`.
+Use the `Column`, `Row`, and other supported component classes for layout;
+state retention and recomposition are provided by `compose.state.composable`.
 
 ## Component composition and content slots
 
-- A component instance owns parameters and builds a `LayoutNode` through
-  `build()`. It is not itself a runtime-mounted component instance.
-- Layout helpers `row(...)`, `column(...)`, and `stack(...)` accept positional
-  child values and return nodes. `Row` and `Column` component classes remain
-  supported for existing callers.
+- A component instance owns parameters and `build()` returns the framework's
+  internal tree representation. Applications should pass component instances
+  through documented content slots and should not inspect or mutate that tree.
+- `Row`, `Column`, `Box`, `Spacer`, and the lazy layouts are the supported
+  application layout components.
 - For new components, use one `content` slot for singular content and
   `children` for plural content. Named regions such as `header`, `footer`, or
   `actions` should be explicit rather than encoded in positional conventions.
-- The target content type is a `LayoutNode` or a Yuktara widget component.
-  Arbitrary values should not be silently stringified; use `Text`/`Label`.
+- Use a Yuktara widget component for content. Arbitrary values should not be
+  silently stringified; use `Text`.
 - Deferred content callables remain unsupported until their slot identity,
   invocation timing, and disposal behavior are specified and covered. Use
   eager nodes and widget instances in component content parameters.
@@ -113,7 +124,7 @@ and graphics transforms remain planned.
 
 ## Theme access
 
-- Use `core.theme.NativeTheme` as the canonical native theme type.
+- Use `yuktara.NativeTheme` as the canonical native theme type.
 - Accept `theme: NativeTheme | None` at app/component boundaries.
 - Resolve omitted component themes through `LocalTheme`; do not read mutable
   process-global theme state in new native components.

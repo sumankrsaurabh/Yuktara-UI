@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import floor, isfinite
+from types import MappingProxyType
+from typing import Mapping
 
 from themes import _generated_design_tokens as tokens
 
@@ -17,7 +19,7 @@ INV_PHI: float = 1.0 / PHI                 # ~0.6180 (major section)
 INV_PHI_COMPLEMENT: float = 1.0 - INV_PHI  # ~0.3820 (minor section)
 
 # Type roles: name -> (font_size, line_height), straight from the tokens.
-TYPE_ROLES: dict[str, tuple[float, float]] = {
+TYPE_ROLES: Mapping[str, tuple[float, float]] = MappingProxyType({
     "display": (tokens.TOKEN_TYPOGRAPHY_DISPLAY, tokens.TOKEN_TYPOGRAPHY_DISPLAY_LINE_HEIGHT),
     "h1": (tokens.TOKEN_TYPOGRAPHY_H1, tokens.TOKEN_TYPOGRAPHY_H1_LINE_HEIGHT),
     "h2": (tokens.TOKEN_TYPOGRAPHY_H2, tokens.TOKEN_TYPOGRAPHY_H2_LINE_HEIGHT),
@@ -28,15 +30,15 @@ TYPE_ROLES: dict[str, tuple[float, float]] = {
     "body-sm": (tokens.TOKEN_TYPOGRAPHY_BODY_SM, tokens.TOKEN_TYPOGRAPHY_BODY_SM_LINE_HEIGHT),
     "caption": (tokens.TOKEN_TYPOGRAPHY_CAPTION, tokens.TOKEN_TYPOGRAPHY_CAPTION_LINE_HEIGHT),
     "overline": (tokens.TOKEN_TYPOGRAPHY_OVERLINE, tokens.TOKEN_TYPOGRAPHY_OVERLINE_LINE_HEIGHT),
-}
+})
 
-_DENSITY_FACTORS: dict[str, float] = {
+_DENSITY_FACTORS: Mapping[str, float] = MappingProxyType({
     "compact": 0.75,
     "regular": 1.0,
     "default": 1.0,
     "spacious": 1.25,
     "comfortable": 1.25,
-}
+})
 
 
 def _round_half_up(value: float) -> float:
@@ -44,19 +46,49 @@ def _round_half_up(value: float) -> float:
     return float(floor(value + 0.5))
 
 
+def _check_finite_number(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a finite number")
+    result = float(value)
+    if not isfinite(result):
+        raise ValueError(f"{name} must be a finite number")
+    return result
+
+
+def _check_non_negative(value: float, name: str) -> float:
+    result = _check_finite_number(value, name)
+    if result < 0.0:
+        raise ValueError(f"{name} must be a finite non-negative number")
+    return result
+
+
+def _check_positive(value: float, name: str) -> float:
+    result = _check_finite_number(value, name)
+    if result <= 0.0:
+        raise ValueError(f"{name} must be a finite positive number")
+    return result
+
+
 def snap_to_grid(value: float, unit: float = 4.0) -> float:
     """Round a positive dimension onto the nearest spatial grid increment."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0
+    if isinstance(unit, bool) or not isinstance(unit, (int, float)):
+        return 0.0
     if not isfinite(value) or value <= 0.0 or not isfinite(unit) or unit <= 0.0:
         return 0.0
-    return _round_half_up(value / unit) * unit
+    return _round_half_up(float(value) / float(unit)) * float(unit)
 
 
 def golden_split(total: float, *, grid_unit: float = 4.0) -> tuple[float, float]:
     """Divide ``total`` into (major ~61.8%, minor ~38.2%) snapped to the grid."""
+    if isinstance(total, bool) or not isinstance(total, (int, float)):
+        return (0.0, 0.0)
     if not isfinite(total) or total <= 0.0:
         return (0.0, 0.0)
-    major = snap_to_grid(total * INV_PHI, grid_unit)
-    minor = max(0.0, snap_to_grid(total - major, grid_unit))
+    unit = _check_positive(grid_unit, "grid_unit")
+    major = snap_to_grid(float(total) * INV_PHI, unit)
+    minor = max(0.0, snap_to_grid(float(total) - major, unit))
     return (major, minor)
 
 
@@ -64,22 +96,20 @@ def golden_rect(
     short_side: float, *, landscape: bool = True, grid_unit: float = 4.0
 ) -> tuple[float, float]:
     """Compute a golden-ratio (width, height) pair from the shorter edge."""
-    long_side = snap_to_grid(short_side * PHI, grid_unit)
-    short_snapped = snap_to_grid(short_side, grid_unit)
+    short = _check_non_negative(short_side, "short_side")
+    unit = _check_positive(grid_unit, "grid_unit")
+    long_side = snap_to_grid(short * PHI, unit)
+    short_snapped = snap_to_grid(short, unit)
     return (long_side, short_snapped) if landscape else (short_snapped, long_side)
 
 
 def modular_scale(base: float, step: int, ratio: float = 1.25) -> float:
     """Compute a typographic or spacing step using a harmonic ratio (Major Third 1.25)."""
-    return round(base * (ratio ** step), 1)
-
-
-def _check_non_negative(value: float, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise TypeError(f"{name} must be a finite non-negative number")
-    if not isfinite(float(value)) or value < 0:
-        raise ValueError(f"{name} must be a finite non-negative number")
-    return float(value)
+    base_val = _check_positive(base, "base")
+    if isinstance(step, bool) or not isinstance(step, int):
+        raise TypeError("step must be an integer")
+    ratio_val = _check_positive(ratio, "ratio")
+    return round(base_val * (ratio_val ** step), 1)
 
 
 def nested_radius(inner_radius: float, inset: float) -> float:
@@ -187,13 +217,19 @@ class LayoutRules:
     max_content_width_lg: float = 1200.0
     max_content_width_xl: float = 1440.0
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.density not in _DENSITY_FACTORS:
             raise ValueError(
                 "LayoutRules density must be compact, regular/default, or spacious/comfortable"
             )
-        if self.grid_unit <= 0:
-            raise ValueError("LayoutRules grid_unit must be positive")
+        _check_positive(self.grid_unit, "LayoutRules.grid_unit")
+        if not (
+            self.compact_max_width
+            < self.medium_max_width
+            < self.expanded_min_width
+            < self.extra_large_min_width
+        ):
+            raise ValueError("LayoutRules breakpoints must be strictly ascending")
 
     @property
     def density_factor(self) -> float:
@@ -201,22 +237,31 @@ class LayoutRules:
 
     def space(self, units: float) -> float:
         """Return spacing units scaled by density, snapped to the grid."""
+        if isinstance(units, bool) or not isinstance(units, (int, float)):
+            return 0.0
         if not isfinite(units) or units <= 0:
             return 0.0
-        return snap_to_grid(units * self.grid_unit * self.density_factor, self.grid_unit)
+        return snap_to_grid(float(units) * self.grid_unit * self.density_factor, self.grid_unit)
 
     def control_height(self, size: str = "medium") -> float:
         """Return the canonical visual control height; density affects spacing only."""
-        return {
+        heights = {
             "small": self.control_height_sm,
             "medium": self.control_height_md,
             "large": self.control_height_lg,
-        }.get(size, self.control_height_md)
+        }
+        try:
+            return heights[size]
+        except KeyError:
+            raise ValueError(
+                f"unknown control size {size!r}; expected one of {sorted(heights)}"
+            ) from None
 
     def hit_target(self, visual_size: float, *, touch: bool = False) -> float:
         """Ensure interactive hit-box meets pointer or touch accessibility bounds."""
+        size = _check_non_negative(visual_size, "visual_size")
         floor_ = self.min_touch_target if touch else self.min_pointer_target
-        return max(visual_size, floor_)
+        return max(size, floor_)
 
     def icon_button_target(self) -> float:
         """Icon-only controls always get the full touch target; the icon stays centered."""
@@ -246,25 +291,23 @@ class LayoutRules:
 
     def window_size_class(self, width: float) -> str:
         """Classify viewport width into 'compact', 'medium', or 'expanded'."""
-        if not isfinite(width) or width < 0:
-            raise ValueError("width must be a finite non-negative number")
-        if width < self.compact_max_width:
+        w = _check_non_negative(width, "width")
+        if w < self.compact_max_width:
             return "compact"
-        if width < self.medium_max_width:
+        if w < self.medium_max_width:
             return "medium"
         return "expanded"
 
     def breakpoint(self, width: float) -> str:
         """Classify viewport width into the token breakpoints: xs, sm, md, lg, xl."""
-        if not isfinite(width) or width < 0:
-            raise ValueError("width must be a finite non-negative number")
-        if width < self.compact_max_width:
+        w = _check_non_negative(width, "width")
+        if w < self.compact_max_width:
             return "xs"
-        if width < self.medium_max_width:
+        if w < self.medium_max_width:
             return "sm"
-        if width < self.expanded_min_width:
+        if w < self.expanded_min_width:
             return "md"
-        if width < self.extra_large_min_width:
+        if w < self.extra_large_min_width:
             return "lg"
         return "xl"
 
@@ -279,12 +322,13 @@ class LayoutRules:
 
     def split_panes(self, container_width: float) -> tuple[float, float]:
         """Return grid-snapped (primary, secondary) widths honoring minimum bounds."""
-        major, minor = golden_split(container_width, grid_unit=self.grid_unit)
+        width = _check_non_negative(container_width, "container_width")
+        major, minor = golden_split(width, grid_unit=self.grid_unit)
         if minor < self.sidebar_width:
             minor = snap_to_grid(
-                min(self.sidebar_width, container_width * 0.4), self.grid_unit
+                min(self.sidebar_width, width * 0.4), self.grid_unit
             )
-            major = max(0.0, snap_to_grid(container_width - minor, self.grid_unit))
+            major = max(0.0, snap_to_grid(width - minor, self.grid_unit))
         return major, minor
 
 

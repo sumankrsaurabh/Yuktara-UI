@@ -250,6 +250,19 @@ class FontResolver:
         self._font_cache[cache_key] = (font, typeface)
         return font
 
+    def glyph_widths(self, config: FontConfig, text: str):
+        """Return per-codepoint advances or None for backends without bulk metrics."""
+        widths = []
+        for run in self.resolve_runs(config, text):
+            font = self._skia_font(run.typeface, config.size)
+            if not hasattr(font, "textToGlyphs") or not hasattr(font, "getWidths"):
+                return None
+            glyphs = font.textToGlyphs(run.text)
+            if len(glyphs) != len(run.text):
+                return None
+            widths.extend(font.getWidths(glyphs))
+        return widths if len(widths) == len(text) else None
+
     def measure_text(self, config: FontConfig, text: str) -> float:
         """Measure a text string as the sum of its fallback-font runs."""
         if not text:

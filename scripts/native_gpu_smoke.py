@@ -9,7 +9,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from component import Label, column
+from components.containers import column
+from components.display import Label
 from compose.runtime import NativeRuntime
 from integrations import SDL3Window
 from rendering import RenderSize, SkiaRenderer

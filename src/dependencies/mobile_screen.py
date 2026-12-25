@@ -6,6 +6,7 @@ import runpy
 import sys
 
 import component as ui
+from components.text_input import EmailField, NumberField, SecureField, TextArea
 from compose.mobile import BindText, Increment
 from core.mobile import mobile_build
 
@@ -35,6 +36,8 @@ class ScreenCompiler:
             ids[id(node)] = index
             item = {"id": index}
             widget = self.widgets.get(id(node), (None, None))[1]
+            if type(widget) in (ui.Row, ui.Column):
+                widget = None
             if widget is None:
                 if node.kind not in ("row", "column") or node.on_click or node.paint_callback:
                     raise MobileBuildError(f"Unsupported custom mobile layout: {node.kind}")
@@ -55,7 +58,27 @@ class ScreenCompiler:
                             disabled=widget.disabled or widget.enabled is False or widget.on_click is None)
                 if widget.on_click is not None:
                     actions.append((item, widget.on_click, Increment))
-            elif type(widget) in (ui.TextField, ui.TextArea, ui.NumberField, ui.SecureField, ui.EmailField):
+            elif type(widget) is ui.ScrollField:
+                if widget.mode != "input":
+                    raise MobileBuildError("Mobile ScrollField requires input mode")
+                numeric = isinstance(widget.value, (int, float)) and not isinstance(widget.value, bool)
+                item.update(
+                    kind="input",
+                    label=widget.label or "",
+                    value=str(widget.value),
+                    placeholder="",
+                    secure=False,
+                    multiline=False,
+                    readonly=False,
+                    limit=None,
+                    email=False,
+                    numeric=numeric,
+                    decimal=isinstance(widget.value, float),
+                    signed=widget.minimum is None or widget.minimum < 0,
+                )
+            elif type(widget) in (
+                ui.TextField, ui.OutlinedTextField, TextArea, NumberField, SecureField, EmailField
+            ):
                 if widget.on_submit:
                     raise MobileBuildError(f"{name}: on_submit requires a runtime callback")
                 if widget.password and (widget.value or widget.on_change):
@@ -63,8 +86,8 @@ class ScreenCompiler:
                 item.update(kind="input", label=widget.label or "", value=widget.value,
                             placeholder=widget.placeholder, secure=widget.password,
                             multiline=widget.multiline, readonly=widget.read_only,
-                            limit=widget.max_length, email=isinstance(widget, ui.EmailField),
-                            numeric=isinstance(widget, ui.NumberField),
+                            limit=widget.max_length, email=isinstance(widget, EmailField),
+                            numeric=isinstance(widget, NumberField),
                             decimal=getattr(widget, "decimal", False),
                             signed=getattr(widget, "allow_negative", False))
                 if widget.on_change is not None:

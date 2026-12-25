@@ -7,16 +7,19 @@ ZWJ emoji and regional-indicator flags.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from bisect import bisect_right
 from collections import OrderedDict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from math import isfinite
-from typing import Any, Mapping, Sequence
+from operator import attrgetter
+from typing import Any
 import unicodedata
 
+from backends.fonts import FontMetrics, FontResolver
 from core.typography import FontConfig
-from backends.fonts import FontResolver, FontMetrics
-from .shaping import HarfBuzzShaper, ShapedGlyphRun
 from .linebreak import can_break_between, is_nonbreaking_boundary
+from .shaping import HarfBuzzShaper, ShapedGlyphRun
 
 
 def _is_variation_selector(codepoint: int) -> bool:
@@ -54,7 +57,11 @@ def grapheme_spans(text: str) -> tuple[tuple[int, int], ...]:
         index += 1
         if _is_regional_indicator(first):
             regional_run += 1
-            if regional_run % 2 == 1 and index < len(text) and _is_regional_indicator(ord(text[index])):
+            if (
+                regional_run % 2 == 1
+                and index < len(text)
+                and _is_regional_indicator(ord(text[index]))
+            ):
                 index += 1
         else:
             regional_run = 0
@@ -75,9 +82,11 @@ def grapheme_spans(text: str) -> tuple[tuple[int, int], ...]:
                 index += 2
                 while index < len(text):
                     next_cp = ord(text[index])
-                    if (unicodedata.category(text[index]).startswith("M")
-                            or _is_variation_selector(next_cp)
-                            or _is_emoji_modifier(next_cp)):
+                    if (
+                        unicodedata.category(text[index]).startswith("M")
+                        or _is_variation_selector(next_cp)
+                        or _is_emoji_modifier(next_cp)
+                    ):
                         index += 1
                     else:
                         break
@@ -118,6 +127,7 @@ def normalize_grapheme_boundary(text: str, offset: int, *, forward: bool = False
 @dataclass(frozen=True, slots=True)
 class TextStyleSpan:
     """A non-overlapping styled source range in a paragraph."""
+
     start: int
     end: int
     font_family: str | None = None
@@ -127,16 +137,34 @@ class TextStyleSpan:
     underline: bool = False
     background: object | None = None
     italic: bool = False
-    italic: bool = False
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.start, bool)
+            or isinstance(self.end, bool)
+            or not isinstance(self.start, int)
+            or not isinstance(self.end, int)
+        ):
+            raise TypeError("TextStyleSpan start and end must be ints")
         if self.start < 0 or self.end <= self.start:
             raise ValueError("TextStyleSpan requires start >= 0 and end > start")
-        if self.font_family is not None and not self.font_family:
+        if self.font_family is not None and (
+            not isinstance(self.font_family, str) or not self.font_family
+        ):
             raise ValueError("font_family must be non-empty when provided")
-        if self.font_size is not None and (not isfinite(float(self.font_size)) or self.font_size <= 0):
+        if self.font_size is not None and (
+            isinstance(self.font_size, bool)
+            or not isinstance(self.font_size, (int, float))
+            or not isfinite(float(self.font_size))
+            or self.font_size <= 0
+        ):
             raise ValueError("font_size must be finite and positive")
-        if self.font_weight is not None and self.font_weight not in {"normal", "medium", "semibold", "bold"}:
+        if self.font_weight is not None and self.font_weight not in {
+            "normal",
+            "medium",
+            "semibold",
+            "bold",
+        }:
             raise ValueError("unsupported font_weight")
         if not isinstance(self.underline, bool) or not isinstance(self.italic, bool):
             raise TypeError("underline and italic must be bool values")
@@ -145,6 +173,7 @@ class TextStyleSpan:
 @dataclass(frozen=True, slots=True)
 class TextPaintRun:
     """One visual, styled run ready for native painting."""
+
     text: str
     start: int
     end: int
@@ -176,13 +205,28 @@ class ParagraphStyle:
     def __post_init__(self) -> None:
         if self.alignment not in {"inherit", "start", "center", "end"}:
             raise ValueError("Paragraph alignment must be inherit, start, center or end")
-        numeric = ("left_indent", "right_indent", "first_line_indent",
-                   "space_before", "space_after", "line_spacing", "marker_indent")
+        numeric = (
+            "left_indent",
+            "right_indent",
+            "first_line_indent",
+            "space_before",
+            "space_after",
+            "line_spacing",
+            "marker_indent",
+        )
         for name in numeric:
-            value = float(getattr(self, name))
+            raw = getattr(self, name)
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                raise TypeError(f"{name} must be a finite non-negative number")
+            value = float(raw)
             if not isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and non-negative")
-        if self.line_height is not None and (not isfinite(float(self.line_height)) or self.line_height <= 0):
+        if self.line_height is not None and (
+            isinstance(self.line_height, bool)
+            or not isinstance(self.line_height, (int, float))
+            or not isfinite(float(self.line_height))
+            or self.line_height <= 0
+        ):
             raise ValueError("line_height must be finite and positive")
         if self.marker is not None and (not isinstance(self.marker, str) or not self.marker):
             raise ValueError("marker must be a non-empty string or None")
@@ -197,6 +241,7 @@ class ParagraphStyle:
 @dataclass(frozen=True, slots=True)
 class TextParagraph:
     """Paragraph source range, line range and computed vertical geometry."""
+
     text: str
     start: int
     end: int
@@ -210,6 +255,7 @@ class TextParagraph:
 @dataclass(frozen=True, slots=True)
 class TextCluster:
     """One grapheme/shaping cluster positioned in visual line order."""
+
     start: int
     end: int
     x: float
@@ -288,9 +334,14 @@ class TextLayout:
         line_index = min(
             range(len(self.lines)),
             key=lambda index: (
-                0.0 if self.lines[index].top <= y <= self.lines[index].top + max(1.0, self.lines[index].height)
-                else min(abs(y - self.lines[index].top),
-                         abs(y - (self.lines[index].top + self.lines[index].height)))
+                0.0
+                if self.lines[index].top
+                <= y
+                <= self.lines[index].top + max(1.0, self.lines[index].height)
+                else min(
+                    abs(y - self.lines[index].top),
+                    abs(y - (self.lines[index].top + self.lines[index].height)),
+                )
             ),
         )
         line = self.lines[line_index]
@@ -309,7 +360,9 @@ class TextLayout:
         last = line.clusters[-1]
         return last.start if last.rtl else last.end
 
-    def selection_rects(self, start: int, end: int) -> tuple[tuple[float, float, float, float], ...]:
+    def selection_rects(
+        self, start: int, end: int
+    ) -> tuple[tuple[float, float, float, float], ...]:
         """Return local (x, y, width, height) rectangles for selected clusters."""
         left, right = sorted((max(0, int(start)), max(0, int(end))))
         if left == right:
@@ -331,22 +384,32 @@ class TextLayout:
                 else:
                     intervals.append([start_x, end_x])
             for x0, x1 in intervals:
-                result.append((x0, line.top, max(0.0, x1 - x0),
-                               line.height or self.line_height))
+                result.append(
+                    (x0, line.top, max(0.0, x1 - x0), line.height or self.line_height)
+                )
         return tuple(result)
 
 
 class TextMeasurer(FontMetrics):
     """Measure text using the supplied typeface metrics and cluster-aware geometry."""
 
-    def __init__(self, font_module: Any = None, font_resolver: FontResolver | None = None,
-                 *, shaper: HarfBuzzShaper | None = None, base_direction: str = "auto",
-                 font_configs: Mapping[str, FontConfig] | None = None,
-                 line_break_provider=None, max_cached_layouts: int = 1024):
+    def __init__(
+        self,
+        font_module: Any = None,
+        font_resolver: FontResolver | None = None,
+        *,
+        shaper: HarfBuzzShaper | None = None,
+        base_direction: str = "auto",
+        font_configs: Mapping[str, FontConfig] | None = None,
+        line_break_provider=None,
+        max_cached_layouts: int = 1024,
+    ) -> None:
         if base_direction not in {"auto", "ltr", "rtl"}:
             raise ValueError("base_direction must be 'auto', 'ltr' or 'rtl'")
         if font_configs is not None and not isinstance(font_configs, Mapping):
-            raise TypeError("font_configs must be a mapping of family names to FontConfig values")
+            raise TypeError(
+                "font_configs must be a mapping of family names to FontConfig values"
+            )
         normalized_configs = {}
         for family, config in (font_configs or {}).items():
             if not isinstance(family, str) or not family:
@@ -360,9 +423,11 @@ class TextMeasurer(FontMetrics):
         self._base_direction = base_direction
         self._font_configs = normalized_configs
         self._font_cache: dict[tuple[Any, float], Any] = {}
-        if (isinstance(max_cached_layouts, bool)
-                or not isinstance(max_cached_layouts, int)
-                or max_cached_layouts < 0):
+        if (
+            isinstance(max_cached_layouts, bool)
+            or not isinstance(max_cached_layouts, int)
+            or max_cached_layouts < 0
+        ):
             raise ValueError("max_cached_layouts must be a non-negative integer")
         self._max_cached_layouts = max_cached_layouts
         self._layout_cache: OrderedDict[tuple[Any, ...], TextLayout] = OrderedDict()
@@ -402,48 +467,92 @@ class TextMeasurer(FontMetrics):
         return spans
 
     @staticmethod
-    def _normalize_paragraph_styles(text: str, paragraph_styles) -> tuple[ParagraphStyle, ...]:
+    def _normalize_paragraph_styles(
+        text: str, paragraph_styles
+    ) -> tuple[ParagraphStyle, ...]:
         styles = tuple(paragraph_styles or ())
         paragraph_count = text.count("\n") + 1
         if len(styles) > paragraph_count:
-            raise ValueError("paragraph_styles cannot contain more entries than the paragraph count")
+            raise ValueError(
+                "paragraph_styles cannot contain more entries than the paragraph count"
+            )
         if any(not isinstance(style, ParagraphStyle) for style in styles):
             raise TypeError("paragraph_styles entries must be ParagraphStyle instances")
         return styles
 
-    def _segments(self, text: str, source_start: int, config: FontConfig,
-                  style_spans: tuple[TextStyleSpan, ...]):
+    def _segments(
+        self,
+        text: str,
+        source_start: int,
+        config: FontConfig,
+        style_spans: tuple[TextStyleSpan, ...],
+    ):
         """Yield text, source offset, font, foreground, underline and background."""
         source_end = source_start + len(text)
         cursor = source_start
-        relevant = [span for span in style_spans
-                    if span.end > source_start and span.start < source_end]
-        for span in relevant:
+        first = bisect_right(style_spans, source_start, key=attrgetter("end"))
+        for i in range(first, len(style_spans)):
+            span = style_spans[i]
+            if span.start >= source_end:
+                break
             start = max(source_start, span.start)
             end = min(source_end, span.end)
             if cursor < start:
-                yield text[cursor - source_start:start - source_start], cursor, config, None, False, None
+                yield (
+                    text[cursor - source_start : start - source_start],
+                    cursor,
+                    config,
+                    None,
+                    False,
+                    None,
+                )
             family = span.font_family or config.family
             template = self._font_configs.get(family)
-            base_config = template if template is not None else (
-                config if family == config.family else replace(config, family=family, font_path=None)
+            base_config = (
+                template
+                if template is not None
+                else (
+                    config
+                    if family == config.family
+                    else replace(config, family=family, font_path=None)
+                )
             )
             effective = replace(
-                base_config, family=family,
+                base_config,
+                family=family,
                 size=float(span.font_size or base_config.size),
                 weight=span.font_weight or base_config.weight,
                 italic=span.italic or base_config.italic,
             )
-            yield text[start - source_start:end - source_start], start, effective, span.color, span.underline, span.background
+            yield (
+                text[start - source_start : end - source_start],
+                start,
+                effective,
+                span.color,
+                span.underline,
+                span.background,
+            )
             cursor = end
         if cursor < source_end:
-            yield text[cursor - source_start:], cursor, config, None, False, None
+            yield text[cursor - source_start :], cursor, config, None, False, None
 
-    def _measure_range(self, text: str, source_start: int, config: FontConfig,
-                       style_spans: tuple[TextStyleSpan, ...], shape_cache: dict):
+    def _measure_range(
+        self,
+        text: str,
+        source_start: int,
+        config: FontConfig,
+        style_spans: tuple[TextStyleSpan, ...],
+        shape_cache: dict,
+    ) -> float:
         width = 0.0
-        for segment, offset, segment_config, _color, _underline, _background in self._segments(
-                text, source_start, config, style_spans):
+        for (
+            segment,
+            _offset,
+            segment_config,
+            _color,
+            _underline,
+            _background,
+        ) in self._segments(text, source_start, config, style_spans):
             if not segment:
                 continue
             key = (segment, segment_config)
@@ -452,7 +561,9 @@ class TextMeasurer(FontMetrics):
                 shaped = shape_cache.get(key)
                 if shaped is None:
                     shaped = self._shaper.shape(
-                        segment, segment_config, self._resolver,
+                        segment,
+                        segment_config,
+                        self._resolver,
                         base_direction=self._base_direction,
                     )
                     shape_cache[key] = shaped
@@ -466,18 +577,27 @@ class TextMeasurer(FontMetrics):
 
     def _break_after(self, left: str, right: str | None = None) -> bool:
         if right is None:
-            return left.isspace() or left.endswith(("\u200b", "\u00ad", "-", "‐", "‑", "–", "/", "\\"))
+            return left.isspace() or left.endswith(
+                ("\u200b", "\u00ad", "-", "‐", "‑", "–", "/", "\\")
+            )
         if self._line_break_provider is not None:
             return bool(self._line_break_provider(left, right))
         return can_break_between(left, right)
 
-    def _wrap_paragraph(self, text: str, source_start: int, max_width: float | None,
-                        measure, *, first_line_indent: float = 0.0):
+    def _wrap_paragraph(
+        self,
+        text: str,
+        source_start: int,
+        max_width: float | None,
+        measure,
+        *,
+        first_line_indent: float = 0.0,
+    ):
         if text == "":
             return [("", source_start, source_start)]
-        spans = grapheme_spans(text)
         if max_width is None or not isfinite(max_width):
             return [(text, source_start, source_start + len(text))]
+        spans = grapheme_spans(text)
         if max_width <= 0:
             return [(text[a:b], source_start + a, source_start + b) for a, b in spans]
         lines = []
@@ -490,75 +610,137 @@ class TextMeasurer(FontMetrics):
             end_char = spans[cursor][1]
             candidate = text[start_char:end_char]
             candidate_width = measure(candidate, source_start + start_char)
-            line_limit = max(0.0, max_width - (first_line_indent if emitted_lines == 0 else 0.0))
+            line_limit = max(
+                0.0, max_width - (first_line_indent if emitted_lines == 0 else 0.0)
+            )
             if cursor > line_start and candidate_width > line_limit:
-                if (last_break is None and cursor < len(spans)
-                        and is_nonbreaking_boundary(
-                            text[spans[cursor - 1][0]:spans[cursor - 1][1]],
-                            text[spans[cursor][0]:spans[cursor][1]],
-                        )):
+                if (
+                    last_break is None
+                    and cursor < len(spans)
+                    and is_nonbreaking_boundary(
+                        text[spans[cursor - 1][0] : spans[cursor - 1][1]],
+                        text[spans[cursor][0] : spans[cursor][1]],
+                    )
+                ):
                     cursor += 1
                     if cursor < len(spans):
-                        left = text[spans[cursor - 1][0]:spans[cursor - 1][1]]
-                        right = text[spans[cursor][0]:spans[cursor][1]]
+                        left = text[spans[cursor - 1][0] : spans[cursor - 1][1]]
+                        right = text[spans[cursor][0] : spans[cursor][1]]
                         if self._break_after(left, right):
                             last_break = cursor
                     continue
-                split = last_break if last_break is not None and last_break > line_start else cursor
+                split = (
+                    last_break
+                    if last_break is not None and last_break > line_start
+                    else cursor
+                )
                 emit_start = spans[line_start][0]
                 emit_end = spans[split - 1][1]
-                while split > line_start and text[spans[split - 1][0]:spans[split - 1][1]].isspace():
+                while (
+                    split > line_start
+                    and text[spans[split - 1][0] : spans[split - 1][1]].isspace()
+                ):
                     emit_end = spans[split - 1][0]
                     split -= 1
                 if split == line_start:
-                    split = last_break if last_break is not None and last_break > line_start else cursor
+                    split = (
+                        last_break
+                        if last_break is not None and last_break > line_start
+                        else cursor
+                    )
                     emit_end = spans[split - 1][1]
-                lines.append((text[emit_start:emit_end], source_start + emit_start,
-                              source_start + emit_end))
+                lines.append(
+                    (
+                        text[emit_start:emit_end],
+                        source_start + emit_start,
+                        source_start + emit_end,
+                    )
+                )
                 emitted_lines += 1
                 line_start = split
-                while line_start < len(spans) and text[spans[line_start][0]:spans[line_start][1]].isspace():
+                while (
+                    line_start < len(spans)
+                    and text[spans[line_start][0] : spans[line_start][1]].isspace()
+                ):
                     line_start += 1
                 cursor = line_start
                 last_break = None
                 continue
             cursor += 1
             if cursor < len(spans):
-                left = text[spans[cursor - 1][0]:spans[cursor - 1][1]]
-                right = text[spans[cursor][0]:spans[cursor][1]]
+                left = text[spans[cursor - 1][0] : spans[cursor - 1][1]]
+                right = text[spans[cursor][0] : spans[cursor][1]]
                 if self._break_after(left, right):
                     last_break = cursor
         if line_start < len(spans):
             start_char = spans[line_start][0]
             end_char = spans[-1][1]
-            lines.append((text[start_char:end_char], source_start + start_char,
-                          source_start + end_char))
+            lines.append(
+                (
+                    text[start_char:end_char],
+                    source_start + start_char,
+                    source_start + end_char,
+                )
+            )
         return lines or [("", source_start, source_start)]
 
-    def measure(self, text: str, config: FontConfig | None = None, *,
-                max_width: float | None = None, wrap: bool = True,
-                line_height: float | None = None, max_lines: int | None = None,
-                style_spans=(), paragraph_styles: Sequence[ParagraphStyle] = (),
-                letter_spacing: float = 0.0) -> TextLayout:
+    def measure(
+        self,
+        text: str,
+        config: FontConfig | None = None,
+        *,
+        max_width: float | None = None,
+        wrap: bool = True,
+        line_height: float | None = None,
+        max_lines: int | None = None,
+        style_spans=(),
+        paragraph_styles: Sequence[ParagraphStyle] = (),
+        letter_spacing: float = 0.0,
+    ) -> TextLayout:
         if not isinstance(text, str):
             raise TypeError("text must be a string")
         config = config or FontConfig()
-        if max_width is not None and (not isfinite(max_width) or max_width < 0):
+        if max_width is not None and (
+            isinstance(max_width, bool)
+            or not isinstance(max_width, (int, float))
+            or not isfinite(max_width)
+            or max_width < 0
+        ):
             raise ValueError("max_width must be finite and non-negative")
-        if line_height is not None and (not isfinite(line_height) or line_height <= 0):
+        if line_height is not None and (
+            isinstance(line_height, bool)
+            or not isinstance(line_height, (int, float))
+            or not isfinite(line_height)
+            or line_height <= 0
+        ):
             raise ValueError("line_height must be finite and positive")
-        if max_lines is not None and max_lines < 1:
-            raise ValueError("max_lines must be at least 1")
-        if (isinstance(letter_spacing, bool)
-                or not isinstance(letter_spacing, (int, float))
-                or not isfinite(letter_spacing)):
+        if max_lines is not None and (
+            isinstance(max_lines, bool)
+            or not isinstance(max_lines, int)
+            or max_lines < 1
+        ):
+            raise ValueError("max_lines must be an integer >= 1")
+        if (
+            isinstance(letter_spacing, bool)
+            or not isinstance(letter_spacing, (int, float))
+            or not isfinite(letter_spacing)
+        ):
             raise ValueError("letter_spacing must be a finite number")
         letter_spacing = float(letter_spacing)
         normalized_spans = self._normalize_style_spans(text, style_spans)
-        normalized_paragraph_styles = self._normalize_paragraph_styles(text, paragraph_styles)
+        normalized_paragraph_styles = self._normalize_paragraph_styles(
+            text, paragraph_styles
+        )
         cache_key = (
-            text, config, max_width, bool(wrap), line_height, max_lines,
-            normalized_spans, normalized_paragraph_styles, letter_spacing,
+            text,
+            config,
+            max_width,
+            bool(wrap),
+            line_height,
+            max_lines,
+            normalized_spans,
+            normalized_paragraph_styles,
+            letter_spacing,
             self._base_direction,
         )
         try:
@@ -575,11 +757,18 @@ class TextMeasurer(FontMetrics):
         for span in normalized_spans:
             family = span.font_family or config.family
             template = self._font_configs.get(family)
-            base_config = template if template is not None else (
-                config if family == config.family else replace(config, family=family, font_path=None)
+            base_config = (
+                template
+                if template is not None
+                else (
+                    config
+                    if family == config.family
+                    else replace(config, family=family, font_path=None)
+                )
             )
             effective = replace(
-                base_config, family=family,
+                base_config,
+                family=family,
                 size=float(span.font_size or base_config.size),
                 weight=span.font_weight or base_config.weight,
                 italic=span.italic or base_config.italic,
@@ -593,9 +782,13 @@ class TextMeasurer(FontMetrics):
         shaped_cache: dict[Any, Any] = {}
 
         def measure(value: str, source_offset: int) -> float:
-            spacing_count = max(0, len(grapheme_spans(value)) - 1)
+            spacing_count = (
+                max(0, len(grapheme_spans(value)) - 1) if letter_spacing else 0
+            )
             return (
-                self._measure_range(value, source_offset, config, normalized_spans, shaped_cache)
+                self._measure_range(
+                    value, source_offset, config, normalized_spans, shaped_cache
+                )
                 + spacing_count * letter_spacing
             )
 
@@ -610,19 +803,59 @@ class TextMeasurer(FontMetrics):
         lines = []
         paragraph_layouts = []
         cursor_y = 0.0
-        for paragraph_index, (paragraph_text, paragraph_start, paragraph_end) in enumerate(paragraphs):
-            style = (normalized_paragraph_styles[paragraph_index]
-                     if paragraph_index < len(normalized_paragraph_styles)
-                     else ParagraphStyle())
+        for paragraph_index, (
+            paragraph_text,
+            paragraph_start,
+            paragraph_end,
+        ) in enumerate(paragraphs):
+            style = (
+                normalized_paragraph_styles[paragraph_index]
+                if paragraph_index < len(normalized_paragraph_styles)
+                else ParagraphStyle()
+            )
             first_line_index = len(lines)
             cursor_y += style.space_before
             paragraph_top = cursor_y
             left_indent = style.effective_left_indent
-            available_width = (None if max_width is None else
-                               max(0.0, max_width - left_indent - style.right_indent))
-            if wrap:
+            available_width = (
+                None
+                if max_width is None
+                else max(0.0, max_width - left_indent - style.right_indent)
+            )
+            advances = None
+            if (
+                wrap
+                and max_width is not None
+                and len(paragraph_text) >= 8
+                and self._shaper is None
+                and not letter_spacing
+                and type(self._resolver) is FontResolver
+            ):
+                advances = [0.0]
+                for segment, _, cfg, *_ in self._segments(
+                    paragraph_text, paragraph_start, config, normalized_spans
+                ):
+                    widths = self._resolver.glyph_widths(cfg, segment)
+                    if widths is None:
+                        advances = None
+                        break
+                    for width in widths:
+                        advances.append(advances[-1] + width)
+
+            def line_width(value, offset):
+                if advances is None:
+                    return measure(value, offset)
+                i = offset - paragraph_start
+                return advances[i + len(value)] - advances[i]
+
+            if advances and advances[-1] <= available_width - style.first_line_indent:
+                raw_lines = [(paragraph_text, paragraph_start, paragraph_end)]
+            elif wrap:
                 raw_lines = self._wrap_paragraph(
-                    paragraph_text, paragraph_start, available_width, measure,
+                    paragraph_text,
+                    paragraph_start,
+                    available_width,
+                    line_width,
                     first_line_indent=style.first_line_indent,
                 )
             else:
@@ -630,7 +863,9 @@ class TextMeasurer(FontMetrics):
             paragraph_line_height = style.line_height or actual_line_height
             effective_line_height = paragraph_line_height + style.line_spacing
             half_leading = max(0.0, (paragraph_line_height - (ascent + descent)) / 2.0)
-            for local_line_index, (line_text, line_start, line_end) in enumerate(raw_lines):
+            for local_line_index, (line_text, line_start, line_end) in enumerate(
+                raw_lines
+            ):
                 clusters: list[TextCluster] = []
                 paint_runs: list[TextPaintRun] = []
                 x_offset = 0.0
@@ -639,8 +874,14 @@ class TextMeasurer(FontMetrics):
                     and HarfBuzzShaper._base_direction(line_text) == "rtl"
                 )
                 line_glyph_runs: list[ShapedGlyphRun] = []
-                for segment, segment_start, segment_config, segment_color, underline, background in self._segments(
-                        line_text, line_start, config, normalized_spans):
+                for (
+                    segment,
+                    segment_start,
+                    segment_config,
+                    segment_color,
+                    underline,
+                    background,
+                ) in self._segments(line_text, line_start, config, normalized_spans):
                     if not segment:
                         continue
                     shaped = None
@@ -649,67 +890,128 @@ class TextMeasurer(FontMetrics):
                         shaped = shaped_cache.get(key)
                         if shaped is None:
                             shaped = self._shaper.shape(
-                                segment, segment_config, self._resolver,
+                                segment,
+                                segment_config,
+                                self._resolver,
                                 base_direction=self._base_direction,
                             )
                             shaped_cache[key] = shaped
                     if shaped is not None:
-                        segment_clusters = tuple(TextCluster(
-                            item.start + segment_start,
-                            item.end + segment_start,
-                            item.x + x_offset, item.width, item.rtl,
-                        ) for item in shaped.clusters)
-                        segment_glyphs = tuple(replace(
-                            run,
-                            start=run.start + segment_start,
-                            end=run.end + segment_start,
-                            positions=tuple((x + x_offset, y) for x, y in run.positions),
-                            clusters=tuple(replace(
-                                item, start=item.start + segment_start,
-                                end=item.end + segment_start, x=item.x + x_offset,
-                            ) for item in run.clusters),
-                        ) for run in shaped.runs)
+                        segment_clusters = tuple(
+                            TextCluster(
+                                item.start + segment_start,
+                                item.end + segment_start,
+                                item.x + x_offset,
+                                item.width,
+                                item.rtl,
+                            )
+                            for item in shaped.clusters
+                        )
+                        segment_glyphs = tuple(
+                            replace(
+                                run,
+                                start=run.start + segment_start,
+                                end=run.end + segment_start,
+                                positions=tuple((x + x_offset, y) for x, y in run.positions),
+                                clusters=tuple(
+                                    replace(
+                                        item,
+                                        start=item.start + segment_start,
+                                        end=item.end + segment_start,
+                                        x=item.x + x_offset,
+                                    )
+                                    for item in run.clusters
+                                ),
+                            )
+                            for run in shaped.runs
+                        )
                         segment_width = float(shaped.width)
                         clusters.extend(segment_clusters)
                         line_glyph_runs.extend(segment_glyphs)
-                        paint_runs.append(TextPaintRun(
-                            segment, segment_start, segment_start + len(segment),
-                            x_offset, segment_width, segment_color, segment_config,
-                            segment_glyphs, underline, background,
-                        ))
+                        paint_runs.append(
+                            TextPaintRun(
+                                segment,
+                                segment_start,
+                                segment_start + len(segment),
+                                x_offset,
+                                segment_width,
+                                segment_color,
+                                segment_config,
+                                segment_glyphs,
+                                underline,
+                                background,
+                            )
+                        )
                     else:
                         segment_spans = grapheme_spans(segment)
                         segment_clusters = []
                         custom_measure = getattr(self._resolver, "measure_text", None)
-                        if callable(custom_measure):
+                        if advances is not None:
+                            base = segment_start - paragraph_start
+                            for local_start, local_end in segment_spans:
+                                left = advances[base + local_start]
+                                right = advances[base + local_end]
+                                segment_clusters.append(
+                                    TextCluster(
+                                        segment_start + local_start,
+                                        segment_start + local_end,
+                                        x_offset + left - advances[base],
+                                        right - left,
+                                    )
+                                )
+                            segment_width = (
+                                advances[base + len(segment)] - advances[base]
+                            )
+                        elif callable(custom_measure):
                             previous_advance = 0.0
                             for local_start, local_end in segment_spans:
-                                piece_width = float(custom_measure(segment_config, segment[:local_end]))
+                                piece_width = float(
+                                    custom_measure(segment_config, segment[:local_end])
+                                )
                                 cluster_width = max(0.0, piece_width - previous_advance)
-                                segment_clusters.append(TextCluster(
-                                    segment_start + local_start, segment_start + local_end,
-                                    x_offset + previous_advance, cluster_width,
-                                ))
+                                segment_clusters.append(
+                                    TextCluster(
+                                        segment_start + local_start,
+                                        segment_start + local_end,
+                                        x_offset + previous_advance,
+                                        cluster_width,
+                                    )
+                                )
                                 previous_advance = piece_width
                             segment_width = float(custom_measure(segment_config, segment))
                         else:
                             seg_font = self._font(segment_config)
                             previous_advance = 0.0
                             for local_start, local_end in segment_spans:
-                                piece_width = float(seg_font.measureText(segment[:local_end]))
+                                piece_width = float(
+                                    seg_font.measureText(segment[:local_end])
+                                )
                                 cluster_width = max(0.0, piece_width - previous_advance)
-                                segment_clusters.append(TextCluster(
-                                    segment_start + local_start, segment_start + local_end,
-                                    x_offset + previous_advance, cluster_width,
-                                ))
+                                segment_clusters.append(
+                                    TextCluster(
+                                        segment_start + local_start,
+                                        segment_start + local_end,
+                                        x_offset + previous_advance,
+                                        cluster_width,
+                                    )
+                                )
                                 previous_advance = piece_width
                             segment_width = previous_advance if segment_spans else 0.0
                         clusters.extend(segment_clusters)
-                        paint_runs.append(TextPaintRun(
-                            segment, segment_start, segment_start + len(segment),
-                            x_offset, segment_width, segment_color, segment_config,
-                            (), underline, background,
-                        ))
+                        paint_runs.append(
+                            TextPaintRun(
+                                segment,
+                                segment_start,
+                                segment_start + len(segment),
+                                x_offset,
+                                segment_width,
+                                segment_color,
+                                segment_config,
+                                (),
+                                underline,
+                                background,
+                            )
+                        )
                     x_offset += segment_width
                 clusters.sort(key=lambda item: item.x)
                 if letter_spacing and len(clusters) > 1:
@@ -717,7 +1019,8 @@ class TextMeasurer(FontMetrics):
                         replace(
                             cluster,
                             x=cluster.x + cluster_index * letter_spacing,
-                            width=cluster.width + (
+                            width=cluster.width
+                            + (
                                 letter_spacing
                                 if cluster_index < len(clusters) - 1
                                 else 0.0
@@ -728,50 +1031,83 @@ class TextMeasurer(FontMetrics):
                     x_offset += (len(clusters) - 1) * letter_spacing
                 first_indent = style.first_line_indent if local_line_index == 0 else 0.0
                 line_offset = left_indent + first_indent
-                align_width = (None if available_width is None else
-                               max(0.0, available_width - first_indent))
+                align_width = (
+                    None
+                    if available_width is None
+                    else max(0.0, available_width - first_indent)
+                )
                 if align_width is not None:
                     if style.alignment == "center":
                         line_offset += max(0.0, (align_width - x_offset) / 2.0)
                     elif style.alignment == "end":
                         line_offset += max(0.0, align_width - x_offset)
                 line_top = cursor_y
-                line_index = len(lines)
                 is_last = local_line_index == len(raw_lines) - 1
-                lines.append(TextLine(
-                    line_text, x_offset, line_top + half_leading + ascent,
-                    line_start, line_end, tuple(clusters), tuple(line_glyph_runs), line_rtl,
-                    paragraph_index, is_last, tuple(paint_runs),
-                    line_top, effective_line_height, line_offset, style.alignment,
-                ))
+                lines.append(
+                    TextLine(
+                        line_text,
+                        x_offset,
+                        line_top + half_leading + ascent,
+                        line_start,
+                        line_end,
+                        tuple(clusters),
+                        tuple(line_glyph_runs),
+                        line_rtl,
+                        paragraph_index,
+                        is_last,
+                        tuple(paint_runs),
+                        line_top,
+                        effective_line_height,
+                        line_offset,
+                        style.alignment,
+                    )
+                )
                 cursor_y += effective_line_height
             paragraph_height = cursor_y - paragraph_top
-            paragraph_layouts.append(TextParagraph(
-                paragraph_text, paragraph_start, paragraph_end,
-                first_line_index, len(lines) - first_line_index,
-                paragraph_top, paragraph_height, style,
-            ))
+            paragraph_layouts.append(
+                TextParagraph(
+                    paragraph_text,
+                    paragraph_start,
+                    paragraph_end,
+                    first_line_index,
+                    len(lines) - first_line_index,
+                    paragraph_top,
+                    paragraph_height,
+                    style,
+                )
+            )
             cursor_y += style.space_after
         if max_lines is not None and len(lines) > max_lines:
             lines = lines[:max_lines]
             clipped = []
             for paragraph in paragraph_layouts:
-                count = max(0, min(paragraph.line_count, max_lines - paragraph.first_line))
+                count = max(
+                    0, min(paragraph.line_count, max_lines - paragraph.first_line)
+                )
                 if count:
                     last_line = lines[paragraph.first_line + count - 1]
-                    clipped.append(replace(
-                        paragraph, line_count=count,
-                        height=max(0.0, last_line.top + last_line.height - paragraph.top),
-                    ))
+                    clipped.append(
+                        replace(
+                            paragraph,
+                            line_count=count,
+                            height=max(
+                                0.0, last_line.top + last_line.height - paragraph.top
+                            ),
+                        )
+                    )
             paragraph_layouts = clipped
             if lines:
                 last_line = lines[-1]
                 cursor_y = last_line.top + last_line.height
         visible_widths = [line.x_offset + line.width for line in lines]
         result = TextLayout(
-            tuple(lines), max(visible_widths, default=0.0),
+            tuple(lines),
+            max(visible_widths, default=0.0),
             max(actual_line_height, cursor_y),
-            ascent, descent, leading, actual_line_height,
+            ascent,
+            descent,
+            leading,
+            actual_line_height,
             tuple(paragraph_layouts),
         )
         if cache_key is not None and self._max_cached_layouts > 0:
@@ -780,3 +1116,19 @@ class TextMeasurer(FontMetrics):
             while len(self._layout_cache) > self._max_cached_layouts:
                 self._layout_cache.popitem(last=False)
         return result
+
+
+__all__ = [
+    "ParagraphStyle",
+    "TextCluster",
+    "TextLayout",
+    "TextLine",
+    "TextMeasurer",
+    "TextPaintRun",
+    "TextParagraph",
+    "TextStyleSpan",
+    "grapheme_spans",
+    "next_grapheme_boundary",
+    "normalize_grapheme_boundary",
+    "previous_grapheme_boundary",
+]

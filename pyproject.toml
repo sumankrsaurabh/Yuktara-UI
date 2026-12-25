@@ -87,7 +87,7 @@ include = [
     "rendering*",
     "text*",
     "themes*",
-    "yuktara",
+    "yuktara*",
 ]
 namespaces = false
 

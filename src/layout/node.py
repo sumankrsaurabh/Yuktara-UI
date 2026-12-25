@@ -188,6 +188,7 @@ class LayoutNode:
     on_text_input: Optional[Callable] = None
     on_text_editing: Optional[Callable] = None
     on_text_layout: Optional[Callable] = field(default=None, repr=False)
+    text_layout_provider: Optional[Callable] = field(default=None, repr=False)
     custom_layout: object = field(default=None, repr=False)
     on_focus: Optional[Callable] = None
     on_blur: Optional[Callable] = None

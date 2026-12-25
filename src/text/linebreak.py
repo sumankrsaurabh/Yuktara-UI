@@ -10,7 +10,7 @@ line-break provider into :class:`TextMeasurer`.
 from __future__ import annotations
 
 import unicodedata
-from typing import Callable
+from collections.abc import Callable
 
 
 _NON_BREAKING = frozenset({"\u00a0", "\u202f", "\u2011", "\u2060", "\ufeff"})
@@ -57,11 +57,15 @@ def _is_numeric(cluster: str) -> bool:
 
 def is_nonbreaking_boundary(left: str, right: str) -> bool:
     """Whether emergency wrapping must preserve a glued Unicode pair."""
+    if not isinstance(left, str) or not isinstance(right, str):
+        raise TypeError("left and right must be strings")
     return any(char in _GLUED for char in left) or any(char in _GLUED for char in right)
 
 
 def can_break_between(left: str, right: str) -> bool:
     """Return whether a line may break between two grapheme clusters."""
+    if not isinstance(left, str) or not isinstance(right, str):
+        raise TypeError("left and right must be strings")
     if not left or not right:
         return False
     if is_nonbreaking_boundary(left, right):
@@ -103,14 +107,45 @@ def line_break_offsets(
     grapheme_spans: Callable[[str], tuple[tuple[int, int], ...]],
 ) -> tuple[int, ...]:
     """Return logical code-point offsets where a line break is permitted."""
+    if not isinstance(text, str):
+        raise TypeError("text must be a string")
+    if not callable(grapheme_spans):
+        raise TypeError("grapheme_spans must be callable")
     if not text:
         return ()
+
+    text_len = len(text)
     spans = grapheme_spans(text)
-    clusters = [text[start:end] for start, end in spans]
+    if not spans:
+        return (text_len,)
+
+    clusters: list[str] = []
+    prev_end = 0
+    for span in spans:
+        if not isinstance(span, tuple) or len(span) != 2:
+            raise TypeError("each grapheme span must be a (start, end) tuple")
+        start, end = span
+        if (
+            isinstance(start, bool)
+            or isinstance(end, bool)
+            or not isinstance(start, int)
+            or not isinstance(end, int)
+        ):
+            raise TypeError("grapheme span offsets must be ints")
+        if start < prev_end or end < start or end > text_len:
+            raise ValueError(
+                f"invalid grapheme span ({start}, {end}) for text length {text_len}"
+            )
+        clusters.append(text[start:end])
+        prev_end = end
+
     offsets = [
         spans[index][1]
         for index in range(len(clusters) - 1)
         if can_break_between(clusters[index], clusters[index + 1])
     ]
-    offsets.append(len(text))
+    offsets.append(text_len)
     return tuple(offsets)
+
+
+__all__ = ["can_break_between", "is_nonbreaking_boundary", "line_break_offsets"]

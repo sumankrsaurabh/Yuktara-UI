@@ -1,46 +1,28 @@
-"""Compose-style Activity and ViewModel lifecycle example."""
-from compose import (
-    Activity,
-    SavedStateHandle,
-    ViewModel,
-    composable,
-    mutable_state_of,
-    saved_state_view_model,
-)
-from compose.dsl import UI
+from compose import Activity, SavedStateHandle, composable, saved_state_view_model
+from yuktara.ui import Button, Column, Text
+from yuktara.ui.lifecycle import ViewModel
 
 
 class CounterViewModel(ViewModel):
-    def __init__(self, saved_state: SavedStateHandle) -> None:
+    def __init__(self, state: SavedStateHandle) -> None:
         super().__init__()
-        self.saved_state = saved_state
-        self.count = mutable_state_of(saved_state.get("count", 0))
-        self._count_subscription = self.count.subscribe(self._save_count)
+        self.count = state.mutable_state("count", 0)
 
-    def _save_count(self, new_value: int, _old_value: int) -> None:
-        self.saved_state["count"] = new_value
-
-    def on_cleared(self) -> None:
-        self._count_subscription.cancel()
+    def increment(self) -> None:
+        self.count.value += 1
 
 
 @composable
 def CounterScreen():
-    counter = saved_state_view_model(CounterViewModel)
+    vm = saved_state_view_model(CounterViewModel)
 
-    def increment_count(_event) -> None:
-        counter.count.update(lambda value: value + 1)
-
-    UI.Column(
-        UI.Text(f"Count: {counter.count.value}", role="headline"),
-        UI.Button("Increment", on_click=increment_count),
-        spacing=12,
-    )
+    with Column(spacing=12):
+        Text(f"Count: {vm.count.value}", role="headline")
+        Button("Increment", on_click=lambda _e: vm.increment())
 
 
 class CounterActivity(Activity):
-    def __init__(self) -> None:
-        super().__init__(title="Yuktara Counter")
+    title = "Yuktara Counter"
 
     def on_create(self) -> None:
         self.set_content(CounterScreen)

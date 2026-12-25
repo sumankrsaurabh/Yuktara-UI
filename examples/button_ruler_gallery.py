@@ -14,17 +14,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from component import (
-    Button,
-    FloatingActionButton,
-    IconButton,
-    SegmentedControl,
-    SplitButton,
-    Stepper,
-    Switch,
-    Text,
-    ToggleButton,
-)
+from component import Button, FloatingActionButton, IconButton, Switch, Text
+from components.button import SplitButton, ToggleButton
+from components.extended import Stepper
+from components.selection import SegmentedControl
 from compose.runtime import NativeRuntime
 from integrations import SDL3Window, renderer_frame
 from layout import Alignment, Insets, LayoutNode

@@ -11,6 +11,14 @@ from math import ceil, inf, isfinite
 from .geometry import Alignment, Constraints, MainAxisAlignment, Point, Rect, Size
 from .node import LayoutNode, LayoutResult
 
+_INTERACTIVE_ROLES = frozenset({
+    "button", "checkbox", "switch", "radio", "slider", "textbox",
+    "combobox", "tab", "radio-group", "radiogroup", "segment",
+    "menuitem", "link", "option", "listitem",
+})
+_INTERACTIVE_HANDLERS = ("on_click", "on_pointer_down", "on_key_down")
+_MAX_TEXT_CACHE_SIZE = 1024
+
 
 def _resolve_length(value, available: float) -> float | None:
     """Resolve a pixel or percentage length against a finite parent extent.
@@ -21,11 +29,22 @@ def _resolve_length(value, available: float) -> float | None:
     """
     if value is None:
         return None
+    if isinstance(value, bool):
+        raise TypeError("Length value cannot be a bool")
     if isinstance(value, str):
+        text = value.strip()
+        if not text.endswith("%"):
+            raise ValueError(f"Unsupported length string {value!r}; expected percentage ending in '%'")
         if not isfinite(available):
             return None
-        return float(value.strip()[:-1].strip()) * available / 100.0
-    return float(value)
+        percent = float(text[:-1].strip())
+        if not isfinite(percent):
+            raise ValueError(f"Percentage length must be finite, got {value!r}")
+        return percent * available / 100.0
+    result = float(value)
+    if not isfinite(result):
+        raise ValueError(f"Length value must be finite, got {value!r}")
+    return result
 
 
 def _clamp(value: float, minimum: float | None, maximum: float | None) -> float:
@@ -38,6 +57,13 @@ def _clamp(value: float, minimum: float | None, maximum: float | None) -> float:
 
 def _is_absolute(node: LayoutNode) -> bool:
     return node.position == "absolute"
+
+
+def _is_interactive(node: LayoutNode) -> bool:
+    role = (node.accessibility_role or "").lower()
+    return role in _INTERACTIVE_ROLES or any(
+        callable(getattr(node, name, None)) for name in _INTERACTIVE_HANDLERS
+    )
 
 
 class LayoutEngine:
@@ -61,8 +87,9 @@ class LayoutEngine:
         resolved_width = _resolve_length(node.width, constraints.max_width)
         resolved_height = _resolve_length(node.height, constraints.max_height)
         max_width = min(constraints.max_width, resolved_width) if resolved_width is not None else constraints.max_width
-        max_height = min(constraints.max_height,
-                         resolved_height) if resolved_height is not None else constraints.max_height
+        max_height = min(
+            constraints.max_height, resolved_height
+        ) if resolved_height is not None else constraints.max_height
 
         pad = node.padding
         content_constraints = Constraints(
@@ -145,20 +172,18 @@ class LayoutEngine:
 
     def _measure_text(self, node, constraints, resolved_width, resolved_height) -> Size:
         if self.text_measurer is None:
-            # Explicit line-height is a layout contract even when the optional
-            # Text measurer is unavailable (e.g. lightweight tests).
-            # Preserve intrinsic width while honoring the declared line box.
             content = Size(
                 node.intrinsic_size.width,
                 node.text_line_height or node.intrinsic_size.height,
             )
         else:
             from core.typography import FontConfig
+
             config_for = getattr(self.text_measurer, "config_for", None)
             font_config = (
                 config_for(node.font_family, node.font_size, node.font_weight)
-                if callable(config_for) else
-                FontConfig(family=node.font_family, size=node.font_size, weight=node.font_weight)
+                if callable(config_for)
+                else FontConfig(family=node.font_family, size=node.font_size, weight=node.font_weight)
             )
             text_max_width = constraints.max_width
             if resolved_width is not None:
@@ -173,7 +198,11 @@ class LayoutEngine:
             }
             if node.text_letter_spacing:
                 measure_options["letter_spacing"] = node.text_letter_spacing
-            if not node.text_style_spans and not node.text_paragraph_styles:
+            if node.text_layout_provider is not None:
+                layout = node.text_layout_provider(
+                    self.text_measurer, node.text or "", font_config, **measure_options
+                )
+            elif not node.text_style_spans and not node.text_paragraph_styles:
                 cache = getattr(self, "_text_layout_cache", None)
                 if cache is None:
                     cache = {}
@@ -186,7 +215,7 @@ class LayoutEngine:
                 layout = cache.get(t_key)
                 if layout is None:
                     layout = self.text_measurer.measure(node.text or "", font_config, **measure_options)
-                    if len(cache) > 1024:
+                    if len(cache) >= _MAX_TEXT_CACHE_SIZE:
                         cache.clear()
                     cache[t_key] = layout
             else:
@@ -212,12 +241,12 @@ class LayoutEngine:
                 elif caret_x - node.text_scroll_x > visible_width - 3:
                     node.text_scroll_x = max(0.0, caret_x - visible_width + 3)
                 elif caret_x < node.text_scroll_x:
-                    node.text_scroll_x = caret_x
+                    node.text_scroll_x = max(0.0, caret_x)
                 if node.text_wrap:
                     if caret_y + layout.line_height - node.text_scroll_y > visible_height:
                         node.text_scroll_y = max(0.0, caret_y + layout.line_height - visible_height)
                     elif caret_y < node.text_scroll_y:
-                        node.text_scroll_y = caret_y
+                        node.text_scroll_y = max(0.0, caret_y)
         return content
 
     def _measure_child(self, child, constraints):
@@ -255,8 +284,10 @@ class LayoutEngine:
         if not flow_children:
             return node.intrinsic_size
         size = self.measure(flow_children[0], constraints)
-        return Size(max(node.intrinsic_size.width, size.width),
-                    max(node.intrinsic_size.height, size.height))
+        return Size(
+            max(node.intrinsic_size.width, size.width),
+            max(node.intrinsic_size.height, size.height),
+        )
 
     def _measure_stack(self, node, constraints):
         sizes = []
@@ -282,8 +313,10 @@ class LayoutEngine:
         max_height = inf if node.scroll_axis in {"vertical", "both"} else constraints.max_height
         child_size = self.measure(child, Constraints(0, max_width, 0, max_height))
         node.content_size = child_size
-        return Size(min(child_size.width, constraints.max_width),
-                    min(child_size.height, constraints.max_height))
+        return Size(
+            min(child_size.width, constraints.max_width),
+            min(child_size.height, constraints.max_height),
+        )
 
     def _measure_lazy_scroll(self, node, constraints, spec):
         count, builder, extent, spacing, axis, overscan = spec
@@ -294,6 +327,9 @@ class LayoutEngine:
                 "lazy scroll collections need a finite viewport; set width or height "
                 "or place them in a bounded parent"
             )
+        stride = extent + spacing
+        if stride <= 0:
+            raise ValueError("lazy scroll item extent + spacing must be positive")
         offset_name = "scroll_y" if vertical else "scroll_x"
         offset = max(0.0, float(getattr(node, offset_name)))
         total_extent = max(0.0, count * extent + max(0, count - 1) * spacing)
@@ -302,7 +338,6 @@ class LayoutEngine:
         setattr(node, offset_name, offset)
         setattr(node, "max_scroll_y" if vertical else "max_scroll_x", max_offset)
 
-        stride = extent + spacing
         first = max(0, int(offset // stride) - overscan)
         last = min(count, ceil((offset + viewport) / stride) + overscan)
         cache = getattr(node, "_lazy_item_cache", {})
@@ -319,7 +354,8 @@ class LayoutEngine:
                     raise TypeError("lazy item_builder must return a LayoutNode or widget")
             child_constraints = (
                 Constraints(0.0, constraints.max_width, extent, extent)
-                if vertical else Constraints(extent, extent, 0.0, constraints.max_height)
+                if vertical
+                else Constraints(extent, extent, 0.0, constraints.max_height)
             )
             size = self.measure(child, child_constraints)
             intrinsic_cross = max(intrinsic_cross, size.width if vertical else size.height)
@@ -338,8 +374,10 @@ class LayoutEngine:
             cross = intrinsic_cross
         content_size = Size(cross, total_extent) if vertical else Size(total_extent, cross)
         node.content_size = content_size
-        return Size(min(content_size.width, constraints.max_width),
-                    min(content_size.height, constraints.max_height))
+        return Size(
+            min(content_size.width, constraints.max_width),
+            min(content_size.height, constraints.max_height),
+        )
 
     def _measure_linear(self, node, constraints):
         horizontal = node.kind == "row"
@@ -417,8 +455,8 @@ class LayoutEngine:
             line_main = items_main + gaps
             line_cross = max((size.height if horizontal else size.width for size in line_sizes), default=0.0)
             if horizontal and any(
-                    (child.align_self or node.cross_align) == Alignment.BASELINE
-                    for child in line_children
+                (child.align_self or node.cross_align) == Alignment.BASELINE
+                for child in line_children
             ):
                 baseline_items = [
                     (
@@ -452,9 +490,11 @@ class LayoutEngine:
         cursor = 0
 
         def fits(row, column, row_span, column_span):
-            return all((r, c) not in occupied
-                       for r in range(row, row + row_span)
-                       for c in range(column, column + column_span))
+            return all(
+                (r, c) not in occupied
+                for r in range(row, row + row_span)
+                for c in range(column, column + column_span)
+            )
 
         for index, child in enumerate(flow_children):
             if child.grid_row is None and child.grid_column is None:
@@ -544,8 +584,10 @@ class LayoutEngine:
 
         measured_children = []
         for child, row, column, row_span, column_span in placements:
-            span_width = (sum(track_widths[column:column + column_span])
-                          + node.grid_column_gap * (column_span - 1)) if finite_width else inf
+            span_width = (
+                sum(track_widths[column:column + column_span])
+                + node.grid_column_gap * (column_span - 1)
+            ) if finite_width else inf
             measured = self.measure(child, Constraints(0.0, span_width, 0.0, constraints.max_height))
             measured_children.append((child, row, column, row_span, column_span, measured))
             if not finite_width:
@@ -590,10 +632,12 @@ class LayoutEngine:
                     self._arrange_aligned(child, content, node.align)
             self._arrange_absolute_children(node, content)
         elif node.kind == "scroll":
-            node.max_scroll_x = max(0.0, node.content_size.width - content.width) if node.scroll_axis in {"horizontal",
-                                                                                                          "both"} else 0.0
-            node.max_scroll_y = max(0.0, node.content_size.height - content.height) if node.scroll_axis in {"vertical",
-                                                                                                            "both"} else 0.0
+            node.max_scroll_x = max(0.0, node.content_size.width - content.width) if node.scroll_axis in {
+                "horizontal", "both"
+            } else 0.0
+            node.max_scroll_y = max(0.0, node.content_size.height - content.height) if node.scroll_axis in {
+                "vertical", "both"
+            } else 0.0
             node.scroll_x = min(node.scroll_x, node.max_scroll_x)
             node.scroll_y = min(node.scroll_y, node.max_scroll_y)
             if node._lazy_collection is not None:
@@ -613,8 +657,10 @@ class LayoutEngine:
                 child = node.children[0]
                 child_width = max(content.width, node.content_size.width)
                 child_height = max(content.height, node.content_size.height)
-                self.arrange(child, Rect(content.x - node.scroll_x, content.y - node.scroll_y,
-                                         child_width, child_height))
+                self.arrange(
+                    child,
+                    Rect(content.x - node.scroll_x, content.y - node.scroll_y, child_width, child_height),
+                )
         elif node.kind in ("row", "column"):
             self._arrange_linear(node, content)
             self._arrange_absolute_children(node, content)
@@ -642,9 +688,6 @@ class LayoutEngine:
                     if node.intrinsic_size.height > 0
                     else node.measured_size.height - node.padding.vertical
                 )
-                # An explicit line-height is the authoritative typographic
-                # line box. Font ascender/descender metrics may be larger, but
-                # must not silently inflate a component's design geometry.
                 content_height = (
                     min(measured_text_height, node.text_line_height)
                     if node.text_line_height is not None
@@ -668,9 +711,7 @@ class LayoutEngine:
                 ),
             )
             top = bounds.y + (bounds.height - surface_height) / 2
-            node.background_bounds = Rect(
-                bounds.x, top, bounds.width, surface_height
-            )
+            node.background_bounds = Rect(bounds.x, top, bounds.width, surface_height)
         return LayoutResult(node.measured_size, bounds)
 
     def _child_limits(self, child, area):
@@ -689,16 +730,8 @@ class LayoutEngine:
         align = child.align_self or align
         min_width, max_width, min_height, max_height = self._child_limits(child, area)
         if align == Alignment.STRETCH:
-            # Fill only unconstrained axes. Explicit pixel/percentage sizes are
-            # intentional constraints and must survive parent stretch.
-            width = _clamp(
-                area.width if child.width is None else size.width,
-                min_width, max_width,
-            )
-            height = _clamp(
-                area.height if child.height is None else size.height,
-                min_height, max_height,
-            )
+            width = _clamp(area.width if child.width is None else size.width, min_width, max_width)
+            height = _clamp(area.height if child.height is None else size.height, min_height, max_height)
         else:
             width = _clamp(min(size.width, area.width), min_width, max_width)
             height = _clamp(min(size.height, area.height), min_height, max_height)
@@ -774,12 +807,15 @@ class LayoutEngine:
         else:
             cross_cursor = area.y if horizontal else area.x
             line_gap = node.wrap_spacing
-            stretch_extra = (cross_extra / len(lines)
-                             if node.align_content == Alignment.STRETCH and lines else 0.0)
+            stretch_extra = (
+                cross_extra / len(lines)
+                if node.align_content == Alignment.STRETCH and lines
+                else 0.0
+            )
         for line in lines:
             children = line["children"]
             sizes = line["sizes"]
-            line_cross = (cross_extent if not node.flex_wrap else line["cross"] + stretch_extra)
+            line_cross = cross_extent if not node.flex_wrap else line["cross"] + stretch_extra
             main_extent = area.width if horizontal else area.height
             main_offset, base_gap = self._line_main_alignment(
                 main_extent,
@@ -793,8 +829,8 @@ class LayoutEngine:
 
             line_baseline = 0.0
             if horizontal and any(
-                    (child.align_self or node.cross_align) == Alignment.BASELINE
-                    for child in children
+                (child.align_self or node.cross_align) == Alignment.BASELINE
+                for child in children
             ):
                 line_baseline = max(
                     (child.first_baseline if child.first_baseline is not None else size.height)
@@ -807,13 +843,12 @@ class LayoutEngine:
                 child_cross = size.height if horizontal else size.width
                 align = child.align_self or node.cross_align
                 min_width, max_width, min_height, max_height = self._child_limits(
-                    child, Rect(area.x, cross_cursor, area.width, line_cross) if horizontal
-                    else Rect(cross_cursor, area.y, line_cross, area.height)
+                    child,
+                    Rect(area.x, cross_cursor, area.width, line_cross)
+                    if horizontal
+                    else Rect(cross_cursor, area.y, line_cross, area.height),
                 )
                 if align == Alignment.STRETCH:
-                    # An explicit cross-axis dimension (including a percentage)
-                    # wins over stretch. Stretch is the default only when the
-                    # child leaves that axis unconstrained.
                     explicit_cross = child.height if horizontal else child.width
                     if explicit_cross is None:
                         child_cross = _clamp(
@@ -829,9 +864,11 @@ class LayoutEngine:
                         )
                 else:
                     child_cross = min(child_cross, line_cross)
-                    child_cross = _clamp(child_cross,
-                                         min_height if horizontal else min_width,
-                                         max_height if horizontal else max_width)
+                    child_cross = _clamp(
+                        child_cross,
+                        min_height if horizontal else min_width,
+                        max_height if horizontal else max_width,
+                    )
 
                 if horizontal:
                     if align == Alignment.BASELINE:
@@ -873,9 +910,6 @@ class LayoutEngine:
             width = sum(column_widths[column:column + column_span]) + node.grid_column_gap * (column_span - 1)
             height = sum(row_heights[row:row + row_span]) + node.grid_row_gap * (row_span - 1)
             cell = Rect(column_positions[column], row_positions[row], width, height)
-            # A grid item occupies its allocated cell, including every track
-            # covered by a span. Grid placement is the sizing contract here;
-            # child dimensions still influence intrinsic track measurement.
             min_width, max_width, min_height, max_height = self._child_limits(child, area)
             width = _clamp(cell.width, min_width, max_width)
             height = _clamp(cell.height, min_height, max_height)
@@ -899,12 +933,16 @@ def hit_test(
     structural node, nearby expanded interactive targets are considered before
     falling back to that structural node.
     """
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not isfinite(float(x)):
+        raise ValueError("x must be a finite number")
+    if isinstance(y, bool) or not isinstance(y, (int, float)) or not isfinite(float(y)):
+        raise ValueError("y must be a finite number")
     if isinstance(minimum_target, bool) or not isinstance(minimum_target, (int, float)):
         raise TypeError("minimum_target must be a finite non-negative number")
     minimum_target = float(minimum_target)
     if not isfinite(minimum_target) or minimum_target < 0:
         raise ValueError("minimum_target must be a finite non-negative number")
-    point = Point(x, y)
+    point = Point(float(x), float(y))
 
     def visit(node, clip=None):
         if clip is not None and not clip.contains(point):
@@ -925,21 +963,8 @@ def hit_test(
     target = visit(root)
     if minimum_target <= 0:
         return target
-    if target is not None:
-        role = (target.accessibility_role or "").lower()
-        exact_interactive = (
-            role in {
-                "button", "checkbox", "switch", "radio", "slider", "textbox",
-                "combobox", "tab", "radio-group", "radiogroup", "segment",
-                "menuitem", "link", "option", "listitem",
-            }
-            or any(
-                callable(getattr(target, name, None))
-                for name in ("on_click", "on_pointer_down", "on_key_down")
-            )
-        )
-        if exact_interactive and not target.accessibility_disabled:
-            return target
+    if target is not None and _is_interactive(target) and not target.accessibility_disabled:
+        return target
 
     candidates = []
 
@@ -956,19 +981,7 @@ def hit_test(
         for child in node.children:
             collect(child, child_clip, depth + 1)
 
-        role = (node.accessibility_role or "").lower()
-        interactive = (
-            role in {
-                "button", "checkbox", "switch", "radio", "slider", "textbox",
-                "combobox", "tab", "radio-group", "radiogroup", "segment",
-                "menuitem", "link", "option", "listitem",
-            }
-            or any(
-                callable(getattr(node, name, None))
-                for name in ("on_click", "on_pointer_down", "on_key_down")
-            )
-        )
-        if not interactive or node.accessibility_disabled:
+        if not _is_interactive(node) or node.accessibility_disabled:
             return
         width = max(node.bounds.width, minimum_target)
         height = max(node.bounds.height, minimum_target)
@@ -996,3 +1009,6 @@ def _intersect(a: Rect, b: Rect) -> Rect:
     right = min(a.right, b.right)
     bottom = min(a.bottom, b.bottom)
     return Rect(left, top, max(0.0, right - left), max(0.0, bottom - top))
+
+
+__all__ = ["LayoutEngine", "hit_test"]

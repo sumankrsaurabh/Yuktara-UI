@@ -1,17 +1,17 @@
 """Composable navigation with destination-scoped ViewModels and saved state."""
-from component import Button, Label, column
+from yuktara.ui import Button, Column, Text
 from compose import (
     Activity,
     NavBackStackEntry,
     NavHost,
     SavedStateHandle,
-    ViewModel,
     composable,
     current_nav_controller,
     remember_nav_controller,
     saved_state_view_model,
     view_model,
 )
+from yuktara.ui.lifecycle import ViewModel
 
 
 class HomeViewModel(ViewModel):
@@ -38,26 +38,30 @@ def HomeScreen(_entry: NavBackStackEntry):
             arguments={"item_id": 42, "opened_from_home": True},
         )
 
-    return column(
-        Label(f"Home · opened {model.open_count} detail screens", role="headline"),
-        Button("Open details", on_click=open_details),
+    return Column(
+        children=(
+            Text(f"Home · opened {model.open_count} detail screens", role="headline"),
+            Button("Open details", on_click=open_details),
+        ),
         spacing=12,
-    )
+    ).build()
 
 
 @composable
 def DetailsScreen(entry: NavBackStackEntry):
     controller = current_nav_controller()
     model = saved_state_view_model(DetailViewModel)
-    return column(
-        Label(f"Details for item {entry.arguments['item_id']}", role="headline"),
-        Label(f"Saved note: {model.note.value}"),
-        Button("Save note", on_click=lambda _event: setattr(
-            model.note, "value", "Remembered for this destination"
-        )),
-        Button("Back", on_click=lambda _event: controller.pop_back_stack()),
+    return Column(
+        children=(
+            Text(f"Details for item {entry.arguments['item_id']}", role="headline"),
+            Text(f"Saved note: {model.note.value}"),
+            Button("Save note", on_click=lambda _event: setattr(
+                model.note, "value", "Remembered for this destination"
+            )),
+            Button("Back", on_click=lambda _event: controller.pop_back_stack()),
+        ),
         spacing=12,
-    )
+    ).build()
 
 
 @composable

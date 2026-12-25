@@ -1,10 +1,11 @@
 import pytest
 
-from component import (
+from components.gestures import (
     Dismissible, Draggable, Focusable, HorizontalPager, Hoverable, PullToRefresh,
-    Reorderable, ReorderableList, ScrollContainer, SwipeableListItem, SwipeToDismiss, SwipeToReveal,
-    TouchTarget, VerticalPager, Zoomable,
+    Reorderable, ScrollContainer, SwipeToDismiss, SwipeToReveal, TouchTarget, VerticalPager,
+    Zoomable,
 )
+from components.lists import ReorderableList, SwipeableListItem
 from compose.modifier import Modifier
 from integrations.dispatcher import InputDispatcher, SDLK_RETURN, SDLK_RIGHT, SDLK_TAB, SDLK_UP
 from integrations.events import EventType, InputEvent, KeyEvent, PointerEvent

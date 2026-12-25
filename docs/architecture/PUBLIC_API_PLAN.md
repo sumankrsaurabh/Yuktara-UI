@@ -15,14 +15,14 @@ model; it does not promise Android Compose compatibility.
 
 ## Goals
 
-- Make the normal application path easy to find and consistent: write a
-  composable function, compose components, and pass the root to `run_app`.
+- Make the normal application path easy to find and consistent: compose
+  widgets from `yuktara.ui` and pass the root to `AppWindow.set_content`.
 - Give state, identity, keys, effects, modifier order, themes, and content
   ownership precise behavior that users can rely on.
 - Keep ordinary Python typing, callables, exceptions, and debugging usable.
 - Keep backend-neutral UI contracts separate from SDL3 and Skia adapters.
-- Preserve supported imports while the new contracts are implemented and
-  characterized.
+- Export only the Material 3 widget catalog from the application-facing
+  `component` and `yuktara` packages; keep implementation modules internal.
 
 ## Non-goals
 
@@ -37,23 +37,28 @@ model; it does not promise Android Compose compatibility.
 The intended end state is ordinary Python functions and explicit imports:
 
 ```python
-from component import Button, Label, column
-from compose.application import run_app
-from compose.state import composable, remember, mutable_state_of
-from core.theme import NativeTheme
+from yuktara import NativeTheme
+from yuktara.ui import Button, Column, Text
+from yuktara.ui.lifecycle import remember_state
+from yuktara.ui.window import AppWindow, set_content
+from compose.state import composable
 
 
 @composable
 def Counter():
-    count = remember(lambda: mutable_state_of(0))
-    return column(
-        Label(f"Count: {count.value}", role="headline"),
-        Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
+    count = remember_state(0)
+    return Column(
+        children=(
+            Text(f"Count: {count.value}", role="headline"),
+            Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
+        ),
         spacing=12,
-    )
+    ).build()
 
 
-run_app(Counter, title="Counter", theme=NativeTheme.light())
+window = AppWindow(title="Counter", theme=NativeTheme.light())
+set_content(window, Counter)
+window.run()
 ```
 
 Nested `@composable` calls now retain scopes by parent, call site, and optional
@@ -64,12 +69,13 @@ called stable.
 
 ## Public ownership and import map
 
-Continue importing from the package that owns each concept. Do not create a
-second facade namespace or duplicate implementations.
+Import application widgets from the curated `component` or `yuktara` surface.
+Use framework implementation packages only when working on Yuktara itself;
+they are not supported application imports.
 
 | Public concern | Canonical owner | Contract |
 |---|---|---|
-| Application entry | `compose.application.run_app` | High-level native app entry; accepts a zero-argument root builder returning `LayoutNode`. |
+| Application entry | `yuktara.ui.window.AppWindow` / `set_content` | High-level window host; root UI is built from supported widget instances. |
 | Activity owner | `compose.activity.Activity` / `ComponentActivity` | Optional class-based desktop window owner with lifecycle callbacks and an activity-scoped ViewModel store. |
 | ViewModels and lifecycle | `compose.lifecycle` / `compose.viewmodel` | `ViewModel`, typed store/provider, owner protocols, and host lifecycle events; models clear when their activity is destroyed. |
 | Navigation | `compose.navigation` | Explicit route builders, observable back stack, destination lifecycle, and destination-scoped models. |
@@ -77,17 +83,17 @@ second facade namespace or duplicate implementations.
 | Window host | `compose.runtime.DesktopApp` | Configurable SDL3/renderer host used by `run_app`. |
 | Runtime engine | `compose.runtime.NativeRuntime` | Lower-level layout, dispatch, rendering, and lifecycle API. |
 | Composable functions and state | `compose.state` / `reactivity.state` | Composition-facing state and functions; implementation ownership may move without removing existing imports. |
-| Widget base and controls | `component` and owning `component.*` modules | Widget configuration and node construction; not runtime mount lifecycle. |
+| Material 3 widgets | `yuktara.ui` / `yuktara.ui.material3` | Curated app-facing widget catalog; low-level layout and renderer types are not re-exported. |
 | Runtime component lifecycle | `reactivity.ComponentInstance` | Canonical lifecycle wrapper name; no `Component` alias is exported. |
 | Modifiers | `compose.modifier.Modifier` | Immutable, ordered decoration of a component's outer node. |
 | Native theme | `core.theme.NativeTheme` and `compose.composition_local.LocalTheme` | Explicit native styling and scoped theme lookup. |
-| Geometry and layout | `layout` | Backend-neutral nodes, constraints, geometry, layout, and hit testing. |
-| Rendering contracts | `rendering` | Backend protocol, capabilities, painter, and concrete Skia implementation. |
-| Platform integration | `integrations` | SDL3, event, clipboard, dialog, and platform adapters. |
+| Geometry and layout | Internal `layout` package | Backend-neutral nodes and geometry used by widget implementations. |
+| Rendering contracts | Internal `rendering` package | Backend protocol, capabilities, painter, and concrete Skia implementation. |
+| Platform integration | Internal `integrations` package | SDL3, event, clipboard, dialog, and platform adapters. |
 
-`component.WidgetComponent` configures/builds widgets; `reactivity.ComponentInstance`
-owns runtime lifecycle. The old global theme package and its aliases were
-removed before publication.
+Widget construction and runtime lifecycle remain separate concerns; neither
+the internal widget base nor the runtime lifecycle wrapper is exported from
+the app-facing component catalog.
 
 ## Core behavioral contracts
 

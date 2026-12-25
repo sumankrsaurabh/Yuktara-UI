@@ -9,6 +9,7 @@ from time import perf_counter_ns
 from typing import Callable
 
 from themes._generated_design_tokens import (
+    TOKEN_COLOR_LIGHT_BACKGROUND,
     TOKEN_MOTION_BASE,
     TOKEN_MOTION_EASING_STANDARD,
 )
@@ -31,7 +32,6 @@ from compose.animation_engine import (
     SpringSpec,
 )
 from components.adaptive_helpers import compute_window_adaptive_info
-from themes._generated_design_tokens import TOKEN_COLOR_LIGHT_BACKGROUND
 from core.theme import NativeTheme
 from .animations import AnimationClock, LocalAnimationClock
 from .composition_local import LocalRules, LocalTheme
@@ -169,6 +169,7 @@ class NativeRuntime:
         self._dispatching = False
         self._event_batch_depth = 0
         self._pending_render = False
+        self._pending_render_layout = True
         self._motion_hovered = None
         self._motion_focused = None
         self._motion_pressed: dict[tuple[str, int], object] = {}
@@ -180,6 +181,7 @@ class NativeRuntime:
         self._started = False
         self.quit_requested = False
         self.window_focused = True
+        self.spinner_active = False
         self._diagnostics = RuntimeDiagnostics(backend_fallbacks=self._backend_fallbacks)
 
     def _build_root(self):
@@ -236,7 +238,7 @@ class NativeRuntime:
             return
         self._flush_recompositions()
         if self._dispatching or self._rendering or self._event_batch_depth:
-            self._pending_render = True
+            self._mark_pending_render()
         elif self._pending_render and self.root is not None:
             self._pending_render = False
             if self.dispatcher is not None:
@@ -260,6 +262,13 @@ class NativeRuntime:
         if self._owner_thread_id is not None and get_ident() != self._owner_thread_id:
             raise RuntimeError("native runtime operations must run on its UI owner thread")
 
+    def _mark_pending_render(self, *, requires_layout=True):
+        if not self._pending_render:
+            self._pending_render_layout = requires_layout
+        elif requires_layout:
+            self._pending_render_layout = True
+        self._pending_render = True
+
     def start(self):
         if self._started:
             self._assert_owner_thread()
@@ -271,6 +280,8 @@ class NativeRuntime:
         self.scheduler.bind_owner_thread(owner_thread_id)
         self.effect_task_runner = EffectTaskRunner()
         self._owner_thread_id = owner_thread_id
+        self._pending_render = False
+        self._pending_render_layout = True
         self.overlays.on_change = self._overlay_changed
         self.animations.on_change = self._animation_changed
         self.frame_count = 0
@@ -317,7 +328,7 @@ class NativeRuntime:
                 self.dispatcher.update_root(component.node)
             self._prune_interaction_motion()
         if self._dispatching or self._rendering or self._event_batch_depth:
-            self._pending_render = True
+            self._mark_pending_render()
         else:
             self.render()
 
@@ -357,7 +368,7 @@ class NativeRuntime:
         self._known_overlay_handles = current_handles
         self._last_overlay_handle = self.overlays.top.handle if self.overlays.top else None
         if self._dispatching or self._rendering or self._event_batch_depth:
-            self._pending_render = True
+            self._mark_pending_render()
         else:
             self.render()
 
@@ -366,7 +377,7 @@ class NativeRuntime:
         if self.root is None:
             return
         if self._dispatching or self._rendering or self._event_batch_depth:
-            self._pending_render = True
+            self._mark_pending_render()
         else:
             self.render()
 
@@ -608,7 +619,7 @@ class NativeRuntime:
         if self.root is None:
             return
         if self._rendering:
-            self._pending_render = True
+            self._mark_pending_render(requires_layout=layout)
             self._diagnostics = replace(
                 self._diagnostics,
                 reentrant_render_requests=self._diagnostics.reentrant_render_requests + 1,
@@ -621,6 +632,7 @@ class NativeRuntime:
             from .composition_local import LocalOverlayManager
             while True:
                 self._pending_render = False
+                self._pending_render_layout = True
                 measure_calls_before = self.layout_engine.measure_calls
                 arrange_calls_before = self.layout_engine.arrange_calls
                 layout_started_ns = perf_counter_ns()
@@ -692,7 +704,7 @@ class NativeRuntime:
             self.component.node = scope._node
             if self.dispatcher is not None:
                 self.dispatcher.update_root(self.component.node)
-        self._pending_render = True
+        self._mark_pending_render()
         return recomposed
 
     @contextmanager
@@ -707,10 +719,12 @@ class NativeRuntime:
             if self._event_batch_depth == 0:
                 self._flush_recompositions()
                 if self._pending_render and self.root is not None:
+                    render_layout = self._pending_render_layout
                     self._pending_render = False
+                    self._pending_render_layout = True
                     if self.dispatcher is not None:
                         self.dispatcher._normalize_focus()
-                    self.render()
+                    self.render(layout=render_layout)
 
     def process_pending(self) -> int:
         """Apply cross-thread invalidations on the UI thread and render them."""
@@ -723,8 +737,10 @@ class NativeRuntime:
             and self._event_batch_depth == 0
             and self.root is not None
         ):
+            render_layout = self._pending_render_layout
             self._pending_render = False
-            self.render()
+            self._pending_render_layout = True
+            self.render(layout=render_layout)
         return flushed + recomposed
 
     def _normalize_input_event(self, event):
@@ -788,7 +804,7 @@ class NativeRuntime:
         elif event.type in {EventType.KEY_DOWN, EventType.TEXT_INPUT, EventType.TEXT_EDITING}:
             should_render = True
         if should_render:
-            self._pending_render = True
+            self._mark_pending_render()
             if self._event_batch_depth == 0:
                 self._pending_render = False
                 if self.dispatcher is not None:
@@ -839,15 +855,31 @@ class NativeRuntime:
     def advance_time(self, delta_ms: float):
         """Advance animations and timed overlays by a host-supplied delta."""
         self._assert_owner_thread()
+        if isinstance(delta_ms, bool) or not isinstance(delta_ms, (int, float)):
+            raise TypeError("delta_ms must be a finite non-negative number")
+        delta_ms = float(delta_ms)
+        if not isfinite(delta_ms) or delta_ms < 0:
+            raise ValueError("delta_ms must be a finite non-negative number")
         with self.batch_events():
-            self.animations.advance_time(delta_ms)
-            delta_seconds = float(delta_ms) / 1000.0
+            pending_before_tick = self._pending_render
+            animation_changes = self.animations.advance_time(delta_ms)
+            delta_seconds = delta_ms / 1000.0
             stepped = self.animation_clock.tick(delta_seconds)
             spinner_animated = self._advance_indeterminate_indicators(delta_seconds)
             self.spinner_active = spinner_animated
+            dismissed_overlay = self.overlays.advance_time(delta_ms)
             if stepped or spinner_animated:
-                self._pending_render = True
-            return self.overlays.advance_time(delta_ms)
+                paint_only = (
+                    stepped > 0
+                    and not spinner_animated
+                    and not pending_before_tick
+                    and not self._pending_render
+                    and not animation_changes
+                    and not dismissed_overlay
+                    and not self.animation_clock.last_tick_requires_layout
+                )
+                self._mark_pending_render(requires_layout=not paint_only)
+            return dismissed_overlay
 
     def _advance_indeterminate_indicators(self, delta_seconds: float) -> bool:
         if delta_seconds <= 0:
@@ -930,7 +962,7 @@ class NativeRuntime:
                 self.scale_y,
             ))
         if self._event_batch_depth:
-            self._pending_render = True
+            self._mark_pending_render()
         else:
             self.render()
 
@@ -969,6 +1001,7 @@ class NativeRuntime:
         self._motion_keyboard_pressed = None
         self._motion_states.clear()
         self._pending_render = False
+        self._pending_render_layout = True
         self._started = False
         self.dispatchers.close()
         if scope_dispose_error is not None:
@@ -977,7 +1010,7 @@ class NativeRuntime:
 
 @dataclass
 class DesktopApp:
-    """Run a composable layout tree in a native native window."""
+    """Run a composable layout tree in a native window."""
 
     title: str = "Yuktara-UI Application"
     width: int | None = None
@@ -985,6 +1018,9 @@ class DesktopApp:
     theme: NativeTheme = field(default_factory=NativeTheme)
     resizable: bool = True
     borderless: bool = False
+    min_width: int = 320
+    min_height: int = 240
+    window_corner_radius: float | None = None
     icon_path: str | None = None
     title_bar_mode: TitleBar | str = TitleBar.AUTO
     title_bar_dark: bool | None = None
@@ -1001,6 +1037,8 @@ class DesktopApp:
             raise TypeError("web_style must be a WebStyle")
         if not isinstance(self.title, str) or not self.title.strip():
             raise ValueError("title must be a non-empty string")
+        if len(self.title) > 256 or "\x00" in self.title:
+            raise ValueError("title must be at most 256 characters and contain no null bytes")
         if (self.width is None) != (self.height is None):
             raise ValueError("window width and height must be provided together")
         if self.width is not None:
@@ -1012,8 +1050,24 @@ class DesktopApp:
             raise TypeError("resizable must be a boolean")
         if not isinstance(self.borderless, bool):
             raise TypeError("borderless must be a boolean")
-        if self.icon_path is not None and not isinstance(self.icon_path, str):
-            raise TypeError("icon_path must be a string or None")
+        for name, value in (("min_width", self.min_width), ("min_height", self.min_height)):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{name} must be an integer")
+        if self.min_width < 0 or self.min_height < 0 or (self.min_width == 0) != (self.min_height == 0):
+            raise ValueError("minimum window dimensions must both be zero or positive")
+        if self.window_corner_radius is not None:
+            if isinstance(self.window_corner_radius, bool) or not isinstance(
+                self.window_corner_radius, (int, float)
+            ):
+                raise TypeError("window_corner_radius must be a finite non-negative number or None")
+            self.window_corner_radius = float(self.window_corner_radius)
+            if not isfinite(self.window_corner_radius) or self.window_corner_radius < 0:
+                raise ValueError("window_corner_radius must be a finite non-negative number")
+        if self.icon_path is not None:
+            if not isinstance(self.icon_path, str):
+                raise TypeError("icon_path must be a string or None")
+            if not self.icon_path.strip() or "\x00" in self.icon_path:
+                raise ValueError("icon_path must be a non-empty path without null bytes")
         if not isinstance(self.title_bar_mode, str):
             raise TypeError("title_bar_mode must be a string")
         if self.title_bar_mode not in TITLE_BAR_MODES:

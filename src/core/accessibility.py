@@ -2,9 +2,33 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
 
 from layout import LayoutNode, Rect
 from layout.node import ACCESSIBILITY_ACTIONS
+
+MAX_STRING_LENGTH = 4096
+MAX_IDENTIFIER_LENGTH = 256
+MAX_TREE_DEPTH = 128
+MAX_SEMANTIC_NODES = 10_000
+
+
+def _validate_text(value: str | None, name: str, *, max_length: int = MAX_STRING_LENGTH) -> None:
+    if value is None:
+        return
+    if not isinstance(value, str):
+        raise TypeError(f"SemanticNode.{name} must be a string or None")
+    if "\x00" in value:
+        raise ValueError(f"SemanticNode.{name} must not contain null bytes")
+    if len(value) > max_length:
+        raise ValueError(f"SemanticNode.{name} exceeds maximum length of {max_length}")
+
+
+def _validate_finite_float(value: float | None, name: str) -> None:
+    if value is None:
+        return
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(float(value)):
+        raise ValueError(f"SemanticNode.{name} must be a finite number or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,8 +59,42 @@ class SemanticNode:
     def __post_init__(self) -> None:
         if not isinstance(self.role, str) or not self.role.strip():
             raise ValueError("SemanticNode.role must be a non-empty string")
-        object.__setattr__(self, "children", tuple(self.children))
-        object.__setattr__(self, "actions", tuple(self.actions))
+        if "\x00" in self.role or len(self.role) > MAX_IDENTIFIER_LENGTH:
+            raise ValueError(
+                f"SemanticNode.role must be at most {MAX_IDENTIFIER_LENGTH} chars without null bytes"
+            )
+        _validate_text(self.label, "label")
+        _validate_text(self.value, "value")
+        _validate_text(self.hint, "hint")
+        _validate_text(self.identifier, "identifier", max_length=MAX_IDENTIFIER_LENGTH)
+        _validate_text(self.role_description, "role_description", max_length=MAX_IDENTIFIER_LENGTH)
+        _validate_text(self.orientation, "orientation", max_length=MAX_IDENTIFIER_LENGTH)
+        _validate_text(self.live, "live", max_length=MAX_IDENTIFIER_LENGTH)
+
+        _validate_finite_float(self.range_min, "range_min")
+        _validate_finite_float(self.range_max, "range_max")
+        _validate_finite_float(self.range_value, "range_value")
+        if (
+            self.range_min is not None
+            and self.range_max is not None
+            and self.range_min > self.range_max
+        ):
+            raise ValueError("SemanticNode.range_min must not exceed range_max")
+
+        if not isinstance(self.bounds, Rect):
+            raise TypeError("SemanticNode.bounds must be a Rect")
+
+        children = tuple(self.children)
+        for child in children:
+            if not isinstance(child, SemanticNode):
+                raise TypeError("SemanticNode.children must contain only SemanticNode instances")
+        object.__setattr__(self, "children", children)
+
+        actions = tuple(self.actions)
+        for action in actions:
+            if not isinstance(action, str) or not action.strip() or "\x00" in action:
+                raise ValueError("SemanticNode.actions must contain non-empty strings without null bytes")
+        object.__setattr__(self, "actions", actions)
 
 
 def _overlay_root(item: object) -> LayoutNode:
@@ -77,7 +135,8 @@ def build_accessibility_tree(root: LayoutNode | None, *, overlays=()) -> Semanti
     overlay_items = tuple(overlays)
     modal_index = next(
         (
-            index for index in range(len(overlay_items) - 1, -1, -1)
+            index
+            for index in range(len(overlay_items) - 1, -1, -1)
             if not _overlay_root(overlay_items[index]).accessibility_hidden
             and (
                 bool(getattr(overlay_items[index], "modal", False))
@@ -88,61 +147,89 @@ def build_accessibility_tree(root: LayoutNode | None, *, overlays=()) -> Semanti
     )
     active_overlays = overlay_items[modal_index:] if modal_index is not None else overlay_items
     identifiers: set[str] = set()
+    visited: set[int] = set()
+    node_count = 0
 
-    def collect(node: LayoutNode, *, inherited_disabled: bool = False) -> tuple[SemanticNode, ...]:
+    def collect(
+        node: LayoutNode,
+        *,
+        inherited_disabled: bool = False,
+        depth: int = 0,
+    ) -> tuple[SemanticNode, ...]:
+        nonlocal node_count
+        if depth > MAX_TREE_DEPTH:
+            raise ValueError(f"accessibility tree exceeds maximum depth of {MAX_TREE_DEPTH}")
         if node.accessibility_hidden:
             return ()
-        disabled = inherited_disabled or node.accessibility_disabled
-        children: list[SemanticNode] = []
-        for child in node.children:
-            children.extend(collect(child, inherited_disabled=disabled))
+        node_id = id(node)
+        if node_id in visited:
+            raise ValueError("cycle detected in layout tree while building accessibility snapshot")
+        visited.add(node_id)
+        try:
+            disabled = inherited_disabled or node.accessibility_disabled
+            children: list[SemanticNode] = []
+            for child in node.children:
+                children.extend(collect(child, inherited_disabled=disabled, depth=depth + 1))
 
-        if not _has_semantic_metadata(node):
-            return tuple(children)
+            if not _has_semantic_metadata(node):
+                return tuple(children)
 
-        identifier = node.accessibility_identifier
-        if identifier is not None:
-            if identifier in identifiers:
-                raise ValueError(f"duplicate accessibility identifier: {identifier}")
-            identifiers.add(identifier)
+            node_count += 1
+            if node_count > MAX_SEMANTIC_NODES:
+                raise RuntimeError(
+                    f"accessibility tree limit ({MAX_SEMANTIC_NODES} nodes) reached"
+                )
 
-        role = node.accessibility_role or "group"
-        label = node.accessibility_label
-        if label is None and role in {"text", "label"} and node.text:
-            label = node.text
+            identifier = node.accessibility_identifier
+            if identifier is not None:
+                _validate_text(identifier, "identifier", max_length=MAX_IDENTIFIER_LENGTH)
+                if identifier in identifiers:
+                    raise ValueError(f"duplicate accessibility identifier: {identifier}")
+                identifiers.add(identifier)
 
-        return (
-            SemanticNode(
-                role=role,
-                label=label,
-                value=node.accessibility_value,
-                hint=node.accessibility_hint,
-                disabled=disabled,
-                checked=node.accessibility_checked,
-                selected=node.accessibility_selected,
-                expanded=node.accessibility_expanded,
-                focused=node.accessibility_focused,
-                bounds=node.bounds,
-                children=tuple(children),
-                identifier=identifier,
-                role_description=node.accessibility_role_description,
-                orientation=node.accessibility_orientation,
-                live=node.accessibility_live,
-                read_only=node.accessibility_read_only,
-                required=node.accessibility_required,
-                invalid=node.accessibility_invalid,
-                range_min=node.accessibility_range_min,
-                range_max=node.accessibility_range_max,
-                range_value=node.accessibility_range_value,
-                actions=node.accessibility_actions,
-            ),
-        )
+            role = node.accessibility_role or "group"
+            label = node.accessibility_label
+            if label is None and role in {"text", "label"} and node.text:
+                label = node.text
+
+            return (
+                SemanticNode(
+                    role=role,
+                    label=label,
+                    value=node.accessibility_value,
+                    hint=node.accessibility_hint,
+                    disabled=disabled,
+                    checked=node.accessibility_checked,
+                    selected=node.accessibility_selected,
+                    expanded=node.accessibility_expanded,
+                    focused=node.accessibility_focused,
+                    bounds=node.bounds,
+                    children=tuple(children),
+                    identifier=identifier,
+                    role_description=node.accessibility_role_description,
+                    orientation=node.accessibility_orientation,
+                    live=node.accessibility_live,
+                    read_only=node.accessibility_read_only,
+                    required=node.accessibility_required,
+                    invalid=node.accessibility_invalid,
+                    range_min=node.accessibility_range_min,
+                    range_max=node.accessibility_range_max,
+                    range_value=node.accessibility_range_value,
+                    actions=node.accessibility_actions,
+                ),
+            )
+        finally:
+            visited.discard(node_id)
 
     def build_root(node: LayoutNode) -> SemanticNode | None:
         nodes = collect(node)
         if not nodes:
             return None
-        if len(nodes) == 1 and node.kind in {"row", "column", "box", "stack"} and not _has_semantic_metadata(node):
+        if (
+            len(nodes) == 1
+            and node.kind in {"row", "column", "box", "stack"}
+            and not _has_semantic_metadata(node)
+        ):
             return SemanticNode(
                 role="group",
                 label=node.accessibility_label,

@@ -16,9 +16,13 @@ from integrations.events import (
 
 # SDL3 event type values from SDL_events.h.
 SDL_EVENT_QUIT = 0x100
+SDL_EVENT_WINDOW_CLOSE_REQUESTED = 0x210
 SDL_EVENT_WINDOW_EXPOSED = 0x204
 SDL_EVENT_WINDOW_RESIZED = 0x206
 SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED = 0x207
+SDL_EVENT_WINDOW_MINIMIZED = 0x209
+SDL_EVENT_WINDOW_MAXIMIZED = 0x20A
+SDL_EVENT_WINDOW_RESTORED = 0x20B
 SDL_EVENT_WINDOW_FOCUS_GAINED = 0x20E
 SDL_EVENT_WINDOW_FOCUS_LOST = 0x20F
 SDL_EVENT_WINDOW_DISPLAY_CHANGED = 0x213
@@ -178,6 +182,15 @@ class SDL3EventDecoder:
         if kind == SDL_EVENT_QUIT:
             return InputEvent(EventType.QUIT, timestamp, raw_type=kind)
 
+        if kind == SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            ev = _Window.from_buffer_copy(raw)
+            return InputEvent(
+                EventType.WINDOW_CLOSE_REQUESTED,
+                timestamp,
+                window=WindowEvent(window_id=ev.windowID),
+                raw_type=kind,
+            )
+
         if kind == SDL_EVENT_WINDOW_EXPOSED:
             ev = _Window.from_buffer_copy(raw)
             return InputEvent(
@@ -194,6 +207,20 @@ class SDL3EventDecoder:
                 else EventType.WINDOW_PIXEL_SIZE_CHANGED,
                 timestamp,
                 window=WindowEvent(ev.data1, ev.data2, ev.windowID),
+                raw_type=kind,
+            )
+
+        window_states = {
+            SDL_EVENT_WINDOW_MINIMIZED: EventType.WINDOW_MINIMIZED,
+            SDL_EVENT_WINDOW_MAXIMIZED: EventType.WINDOW_MAXIMIZED,
+            SDL_EVENT_WINDOW_RESTORED: EventType.WINDOW_RESTORED,
+        }
+        if kind in window_states:
+            ev = _Window.from_buffer_copy(raw)
+            return InputEvent(
+                window_states[kind],
+                timestamp,
+                window=WindowEvent(window_id=ev.windowID),
                 raw_type=kind,
             )
 

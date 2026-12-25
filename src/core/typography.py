@@ -9,6 +9,29 @@ DEFAULT_FONT_FAMILY = "Source Sans 3"
 FALLBACK_FONT_FAMILIES: tuple[str, ...] = ()
 
 _SUPPORTED_WEIGHTS = frozenset({"normal", "medium", "semibold", "bold"})
+MAX_FONT_NAME_LENGTH = 256
+MAX_PATH_LENGTH = 4096
+MAX_FALLBACK_FAMILIES = 64
+
+
+def _validate_family(value: object, label: str = "Font family") -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{label} must be a non-empty string.")
+    if not value or not value.strip() or "\x00" in value or len(value) > MAX_FONT_NAME_LENGTH:
+        raise ValueError(
+            f"{label} must be a non-empty string up to {MAX_FONT_NAME_LENGTH} chars without null bytes."
+        )
+    return value
+
+
+def _validate_path(value: object, label: str = "Font path") -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{label} must be a non-empty path string.")
+    if not value or "\x00" in value or len(value) > MAX_PATH_LENGTH:
+        raise ValueError(
+            f"{label} must be a non-empty path string up to {MAX_PATH_LENGTH} chars without null bytes."
+        )
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,34 +47,37 @@ class FontConfig:
     font_files: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.family or not isinstance(self.family, str):
-            raise TypeError("Font family must be a non-empty string.")
+        _validate_family(self.family, "Font family")
         if isinstance(self.size, bool) or not isinstance(self.size, (int, float)):
             raise TypeError("Font size must be a finite number greater than zero.")
         size = float(self.size)
         if not isfinite(size) or size <= 0.0:
             raise ValueError("Font size must be a finite number greater than zero.")
         object.__setattr__(self, "size", size)
-        if self.weight not in _SUPPORTED_WEIGHTS:
-            raise ValueError("Unsupported font weight.")
+        if not isinstance(self.weight, str) or self.weight not in _SUPPORTED_WEIGHTS:
+            raise ValueError(f"Unsupported font weight {self.weight!r}.")
         if not isinstance(self.italic, bool):
             raise TypeError("Font italic flag must be a bool.")
         if isinstance(self.fallback_families, (str, bytes)):
             raise TypeError("fallback_families must be a sequence of font family names.")
         fallbacks = tuple(self.fallback_families)
-        if any(not isinstance(family, str) or not family for family in fallbacks):
-            raise ValueError("Fallback font families must be non-empty strings.")
+        if len(fallbacks) > MAX_FALLBACK_FAMILIES:
+            raise ValueError(f"fallback_families exceeds maximum length of {MAX_FALLBACK_FAMILIES}.")
+        for family in fallbacks:
+            _validate_family(family, "Fallback font family")
         object.__setattr__(self, "fallback_families", fallbacks)
-        if self.font_path is not None and (not isinstance(self.font_path, str) or not self.font_path):
-            raise ValueError("font_path must be a non-empty path string or None.")
+        if self.font_path is not None:
+            _validate_path(self.font_path, "font_path")
+        if isinstance(self.font_files, (str, bytes)):
+            raise TypeError("font_files must be a sequence of (family, path) pairs.")
         normalized_files = []
-        seen = set()
+        seen: set[str] = set()
         for item in self.font_files:
             if not isinstance(item, (tuple, list)) or len(item) != 2:
                 raise ValueError("font_files entries must be (family, path) pairs.")
             family, path = item
-            if not isinstance(family, str) or not family or not isinstance(path, str) or not path:
-                raise ValueError("font_files families and paths must be non-empty strings.")
+            _validate_family(family, "font_files family")
+            _validate_path(path, "font_files path")
             if family in seen:
                 raise ValueError(f"A font file was configured more than once for {family!r}.")
             seen.add(family)
@@ -78,4 +104,21 @@ class FontRun:
     family: str
     typeface: Any
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.text, str):
+            raise TypeError("FontRun.text must be a string.")
+        if isinstance(self.start, bool) or not isinstance(self.start, int):
+            raise TypeError("FontRun.start must be an int.")
+        if isinstance(self.end, bool) or not isinstance(self.end, int):
+            raise TypeError("FontRun.end must be an int.")
+        if self.start < 0 or self.end < self.start:
+            raise ValueError("FontRun must satisfy 0 <= start <= end.")
+        _validate_family(self.family, "FontRun.family")
 
+
+__all__ = [
+    "DEFAULT_FONT_FAMILY",
+    "FALLBACK_FONT_FAMILIES",
+    "FontConfig",
+    "FontRun",
+]

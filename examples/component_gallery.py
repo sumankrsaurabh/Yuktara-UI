@@ -19,7 +19,8 @@ from pathlib import Path
 import sys
 from tempfile import NamedTemporaryFile
 
-import component as ui
+import component as public_ui
+import components as ui
 from components import _studio as studio
 from compose.dsl import UI
 from compose.modifier import Modifier
@@ -1108,7 +1109,7 @@ class ComponentGallery:
                     ui.Button(
                         "Copy import",
                         on_click=lambda _: self.services.copy_text(
-                            f"from component import {name}",
+                            f"from {'component' if name in public_ui.__all__ else 'components'} import {name}",
                             self._completed("Import copied"),
                         ),
                         theme=t,

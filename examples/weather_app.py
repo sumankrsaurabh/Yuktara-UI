@@ -16,14 +16,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from component import Badge, Banner, Card, Icon, MetricCard, ScrollView
+from yuktara.ui import Button, Column, Row, Spacer
+from yuktara.ui.material3 import Badge, Card, Icon, Surface, Text
 from compose.activity import ComponentActivity
-from compose.dsl import UI
-from compose.lifecycle import ViewModel
 from compose.state import State, composable, mutable_state_of
 from compose.viewmodel import view_model
-from core.theme import NativeTheme
-from layout import Insets
+from yuktara import NativeTheme
+from yuktara.ui.lifecycle import ViewModel
 
 
 _CITIES = (
@@ -65,15 +64,16 @@ def _forecast_card(
     rain_chance: str,
 ) -> Card:
     return Card(
-        child=UI.Column(
-            UI.Text(label, role="caption", color=theme.muted, weight="medium", theme=theme),
-            Icon(condition, size=34, label=condition, theme=theme),
-            UI.Text(temperature, role="title-small", weight="semibold", theme=theme),
-            UI.Text(rain_chance, role="caption", color=theme.info, theme=theme),
+        child=Column(
+            children=(
+                Text(label, role="caption", color=theme.muted, weight="medium", theme=theme),
+                Icon(condition, size=34, label=condition, theme=theme),
+                Text(temperature, role="title-small", weight="semibold", theme=theme),
+                Text(rain_chance, role="caption", color=theme.info, theme=theme),
+            ),
             spacing=theme.space_2,
             theme=theme,
         ),
-        padding=Insets.symmetric(horizontal=theme.space_2, vertical=theme.space_2),
         theme=theme,
     )
 
@@ -104,45 +104,53 @@ def WeatherScreen(
     high_text = _temperature(high, model.unit.value)
     low_text = _temperature(low, model.unit.value)
 
-    hero = UI.Surface(
-        UI.Row(
-            UI.Column(
-                UI.Text(f"{city.upper()}, {region.upper()}", role="overline", color=0xE8FFFFFF, weight="semibold", theme=active_theme),
-                UI.Text("Sunday, December 13", color=0xE8FFFFFF, theme=active_theme),
-                UI.Row(
-                    UI.Text(temp, role="display-large", color=0xFFFFFFFF, weight="medium", theme=active_theme),
-                    UI.Column(
-                        UI.Text(condition, role="title-medium", color=0xFFFFFFFF, weight="semibold", theme=active_theme),
-                        UI.Text(f"Feels like {feels_like}", color=0xE8FFFFFF, theme=active_theme),
-                        spacing=active_theme.space_1,
-                        theme=active_theme,
+    hero = Surface(
+        child=Row(
+            children=(
+                Column(
+                    children=(
+                        Text(f"{city.upper()}, {region.upper()}", role="overline", color=0xE8FFFFFF, weight="semibold", theme=active_theme),
+                        Text("Sunday, December 13", color=0xE8FFFFFF, theme=active_theme),
+                        Row(
+                            children=(
+                                Text(temp, role="display-large", color=0xFFFFFFFF, weight="medium", theme=active_theme),
+                                Column(
+                                    children=(
+                                        Text(condition, role="title-medium", color=0xFFFFFFFF, weight="semibold", theme=active_theme),
+                                        Text(f"Feels like {feels_like}", color=0xE8FFFFFF, theme=active_theme),
+                                    ),
+                                    spacing=active_theme.space_1,
+                                    theme=active_theme,
+                                ),
+                            ),
+                            spacing=active_theme.space_3,
+                            theme=active_theme,
+                        ),
+                        Row(
+                            children=(
+                                Text(f"H {high_text}", role="label", color=0xFFFFFFFF, weight="semibold", theme=active_theme),
+                                Text(f"L {low_text}", role="label", color=0xD8FFFFFF, theme=active_theme),
+                            ),
+                            spacing=active_theme.space_3,
+                            theme=active_theme,
+                        ),
+                        Text(f"Local sample forecast · Refresh {tick + 1}", role="caption", color=0xD8FFFFFF, theme=active_theme),
                     ),
-                    spacing=active_theme.space_3,
+                    spacing=active_theme.space_2,
                     theme=active_theme,
                 ),
-                UI.Row(
-                    UI.Text(f"H {high_text}", role="label", color=0xFFFFFFFF, weight="semibold", theme=active_theme),
-                    UI.Text(f"L {low_text}", role="label", color=0xD8FFFFFF, theme=active_theme),
-                    spacing=active_theme.space_3,
-                    theme=active_theme,
-                ),
-                UI.Text(f"Local sample forecast · Refresh {tick + 1}", role="caption", color=0xD8FFFFFF, theme=active_theme),
-                spacing=active_theme.space_2,
-                theme=active_theme,
+                Icon(icon, size=148, color=0xFFFFFFFF, label=condition, theme=active_theme),
             ),
-            Icon(icon, size=148, color=0xFFFFFFFF, label=condition, theme=active_theme),
             spacing=active_theme.space_4,
             theme=active_theme,
         ),
         color=active_theme.primary,
-        padding=Insets.symmetric(horizontal=active_theme.space_6, vertical=active_theme.space_5),
-        radius=active_theme.radius_large,
         theme=active_theme,
     )
 
     hourly_conditions = ("cloud-sun", "sun", "sun", "cloud-sun", "cloud", "cloud-rain")
-    hourly = UI.Row(
-        *[
+    hourly = Row(
+        children=tuple(
             _forecast_card(
                 active_theme,
                 "Now" if index == 0 else f"{index + 10} AM",
@@ -151,19 +159,21 @@ def WeatherScreen(
                 f"{index * 7}%",
             )
             for index in range(len(hourly_conditions))
-        ],
+        ),
         spacing=active_theme.space_2,
         theme=active_theme,
     )
 
-    weekly = UI.Column(
-        *[
-            UI.Row(
-                UI.Text(day, role="label", weight="semibold", theme=active_theme),
-                Icon(day_icon, size=28, label=day_condition, theme=active_theme),
-                UI.Text(day_condition, role="body-small", color=active_theme.muted, theme=active_theme),
-                UI.Spacer(weight=1, theme=active_theme),
-                UI.Text(f"{_temperature(day_high, model.unit.value)} / {_temperature(day_low, model.unit.value)}", role="label", theme=active_theme),
+    weekly = Column(
+        children=tuple(
+            Row(
+                children=(
+                    Text(day, role="label", weight="semibold", theme=active_theme),
+                    Icon(day_icon, size=28, label=day_condition, theme=active_theme),
+                    Text(day_condition, role="body-small", color=active_theme.muted, theme=active_theme),
+                    Spacer(flex=1, theme=active_theme),
+                    Text(f"{_temperature(day_high, model.unit.value)} / {_temperature(day_low, model.unit.value)}", role="label", theme=active_theme),
+                ),
                 spacing=active_theme.space_3,
                 theme=active_theme,
             )
@@ -173,56 +183,77 @@ def WeatherScreen(
                 ("Tuesday", "Cloudy", "cloud", high - 1, low),
                 ("Wednesday", "Light rain", "cloud-rain", high - 3, low - 1),
             )
-        ],
+        ),
         spacing=active_theme.space_2,
         theme=active_theme,
     )
 
-    header = UI.Row(
-        UI.Column(
-            UI.Text("YUKTARA WEATHER", role="overline", color=active_theme.primary, weight="bold", theme=active_theme),
-            UI.Text("Your day, at a glance", role="title-large", weight="semibold", theme=active_theme),
+    header = Row(
+        children=(
+        Column(
+            children=(
+                Text("YUKTARA WEATHER", role="overline", color=active_theme.primary, weight="bold", theme=active_theme),
+                Text("Your day, at a glance", role="title-large", weight="semibold", theme=active_theme),
+            ),
             spacing=2,
             theme=active_theme,
         ),
-        UI.Spacer(weight=1, theme=active_theme),
+        Spacer(flex=1, theme=active_theme),
         Badge(f"{city.upper()} · DEMO", variant="info", theme=active_theme),
-        UI.Button("Refresh", variant="outline", icon="refresh-cw", on_click=refresh, theme=active_theme),
-        UI.Button(f"°{model.unit.value}", variant="ghost", on_click=toggle_unit, theme=active_theme),
-        UI.Button("Next city", variant="ghost", on_click=next_city, theme=active_theme),
+        Button("Refresh", variant="outline", icon="refresh-cw", on_click=refresh, theme=active_theme),
+        Button(f"°{model.unit.value}", variant="ghost", on_click=toggle_unit, theme=active_theme),
+        Button("Next city", variant="ghost", on_click=next_city, theme=active_theme),
+        ),
         spacing=active_theme.space_3,
         theme=active_theme,
     )
 
-    metrics = UI.Row(
-        MetricCard("Humidity", f"{68 + tick}%", subtitle="Comfortable", theme=active_theme),
-        MetricCard("Wind", f"{12 + model.city_index.value * 3} km/h", subtitle="Light breeze", theme=active_theme),
-        MetricCard("UV index", f"{4 + tick % 2} / 10", delta="Moderate", delta_variant="warning", theme=active_theme),
-        MetricCard("Visibility", "10 km", subtitle="Clear horizon", theme=active_theme),
+    metrics = Row(
+        children=tuple(
+            Card(
+                title=label,
+                child=Column(
+                    children=(
+                        Text(value, role="title-medium", weight="semibold", theme=active_theme),
+                        Text(detail, role="caption", color=active_theme.muted, theme=active_theme),
+                    ),
+                    spacing=active_theme.space_1,
+                    theme=active_theme,
+                ),
+                theme=active_theme,
+            )
+            for label, value, detail in (
+                ("Humidity", f"{68 + tick}%", "Comfortable"),
+                ("Wind", f"{12 + model.city_index.value * 3} km/h", "Light breeze"),
+                ("UV index", f"{4 + tick % 2} / 10", "Moderate"),
+                ("Visibility", "10 km", "Clear horizon"),
+            )
+        ),
         spacing=active_theme.space_3,
         theme=active_theme,
     )
 
-    content = UI.Column(
+    content = Column(
+        children=(
         hero,
         metrics,
-        Card(title="Hourly forecast", child=hourly, padding=Insets.all(active_theme.space_4), theme=active_theme),
-        Card(title="Next 4 days", child=weekly, padding=Insets.all(active_theme.space_4), theme=active_theme),
-        Banner("No active weather alerts", subtitle=f"Conditions are calm across {city}.", variant="success", icon="circle-check", theme=active_theme),
+        Card(title="Hourly forecast", child=hourly, theme=active_theme),
+        Card(title="Next 4 days", child=weekly, theme=active_theme),
+        Card(
+            title="Weather alerts",
+            child=Text(f"No active alerts. Conditions are calm across {city}.", theme=active_theme),
+            theme=active_theme,
+        ),
+        ),
         spacing=active_theme.space_4,
         theme=active_theme,
     )
-    scroll = ScrollView(child=content, axis="vertical", theme=active_theme).build()
-    scroll.weight = 1
-    app = UI.Column(header, scroll, spacing=active_theme.space_2, theme=active_theme)
-    app.accessibility_role = "main"
-    app.accessibility_label = "Yuktara Weather"
-    return UI.Surface(
-        app,
+    app = Column(children=(header, content), spacing=active_theme.space_2, theme=active_theme)
+    return Surface(
+        child=app,
         color=active_theme.background,
-        padding=Insets.symmetric(horizontal=active_theme.space_6, vertical=active_theme.space_4),
         theme=active_theme,
-    )
+    ).build()
 
 
 def build_weather_app(theme: NativeTheme | None = None):

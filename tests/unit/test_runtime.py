@@ -42,6 +42,11 @@ def test_runtime_renders_state_recomposition_and_unmounts():
     runtime.start()
     try:
         assert runtime.root.children[0].text == "0"
+        initial_frame_count = runtime.frame_count
+
+        state.value = 0
+
+        assert runtime.frame_count == initial_frame_count
 
         state.value = 1
 
@@ -65,6 +70,25 @@ def test_runtime_reports_advertised_backend_capability_gaps():
     assert runtime.diagnostics.backend_fallbacks == (
         "images: advertised but draw_image is unavailable",
     )
+
+
+def test_paint_only_animation_skips_layout_but_default_animation_does_not():
+    runtime = NativeRuntime(lambda: LayoutNode.box(), NullRenderer(), 80, 40)
+    runtime.start()
+    try:
+        measure_calls = runtime.layout_engine.measure_calls
+        runtime.animation_clock.register(lambda _delta: False)
+        runtime.advance_time(16)
+        assert runtime.layout_engine.measure_calls > measure_calls
+
+        measure_calls = runtime.layout_engine.measure_calls
+        runtime.animation_clock.register(
+            lambda _delta: False, requires_layout=False
+        )
+        runtime.advance_time(16)
+        assert runtime.layout_engine.measure_calls == measure_calls
+    finally:
+        runtime.stop()
 
 
 def test_launched_effect_errors_are_reported_on_runtime_owner_thread():

@@ -1,9 +1,14 @@
 """Lifecycle and state-holder primitives for desktop activities."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import Enum
 from threading import RLock
-from typing import Callable, Protocol, TypeVar
+from typing import Protocol, TypeVar
+
+MAX_KEY_LENGTH = 256
+MAX_OBSERVERS = 512
+MAX_STORE_SIZE = 1024
 
 
 class LifecycleState(str, Enum):
@@ -23,7 +28,7 @@ class LifecycleEvent(str, Enum):
     DESTROY = "destroy"
 
 
-_TARGET_STATE = {
+_TARGET_STATE: dict[LifecycleEvent, LifecycleState] = {
     LifecycleEvent.CREATE: LifecycleState.CREATED,
     LifecycleEvent.START: LifecycleState.STARTED,
     LifecycleEvent.RESUME: LifecycleState.RESUMED,
@@ -31,6 +36,43 @@ _TARGET_STATE = {
     LifecycleEvent.STOP: LifecycleState.CREATED,
     LifecycleEvent.DESTROY: LifecycleState.DESTROYED,
 }
+
+# Explicit allow-list of valid (current_state, event) transitions (fail-closed).
+_VALID_TRANSITIONS: dict[tuple[LifecycleState, LifecycleEvent], LifecycleState] = {
+    (LifecycleState.INITIALIZED, LifecycleEvent.CREATE): LifecycleState.CREATED,
+    (LifecycleState.INITIALIZED, LifecycleEvent.DESTROY): LifecycleState.DESTROYED,
+    (LifecycleState.CREATED, LifecycleEvent.START): LifecycleState.STARTED,
+    (LifecycleState.CREATED, LifecycleEvent.STOP): LifecycleState.CREATED,
+    (LifecycleState.CREATED, LifecycleEvent.DESTROY): LifecycleState.DESTROYED,
+    (LifecycleState.STARTED, LifecycleEvent.START): LifecycleState.STARTED,
+    (LifecycleState.STARTED, LifecycleEvent.RESUME): LifecycleState.RESUMED,
+    (LifecycleState.STARTED, LifecycleEvent.PAUSE): LifecycleState.STARTED,
+    (LifecycleState.STARTED, LifecycleEvent.STOP): LifecycleState.CREATED,
+    (LifecycleState.STARTED, LifecycleEvent.DESTROY): LifecycleState.DESTROYED,
+    (LifecycleState.RESUMED, LifecycleEvent.RESUME): LifecycleState.RESUMED,
+    (LifecycleState.RESUMED, LifecycleEvent.PAUSE): LifecycleState.STARTED,
+    (LifecycleState.RESUMED, LifecycleEvent.DESTROY): LifecycleState.DESTROYED,
+    (LifecycleState.DESTROYED, LifecycleEvent.DESTROY): LifecycleState.DESTROYED,
+}
+
+
+def _validate_key(key: str) -> str:
+    """Validate ViewModel store keys to prevent injection and unbounded memory use."""
+    if not isinstance(key, str) or not key or not key.strip():
+        raise ValueError("view model key must be a non-empty string")
+    if len(key) > MAX_KEY_LENGTH:
+        raise ValueError(f"view model key exceeds maximum length of {MAX_KEY_LENGTH}")
+    if "\x00" in key:
+        raise ValueError("view model key must not contain null bytes")
+    return key
+
+
+def _raise_if_errors(message: str, errors: list[Exception]) -> None:
+    if not errors:
+        return
+    if len(errors) == 1:
+        raise errors[0]
+    raise ExceptionGroup(message, errors)
 
 
 class LifecycleOwner(Protocol):
@@ -48,11 +90,11 @@ class ViewModelStoreOwner(Protocol):
 
 
 class LifecycleRegistry:
-    """Small observable lifecycle with explicit desktop host transitions."""
+    """Thread-safe observable lifecycle with fail-closed state transitions."""
 
     def __init__(self) -> None:
         self._state = LifecycleState.INITIALIZED
-        self._observers: list[Callable[[LifecycleEvent, LifecycleState], None]] = []
+        self._observers: dict[object, Callable[[LifecycleEvent, LifecycleState], None]] = {}
         self._lock = RLock()
 
     @property
@@ -60,76 +102,67 @@ class LifecycleRegistry:
         with self._lock:
             return self._state
 
+    def is_at_least(self, target: LifecycleState) -> bool:
+        order = (
+            LifecycleState.DESTROYED,
+            LifecycleState.INITIALIZED,
+            LifecycleState.CREATED,
+            LifecycleState.STARTED,
+            LifecycleState.RESUMED,
+        )
+        with self._lock:
+            return order.index(self._state) >= order.index(target)
+
     def add_observer(
         self, observer: Callable[[LifecycleEvent, LifecycleState], None]
     ) -> Callable[[], None]:
         if not callable(observer):
             raise TypeError("lifecycle observer must be callable")
+        token = object()
         with self._lock:
             if self._state is LifecycleState.DESTROYED:
                 raise RuntimeError("cannot observe a destroyed lifecycle")
-            self._observers.append(observer)
-        active = True
+            if len(self._observers) >= MAX_OBSERVERS:
+                raise RuntimeError(f"lifecycle observer limit ({MAX_OBSERVERS}) reached")
+            self._observers[token] = observer
 
         def remove() -> None:
-            nonlocal active
             with self._lock:
-                if active:
-                    active = False
-                    try:
-                        self._observers.remove(observer)
-                    except ValueError:
-                        pass
+                self._observers.pop(token, None)
 
         return remove
 
     def handle_event(self, event: LifecycleEvent | str) -> LifecycleState:
         try:
-            event = event if isinstance(event, LifecycleEvent) else LifecycleEvent(event)
+            resolved = event if isinstance(event, LifecycleEvent) else LifecycleEvent(event)
         except ValueError as exc:
             raise ValueError(f"unknown lifecycle event: {event!r}") from exc
 
         with self._lock:
             current = self._state
-            if current is LifecycleState.DESTROYED:
-                if event is LifecycleEvent.DESTROY:
-                    return current
-                raise RuntimeError("a destroyed lifecycle cannot change state")
-            if event is LifecycleEvent.CREATE and current is not LifecycleState.INITIALIZED:
-                raise RuntimeError("create is only valid from the initialized state")
-            if event is LifecycleEvent.START and current not in {
-                LifecycleState.CREATED, LifecycleState.STARTED,
-            }:
-                raise RuntimeError("start requires a created or stopped lifecycle")
-            if event is LifecycleEvent.RESUME and current not in {
-                LifecycleState.STARTED, LifecycleState.RESUMED,
-            }:
-                raise RuntimeError("resume requires a started lifecycle")
-            if event is LifecycleEvent.PAUSE and current is not LifecycleState.RESUMED:
-                if current is LifecycleState.STARTED:
-                    return current
-                raise RuntimeError("pause requires a resumed lifecycle")
-            if event is LifecycleEvent.STOP and current not in {
-                LifecycleState.STARTED, LifecycleState.CREATED,
-            }:
-                raise RuntimeError("stop requires a paused or started lifecycle")
-            self._state = _TARGET_STATE[event]
-            state = self._state
-            observers = tuple(self._observers)
+            next_state = _VALID_TRANSITIONS.get((current, resolved))
+            if next_state is None:
+                raise RuntimeError(
+                    f"invalid lifecycle transition: {current.value} --({resolved.value})--> ?"
+                )
+            # Idempotent no-op transitions (e.g. DESTROY on DESTROYED, PAUSE on STARTED).
+            if current is next_state and resolved is not LifecycleEvent.CREATE:
+                return current
 
-        first_error: Exception | None = None
+            self._state = next_state
+            observers = tuple(self._observers.values())
+            if resolved is LifecycleEvent.DESTROY:
+                self._observers.clear()
+
+        errors: list[Exception] = []
         for observer in observers:
             try:
-                observer(event, state)
+                observer(resolved, next_state)
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
-        if event is LifecycleEvent.DESTROY:
-            with self._lock:
-                self._observers.clear()
-        if first_error is not None:
-            raise first_error
-        return state
+                errors.append(exc)
+
+        _raise_if_errors("errors occurred in lifecycle observers", errors)
+        return next_state
 
 
 class ViewModel:
@@ -138,11 +171,24 @@ class ViewModel:
     def __init__(self) -> None:
         self._view_model_lock = RLock()
         self._cleared = False
+        self._closeables: list[Callable[[], None]] = []
 
     @property
     def is_cleared(self) -> bool:
         with self._view_model_lock:
             return self._cleared
+
+    def add_closeable(self, closeable: Callable[[], None]) -> None:
+        """Register a cleanup callback run automatically when the ViewModel is cleared."""
+        if not callable(closeable):
+            raise TypeError("closeable must be callable")
+        with self._view_model_lock:
+            already_cleared = self._cleared
+            if not already_cleared:
+                self._closeables.append(closeable)
+                return
+        # Run outside the lock if already cleared to avoid deadlocks.
+        closeable()
 
     def on_cleared(self) -> None:
         """Override to release resources when the owning store is cleared."""
@@ -152,29 +198,44 @@ class ViewModel:
             if self._cleared:
                 return
             self._cleared = True
-        self.on_cleared()
+            closeables = tuple(self._closeables)
+            self._closeables.clear()
+
+        errors: list[Exception] = []
+        for closeable in closeables:
+            try:
+                closeable()
+            except Exception as exc:
+                errors.append(exc)
+        try:
+            self.on_cleared()
+        except Exception as exc:
+            errors.append(exc)
+
+        _raise_if_errors("errors occurred while clearing ViewModel", errors)
 
 
 VM = TypeVar("VM", bound=ViewModel)
 
 
 class ViewModelStore:
-    """Thread-safe keyed store that clears each model exactly once."""
+    """Thread-safe, bounded keyed store that clears each model exactly once."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_models: int = MAX_STORE_SIZE) -> None:
+        if max_models <= 0:
+            raise ValueError("max_models must be positive")
         self._models: dict[str, ViewModel] = {}
         self._lock = RLock()
         self._cleared = False
+        self._max_models = max_models
 
     def get(self, key: str) -> ViewModel | None:
-        if not isinstance(key, str) or not key:
-            raise ValueError("view model key must be a non-empty string")
+        _validate_key(key)
         with self._lock:
             return self._models.get(key)
 
     def get_or_create(self, key: str, factory: Callable[[], VM]) -> VM:
-        if not isinstance(key, str) or not key:
-            raise ValueError("view model key must be a non-empty string")
+        _validate_key(key)
         if not callable(factory):
             raise TypeError("view model factory must be callable")
         with self._lock:
@@ -183,6 +244,8 @@ class ViewModelStore:
             existing = self._models.get(key)
             if existing is not None:
                 return existing  # type: ignore[return-value]
+            if len(self._models) >= self._max_models:
+                raise RuntimeError(f"ViewModelStore limit ({self._max_models}) reached")
             model = factory()
             if not isinstance(model, ViewModel):
                 raise TypeError("view model factory must return a ViewModel")
@@ -190,13 +253,14 @@ class ViewModelStore:
             return model
 
     def put(self, key: str, model: ViewModel) -> ViewModel | None:
-        if not isinstance(key, str) or not key:
-            raise ValueError("view model key must be a non-empty string")
+        _validate_key(key)
         if not isinstance(model, ViewModel):
             raise TypeError("model must be a ViewModel instance")
         with self._lock:
             if self._cleared:
                 raise RuntimeError("a cleared ViewModelStore cannot accept models")
+            if key not in self._models and len(self._models) >= self._max_models:
+                raise RuntimeError(f"ViewModelStore limit ({self._max_models}) reached")
             previous = self._models.get(key)
             if previous is model:
                 return None
@@ -212,15 +276,15 @@ class ViewModelStore:
             self._cleared = True
             models = tuple(self._models.values())
             self._models.clear()
-        first_error: Exception | None = None
+
+        errors: list[Exception] = []
         for model in models:
             try:
                 model._clear_once()
             except Exception as exc:
-                if first_error is None:
-                    first_error = exc
-        if first_error is not None:
-            raise first_error
+                errors.append(exc)
+
+        _raise_if_errors("errors occurred while clearing ViewModelStore", errors)
 
     def __len__(self) -> int:
         with self._lock:
@@ -245,8 +309,9 @@ class ViewModelProvider:
         if not isinstance(model_type, type) or not issubclass(model_type, ViewModel):
             raise TypeError("model_type must be a ViewModel subclass")
         resolved_key = (
-            key if key is not None
-            else f"{model_type.__module__}.{model_type.__qualname__}"
+            _validate_key(key)
+            if key is not None
+            else _validate_key(f"{model_type.__module__}.{model_type.__qualname__}")
         )
         model = self.store.get_or_create(
             resolved_key, factory if factory is not None else model_type

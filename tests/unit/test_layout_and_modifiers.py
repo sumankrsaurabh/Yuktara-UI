@@ -32,6 +32,25 @@ def test_foreground_colors_nested_text_without_changing_background():
         Modifier().foreground(-1)
 
 
+@pytest.mark.parametrize(("value", "expected"), [
+    (0, 0.0),
+    (0.5, 0.5),
+    (1, 1.0),
+    ("0%", 0.0),
+    ("50%", 0.5),
+    ("100%", 1.0),
+])
+def test_opacity_modifier_accepts_fraction_and_percentages(value, expected):
+    node = Modifier().opacity(value).apply(LayoutNode.box())
+
+    assert node.opacity == expected
+
+
+def test_opacity_modifier_rejects_out_of_range_percentages():
+    with pytest.raises(ValueError):
+        Modifier().opacity("101%")
+
+
 def test_row_layout_allocates_remaining_width_to_weighted_child():
     root = LayoutNode.row(
         LayoutNode.box(width=20, height=10),

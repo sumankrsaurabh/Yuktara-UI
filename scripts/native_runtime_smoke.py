@@ -12,7 +12,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from component import Button, Label, NumberField, column
+from components.button import Button
+from components.containers import column
+from components.display import Label
+from components.text_input import NumberField
 from compose.runtime import NativeRuntime
 from integrations import SDL3Window
 from integrations import sdl3_events as sdl

@@ -1,15 +1,68 @@
 """Yuktara Clarity design tokens: an original, restrained native design language."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from math import isfinite
 from typing import Any
 
 from core.design_rules import LayoutRules
+from themes import _generated_design_tokens as tokens
 from themes.colors import DARK as BRAND_DARK, LIGHT as BRAND_LIGHT, with_alpha
 from .typography import FontConfig
-from themes import _generated_design_tokens as tokens
 
+MAX_THEME_NAME_LENGTH = 128
+
+_DEFAULT_FONT = FontConfig()
+_DEFAULT_RULES = LayoutRules()
+
+_COLOR_FIELDS = frozenset({
+    "background",
+    "surface",
+    "surface_variant",
+    "foreground",
+    "muted",
+    "selection",
+    "border",
+    "primary",
+    "primary_soft",
+    "on_primary",
+    "success",
+    "success_soft",
+    "on_success",
+    "warning",
+    "warning_text",
+    "warning_soft",
+    "on_warning",
+    "danger",
+    "danger_soft",
+    "on_danger",
+    "info",
+    "info_soft",
+    "on_info",
+    "disabled_surface",
+    "disabled_text",
+    "focus",
+    "secondary",
+    "on_secondary",
+    "secondary_soft",
+    "tertiary",
+    "on_tertiary",
+    "tertiary_soft",
+    "on_background",
+    "on_surface",
+    "surface_container_lowest",
+    "surface_container_low",
+    "surface_container",
+    "surface_container_high",
+    "surface_container_highest",
+    "glass_surface",
+    "glass_border",
+    "outline",
+    "outline_variant",
+    "inverse_surface",
+    "inverse_on_surface",
+    "scrim",
+})
 
 _NON_NEGATIVE_FIELDS = frozenset({
     "radius_extra_small", "radius_small", "radius_medium",
@@ -153,16 +206,26 @@ class NativeTheme:
     elevation_3: float = tokens.TOKEN_ELEVATION_LEVEL_3
     elevation_4: float = tokens.TOKEN_ELEVATION_LEVEL_4
 
-    font: FontConfig = FontConfig()
-    rules: LayoutRules = field(default_factory=LayoutRules)
+    font: FontConfig = _DEFAULT_FONT
+    rules: LayoutRules = _DEFAULT_RULES
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("NativeTheme.name must be a non-empty string")
+        if "\x00" in self.name or len(self.name) > MAX_THEME_NAME_LENGTH:
+            raise ValueError(
+                f"NativeTheme.name must be at most {MAX_THEME_NAME_LENGTH} chars without null bytes"
+            )
         if not isinstance(self.font, FontConfig):
             raise TypeError("NativeTheme.font must be a FontConfig instance")
         if not isinstance(self.rules, LayoutRules):
             raise TypeError("NativeTheme.rules must be a LayoutRules instance")
+        for field_name in _COLOR_FIELDS:
+            value = getattr(self, field_name)
+            if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
+                raise ValueError(
+                    f"NativeTheme.{field_name} must be a packed 32-bit unsigned ARGB int, got {value!r}"
+                )
         for field_name in _NON_NEGATIVE_FIELDS:
             value = getattr(self, field_name)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -274,8 +337,8 @@ class NativeTheme:
             surface_container=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER,
             surface_container_high=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGH,
             surface_container_highest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_HIGHEST,
-            glass_surface=0x681D2636,
-            glass_border=0x42FFFFFF,
+            glass_surface=getattr(tokens, "TOKEN_COLOR_DARK_GLASS_SURFACE", 0x681D2636),
+            glass_border=getattr(tokens, "TOKEN_COLOR_DARK_GLASS_BORDER", 0x42FFFFFF),
             outline=tokens.TOKEN_COLOR_DARK_OUTLINE,
             outline_variant=tokens.TOKEN_COLOR_DARK_OUTLINE_VARIANT,
             inverse_surface=tokens.TOKEN_COLOR_DARK_INVERSE_SURFACE,
@@ -329,4 +392,9 @@ class NativeTheme:
         try:
             return TYPE_ROLES[role]
         except KeyError:
-            raise ValueError(f"unknown type role {role!r}; expected one of {sorted(TYPE_ROLES)}") from None
+            raise ValueError(
+                f"unknown type role {role!r}; expected one of {sorted(TYPE_ROLES)}"
+            ) from None
+
+
+__all__ = ["NativeTheme"]

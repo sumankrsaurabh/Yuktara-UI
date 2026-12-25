@@ -8,6 +8,7 @@ from enum import Enum, auto
 
 class EventType(Enum):
     QUIT = auto()
+    WINDOW_CLOSE_REQUESTED = auto()
     WINDOW_RESIZED = auto()
     WINDOW_EXPOSED = auto()
     WINDOW_PIXEL_SIZE_CHANGED = auto()
@@ -26,6 +27,9 @@ class EventType(Enum):
     POINTER_CANCEL = auto()
     POINTER_WHEEL = auto()
     UNKNOWN = auto()
+    WINDOW_MINIMIZED = auto()
+    WINDOW_MAXIMIZED = auto()
+    WINDOW_RESTORED = auto()
 
 
 class PointerSource(str, Enum):

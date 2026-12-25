@@ -15,7 +15,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from component import Label, RichText, Text, TextField, column
+from component import Text, TextField
+from components.containers import column
+from components.display import Label, RichText
 from compose.runtime import NativeRuntime
 from core.typography import FontConfig
 from integrations import SDL3Window, renderer_frame

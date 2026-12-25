@@ -4,7 +4,8 @@ import component
 import compose.dsl as dsl
 import reactivity
 import themes
-from component import Button, DownloadProgress, StepProgress, UploadProgress
+from component import Button
+from components import DownloadProgress, Responsive, StepProgress, UploadProgress, WidgetComponent
 from component.catalog import CatalogComponent
 from compose.application import run_app
 from compose.runtime import DesktopApp, NativeRuntime
@@ -49,9 +50,9 @@ def test_unpublished_compatibility_surfaces_are_removed():
 def test_widget_and_lifecycle_owners_have_canonical_distinct_names():
     button = Button("Save")
 
-    assert isinstance(button, component.WidgetComponent)
+    assert isinstance(button, WidgetComponent)
     assert isinstance(NativeRuntime, type)
-    assert component.WidgetComponent.__name__ == "WidgetComponent"
+    assert WidgetComponent.__name__ == "WidgetComponent"
     assert reactivity.ComponentInstance.__name__ == "ComponentInstance"
 
 
@@ -110,7 +111,7 @@ def test_canonical_progress_components_keep_their_semantics():
 
 
 def test_generated_adaptive_name_remains_a_catalog_shell():
-    assert isinstance(component.Responsive(title="Adaptive"), CatalogComponent)
+    assert isinstance(Responsive(title="Adaptive"), CatalogComponent)
     assert not isinstance(Button("Save"), CatalogComponent)
 
 
