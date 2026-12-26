@@ -68,6 +68,10 @@ jobs:
       - run: python -m compileall -q src tests examples
       - run: python -m ruff check src tests examples
       - run: python -m mypy
+      - name: Run visual golden tests
+        run: python -m pytest -q tests/unit/test_visual_goldens.py
+      - name: Run layout benchmark regression check
+        run: python scripts/benchmark_native.py --sizes 25,100 --iterations 10 --warmup 2 --output "${{ runner.temp }}/yuktara-validation/layout-bench.json"
       - run: python -m build --wheel --outdir dist "${{ github.workspace }}"
         working-directory: ${{ runner.temp }}
       - name: Upload validation metadata

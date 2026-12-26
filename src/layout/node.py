@@ -32,7 +32,12 @@ def _is_finite_number(value, *, allow_negative: bool = False) -> bool:
     return isfinite(num) and (allow_negative or num >= 0.0)
 
 
-@dataclass
+_ZERO_RECT = Rect()
+_ZERO_SIZE = Size()
+_ZERO_INSETS = Insets()
+
+
+@dataclass(slots=True)
 class LayoutGeometry:
     """Measured and arranged state owned by the layout pipeline.
 
@@ -41,11 +46,11 @@ class LayoutGeometry:
     configuration must not be reconciled into this record.
     """
 
-    bounds: Rect = field(default_factory=Rect)
-    content_bounds: Rect = field(default_factory=Rect)
-    measured_size: Size = field(default_factory=Size)
-    background_bounds: Rect = field(default_factory=Rect)
-    content_size: Size = field(default_factory=Size)
+    bounds: Rect = _ZERO_RECT
+    content_bounds: Rect = _ZERO_RECT
+    measured_size: Size = _ZERO_SIZE
+    background_bounds: Rect = _ZERO_RECT
+    content_size: Size = _ZERO_SIZE
     max_scroll_x: float = 0.0
     max_scroll_y: float = 0.0
     grid_actual_columns: int = 2
@@ -58,7 +63,7 @@ class LayoutGeometry:
     responsive_active_index: int = -1
 
 
-@dataclass
+@dataclass(slots=True)
 class LayoutRuntimeState:
     """Transient interaction and animation state owned by the runtime."""
 
@@ -79,12 +84,19 @@ class LayoutRuntimeState:
     spring_velocities: dict = field(default_factory=dict)
 
 
-@dataclass
+@dataclass(slots=True)
 class LayoutPaintCache:
     """Derived renderer data that is invalidated independently of configuration."""
 
     text_layout: object = None
     text_layout_key: object = None
+
+
+_GLOBAL_NODE_MUTATION_ID = 0
+
+
+def get_node_mutation_id() -> int:
+    return _GLOBAL_NODE_MUTATION_ID
 
 
 _RUNTIME_FIELD_MAP = {
@@ -105,9 +117,32 @@ _RUNTIME_FIELD_MAP = {
     "_spring_velocities": "spring_velocities",
 }
 
+_LAYOUT_CONFIG_FIELDS = frozenset({
+    "kind", "children", "width", "height", "min_width", "max_width",
+    "min_height", "max_height", "padding", "spacing", "weight", "align",
+    "main_align", "cross_align", "align_self", "align_content", "baseline",
+    "flex_basis", "flex_wrap", "wrap_spacing", "position", "intrinsic_size", "text_style_spans",
+    "grid_columns", "grid_min_column_width", "grid_column_gap", "grid_row_gap",
+    "grid_row", "grid_column", "grid_row_span", "grid_column_span",
+    "responsive_variants", "adaptive_variants",
+    "_native_offset",
+    "_native_zoom",
+    "scroll_axis",
+    "text_paragraph_styles", "text_clip", "text_line_height",
+    "text_letter_spacing", "text_layout_provider", "on_text_layout",
+    "custom_layout", "fit_background_to_content", "_lazy_collection",
+})
 
-@dataclass
+
+_OBJECT_SETATTR = object.__setattr__
+_OBJECT_GETATTR = object.__getattribute__
+
+
+@dataclass(slots=True)
 class LayoutNode:
+    runtime: LayoutRuntimeState = field(default_factory=LayoutRuntimeState, init=False, repr=False)
+    layout: LayoutGeometry = field(default_factory=LayoutGeometry, init=False, repr=False)
+    paint_cache: LayoutPaintCache = field(default_factory=LayoutPaintCache, init=False, repr=False)
     kind: str = "box"
     children: list["LayoutNode"] = field(default_factory=list)
     width: Optional[float | str] = None
@@ -116,7 +151,7 @@ class LayoutNode:
     max_width: Optional[float | str] = None
     min_height: Optional[float | str] = None
     max_height: Optional[float | str] = None
-    padding: Insets = field(default_factory=Insets)
+    padding: Insets = _ZERO_INSETS
     spacing: float = 0.0
     weight: float = 0.0
     align: Alignment = Alignment.START
@@ -133,7 +168,7 @@ class LayoutNode:
     right: Optional[float | str] = None
     top: Optional[float | str] = None
     bottom: Optional[float | str] = None
-    intrinsic_size: Size = field(default_factory=Size)
+    intrinsic_size: Size = _ZERO_SIZE
     background: Optional[object] = None
     radius: float = TOKEN_SHAPE_MD
     corner_radii: tuple[float, float, float, float] | None = None
@@ -167,9 +202,6 @@ class LayoutNode:
     scroll_axis: str = "vertical"
     scroll_x: float = 0.0
     scroll_y: float = 0.0
-    layout: LayoutGeometry = field(default_factory=LayoutGeometry, init=False, repr=False)
-    runtime: LayoutRuntimeState = field(default_factory=LayoutRuntimeState, init=False, repr=False)
-    paint_cache: LayoutPaintCache = field(default_factory=LayoutPaintCache, init=False, repr=False)
     key: Optional[str] = None
     on_click: Optional[Callable] = None
     on_pointer_down: Optional[Callable] = None
@@ -237,29 +269,66 @@ class LayoutNode:
     shadow_color: object = 0xFF000000
     backdrop_refraction: bool = False
     _lazy_collection: object = field(default=None, init=False, repr=False)
+    _native_offset: tuple[float, float] | None = field(default=None, init=False, repr=False)
+    _native_zoom: tuple[float, float, float] | None = field(default=None, init=False, repr=False)
+    _layout_revision: int = field(default=0, init=False, repr=False, compare=False)
+    _cached_node_spec: object = field(default=None, init=False, repr=False, compare=False)
+    _extras: dict[str, object] | None = field(default=None, init=False, repr=False, compare=False)
 
-    def __getattribute__(self, name: str):
-        runtime_name = _RUNTIME_FIELD_MAP.get(name)
-        if runtime_name is not None:
-            try:
-                runtime = object.__getattribute__(self, "runtime")
-            except AttributeError:
-                pass
-            else:
-                return getattr(runtime, runtime_name)
-        return object.__getattribute__(self, name)
+    # Runtime sidecar fields are exposed via @property descriptors attached below
+    # so normal attribute reads avoid __getattribute__ overhead.
+
+    def __getattr__(self, name: str):
+        if name == "_extras":
+            raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+        extras = object.__getattribute__(self, "_extras")
+        if extras is not None and name in extras:
+            return extras[name]
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
 
     def __setattr__(self, name: str, value) -> None:
-        runtime_name = _RUNTIME_FIELD_MAP.get(name)
-        if runtime_name is not None:
+        global _GLOBAL_NODE_MUTATION_ID
+        if name in _RUNTIME_FIELD_MAP:
+            runtime = _OBJECT_GETATTR(self, "runtime")
+            setattr(runtime, _RUNTIME_FIELD_MAP[name], value)
+            return
+        if name == "custom_layout":
             try:
-                runtime = object.__getattribute__(self, "runtime")
+                if _OBJECT_GETATTR(self, "_native_offset") is not None:
+                    _OBJECT_SETATTR(self, "_native_offset", None)
+                if _OBJECT_GETATTR(self, "_native_zoom") is not None:
+                    _OBJECT_SETATTR(self, "_native_zoom", None)
             except AttributeError:
                 pass
-            else:
-                setattr(runtime, runtime_name, value)
+        if name in _LAYOUT_CONFIG_FIELDS:
+            try:
+                revision = _OBJECT_GETATTR(self, "_layout_revision")
+            except AttributeError:
+                _OBJECT_SETATTR(self, name, value)
                 return
-        object.__setattr__(self, name, value)
+            _OBJECT_SETATTR(self, "_layout_revision", revision + 1)
+            _GLOBAL_NODE_MUTATION_ID += 1
+            _OBJECT_SETATTR(self, name, value)
+            return
+        try:
+            _OBJECT_SETATTR(self, name, value)
+        except AttributeError:
+            extras = _OBJECT_GETATTR(self, "_extras")
+            if extras is None:
+                extras = {}
+                _OBJECT_SETATTR(self, "_extras", extras)
+            extras[name] = value
+        _GLOBAL_NODE_MUTATION_ID += 1
+
+    def __delattr__(self, name: str) -> None:
+        try:
+            object.__delattr__(self, name)
+        except AttributeError:
+            extras = object.__getattribute__(self, "_extras")
+            if extras is not None and name in extras:
+                del extras[name]
+                return
+            raise
 
     @property
     def text_layout(self):
@@ -406,94 +475,102 @@ class LayoutNode:
         self.runtime.slider_interaction_state = value
 
     def __post_init__(self):
-        # Constructor compatibility fields are copied into their runtime owner.
-        # Fields assigned before the sidecar was initialized still live on the
-        # instance at this point; fields assigned after it already routed there.
-        instance_fields = object.__getattribute__(self, "__dict__")
-        for public_name, runtime_name in _RUNTIME_FIELD_MAP.items():
-            if public_name.startswith("_"):
-                continue
-            if public_name not in instance_fields:
-                continue
-            legacy_value = instance_fields[public_name]
-            setattr(self.runtime, runtime_name, legacy_value)
-            object.__delattr__(self, public_name)
+        _s = _OBJECT_SETATTR
+        _s(self, "_layout_revision", 0)
+        _s(self, "_cached_node_spec", None)
+        _s(self, "_extras", None)
+        if _OBJECT_GETATTR(self, "runtime") is None:
+            _s(self, "runtime", LayoutRuntimeState())
 
-        if not isinstance(self.kind, str):
+        kind = self.kind
+        if not isinstance(kind, str):
             raise TypeError("kind must be a string")
-        self.kind = self.kind.lower()
-        if self.kind not in _SUPPORTED_KINDS:
-            raise ValueError(f"unsupported layout node kind: {self.kind}")
-        if self.kind == "custom" and self.custom_layout is None:
+        if kind not in _SUPPORTED_KINDS:
+            kind = kind.lower()
+            if kind not in _SUPPORTED_KINDS:
+                raise ValueError(f"unsupported layout node kind: {kind}")
+            _s(self, "kind", kind)
+        if kind == "custom" and self.custom_layout is None:
             raise ValueError("custom nodes require a custom_layout policy")
-        if self.kind != "custom" and self.custom_layout is not None:
+        if kind != "custom" and self.custom_layout is not None:
             raise ValueError("custom_layout is only valid for custom nodes")
-        if (
-            isinstance(self.background_min_height, bool)
-            or not isinstance(self.background_min_height, (int, float))
-            or not isfinite(float(self.background_min_height))
-            or self.background_min_height < 0
-        ):
+        bmh = self.background_min_height
+        if bmh != 0.0 and not _is_finite_number(bmh):
             raise ValueError("background_min_height must be a finite non-negative number")
-        if (isinstance(self.shadow_elevation, bool) or not isinstance(self.shadow_elevation, int) or not 0 <= self.shadow_elevation <= 5):
+        se = self.shadow_elevation
+        if se != 0 and (isinstance(se, bool) or not isinstance(se, int) or not 0 <= se <= 5):
             raise ValueError("shadow_elevation must be an integer in 0..5")
 
-        self.children = list(self.children)
-        for child in self.children:
-            if not isinstance(child, LayoutNode):
-                raise TypeError("all children must be LayoutNode instances")
-            scope = getattr(child, "_recompose_scope", None)
-            if scope is not None:
-                scope._parent = self
-
-        if self.kind == "responsive":
-            if not self.responsive_variants:
-                raise ValueError("responsive nodes require at least one width variant")
-            previous_width = -1.0
-            for minimum_width, child in self.responsive_variants:
-                if not _is_finite_number(minimum_width):
-                    raise ValueError("responsive variant minimum widths must be finite and non-negative")
-                if minimum_width <= previous_width:
-                    raise ValueError("responsive variants must have strictly increasing minimum widths")
+        children = self.children
+        if type(children) is not list:
+            children = list(children)
+            _s(self, "children", children)
+        if children:
+            for child in children:
                 if not isinstance(child, LayoutNode):
-                    raise TypeError("responsive variant children must be LayoutNode instances")
-                previous_width = float(minimum_width)
-            if self.children:
-                raise ValueError("responsive node children are selected from responsive_variants")
-        elif self.responsive_variants:
-            raise ValueError("responsive_variants are only valid on responsive nodes")
+                    raise TypeError("all children must be LayoutNode instances")
+                extras = _OBJECT_GETATTR(child, "_extras")
+                if extras is not None:
+                    scope = extras.get("_recompose_scope")
+                    if scope is not None:
+                        scope._parent = self
 
-        if self.kind == "adaptive":
-            if not self.adaptive_variants:
-                raise ValueError("adaptive nodes require at least one width/height variant")
-            seen_thresholds = set()
-            for minimum_width, minimum_height, child in self.adaptive_variants:
-                if not _is_finite_number(minimum_width) or not _is_finite_number(minimum_height):
-                    raise ValueError("adaptive variant minimum dimensions must be finite and non-negative")
-                current = (float(minimum_width), float(minimum_height))
-                if current in seen_thresholds:
-                    raise ValueError("adaptive variant thresholds must be unique")
-                seen_thresholds.add(current)
-                if not isinstance(child, LayoutNode):
-                    raise TypeError("adaptive variant children must be LayoutNode instances")
-            if self.children:
-                raise ValueError("adaptive node children are selected from adaptive_variants")
-        elif self.adaptive_variants:
-            raise ValueError("adaptive_variants are only valid on adaptive nodes")
+        if kind == "responsive" or self.responsive_variants:
+            if kind == "responsive":
+                if not self.responsive_variants:
+                    raise ValueError("responsive nodes require at least one width variant")
+                previous_width = -1.0
+                for minimum_width, child in self.responsive_variants:
+                    if not _is_finite_number(minimum_width):
+                        raise ValueError("responsive variant minimum widths must be finite and non-negative")
+                    if minimum_width <= previous_width:
+                        raise ValueError("responsive variants must have strictly increasing minimum widths")
+                    if not isinstance(child, LayoutNode):
+                        raise TypeError("responsive variant children must be LayoutNode instances")
+                    previous_width = float(minimum_width)
+                if children:
+                    raise ValueError("responsive node children are selected from responsive_variants")
+            else:
+                raise ValueError("responsive_variants are only valid on responsive nodes")
 
-        self.align = Alignment(self.align)
-        self.cross_align = Alignment(self.cross_align)
-        self.main_align = MainAxisAlignment(self.main_align)
-        self.align_content = Alignment(self.align_content)
-        if self.align_self is not None:
-            self.align_self = Alignment(self.align_self)
+        if kind == "adaptive" or self.adaptive_variants:
+            if kind == "adaptive":
+                if not self.adaptive_variants:
+                    raise ValueError("adaptive nodes require at least one width/height variant")
+                seen_thresholds = set()
+                for minimum_width, minimum_height, child in self.adaptive_variants:
+                    if not _is_finite_number(minimum_width) or not _is_finite_number(minimum_height):
+                        raise ValueError("adaptive variant minimum dimensions must be finite and non-negative")
+                    current = (float(minimum_width), float(minimum_height))
+                    if current in seen_thresholds:
+                        raise ValueError("adaptive variant thresholds must be unique")
+                    seen_thresholds.add(current)
+                    if not isinstance(child, LayoutNode):
+                        raise TypeError("adaptive variant children must be LayoutNode instances")
+                if children:
+                    raise ValueError("adaptive node children are selected from adaptive_variants")
+            else:
+                raise ValueError("adaptive_variants are only valid on adaptive nodes")
 
-        if isinstance(self.padding, (int, float)) and not isinstance(self.padding, bool):
-            if not isfinite(float(self.padding)) or self.padding < 0:
-                raise ValueError("padding must be finite and non-negative")
-            self.padding = Insets.all(float(self.padding))
-        elif not isinstance(self.padding, Insets):
-            raise TypeError("padding must be an Insets value or a non-negative number")
+        if type(self.align) is not Alignment:
+            _s(self, "align", Alignment(self.align))
+        if type(self.cross_align) is not Alignment:
+            _s(self, "cross_align", Alignment(self.cross_align))
+        if type(self.main_align) is not MainAxisAlignment:
+            _s(self, "main_align", MainAxisAlignment(self.main_align))
+        if type(self.align_content) is not Alignment:
+            _s(self, "align_content", Alignment(self.align_content))
+        if self.align_self is not None and type(self.align_self) is not Alignment:
+            _s(self, "align_self", Alignment(self.align_self))
+
+        padding = self.padding
+        if type(padding) is not Insets:
+            if isinstance(padding, (int, float)) and not isinstance(padding, bool):
+                if not isfinite(float(padding)) or padding < 0:
+                    raise ValueError("padding must be finite and non-negative")
+                _s(self, "padding", Insets.all(float(padding)))
+            else:
+                raise TypeError("padding must be an Insets value or a non-negative number")
 
         if self.corner_radii is not None:
             if not isinstance(self.corner_radii, (tuple, list)) or len(self.corner_radii) != 4:
@@ -501,50 +578,69 @@ class LayoutNode:
             values = tuple(self.corner_radii)
             if any(not _is_finite_number(value) for value in values):
                 raise ValueError("corner_radii values must be finite and non-negative")
-            self.corner_radii = tuple(float(value) for value in values)
-            self.radius = max(self.corner_radii)
+            cr = tuple(float(value) for value in values)
+            _s(self, "corner_radii", cr)
+            _s(self, "radius", max(cr))
 
-        for name in (
-            "spacing", "weight", "radius", "border_width", "focus_ring_width",
-            "wrap_spacing", "grid_column_gap", "grid_row_gap", "backdrop_blur",
+        if (
+            not _is_finite_number(self.spacing)
+            or not _is_finite_number(self.weight)
+            or not _is_finite_number(self.radius)
+            or not _is_finite_number(self.border_width)
+            or not _is_finite_number(self.focus_ring_width)
+            or not _is_finite_number(self.wrap_spacing)
+            or not _is_finite_number(self.grid_column_gap)
+            or not _is_finite_number(self.grid_row_gap)
+            or not _is_finite_number(self.backdrop_blur)
         ):
-            if not _is_finite_number(getattr(self, name)):
-                raise ValueError(f"{name} must be a finite non-negative number")
-        if not isinstance(self.backdrop_refraction, bool):
+            for name in (
+                "spacing", "weight", "radius", "border_width", "focus_ring_width",
+                "wrap_spacing", "grid_column_gap", "grid_row_gap", "backdrop_blur",
+            ):
+                if not _is_finite_number(getattr(self, name)):
+                    raise ValueError(f"{name} must be a finite non-negative number")
+        if type(self.backdrop_refraction) is not bool:
             raise TypeError("backdrop_refraction must be a boolean")
 
-        if isinstance(self.grid_columns, bool) or not isinstance(self.grid_columns, int) or self.grid_columns < 1:
+        if self.grid_columns != 2 and (isinstance(self.grid_columns, bool) or not isinstance(self.grid_columns, int) or self.grid_columns < 1):
             raise ValueError("grid_columns must be a positive integer")
         if self.grid_min_column_width is not None and (
                 not _is_finite_number(self.grid_min_column_width) or self.grid_min_column_width <= 0
         ):
             raise ValueError("grid_min_column_width must be finite and positive")
-        for name in ("grid_row_span", "grid_column_span"):
-            value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-                raise ValueError(f"grid row/column spans must be positive integers ({name})")
-        for name in ("grid_row", "grid_column"):
-            value = getattr(self, name)
-            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
-                raise ValueError(f"{name} must be a non-negative integer or None")
+        if self.grid_row_span != 1 and (isinstance(self.grid_row_span, bool) or not isinstance(self.grid_row_span, int) or self.grid_row_span < 1):
+            raise ValueError("grid row/column spans must be positive integers (grid_row_span)")
+        if self.grid_column_span != 1 and (isinstance(self.grid_column_span, bool) or not isinstance(self.grid_column_span, int) or self.grid_column_span < 1):
+            raise ValueError("grid row/column spans must be positive integers (grid_column_span)")
+        if self.grid_row is not None and (isinstance(self.grid_row, bool) or not isinstance(self.grid_row, int) or self.grid_row < 0):
+            raise ValueError("grid_row must be a non-negative integer or None")
+        if self.grid_column is not None and (isinstance(self.grid_column, bool) or not isinstance(self.grid_column, int) or self.grid_column < 0):
+            raise ValueError("grid_column must be a non-negative integer or None")
 
-        if not _is_finite_number(self.opacity) or not 0.0 <= self.opacity <= 1.0:
+        opacity = self.opacity
+        if opacity != 1.0 and (not _is_finite_number(opacity) or not 0.0 <= opacity <= 1.0):
             raise ValueError("opacity must be finite and between 0 and 1")
-        if self.scroll_axis not in {"vertical", "horizontal", "both"}:
+        if self.scroll_axis != "vertical" and self.scroll_axis not in {"vertical", "horizontal", "both"}:
             raise ValueError("scroll_axis must be vertical, horizontal or both")
-        for name in ("scroll_x", "scroll_y", "text_scroll_x", "text_scroll_y"):
-            if not _is_finite_number(getattr(self, name)):
-                raise ValueError(f"{name} must be finite and non-negative")
+        rt = _OBJECT_GETATTR(self, "runtime")
+        if rt.scroll_x != 0.0 and not _is_finite_number(rt.scroll_x):
+            raise ValueError("scroll_x must be finite and non-negative")
+        if rt.scroll_y != 0.0 and not _is_finite_number(rt.scroll_y):
+            raise ValueError("scroll_y must be finite and non-negative")
+        if rt.text_scroll_x != 0.0 and not _is_finite_number(rt.text_scroll_x):
+            raise ValueError("text_scroll_x must be finite and non-negative")
+        if rt.text_scroll_y != 0.0 and not _is_finite_number(rt.text_scroll_y):
+            raise ValueError("text_scroll_y must be finite and non-negative")
 
-        if self.text_align not in {"start", "center", "end"}:
+        if self.text_align != "start" and self.text_align not in {"start", "center", "end"}:
             raise ValueError("text_align must be start, center or end")
-        if self.text_vertical_align not in {"start", "center", "end"}:
+        if self.text_vertical_align != "start" and self.text_vertical_align not in {"start", "center", "end"}:
             raise ValueError("text_vertical_align must be start, center or end")
         if self.text_line_height is not None and (
                 not _is_finite_number(self.text_line_height) or self.text_line_height <= 0
         ):
             raise ValueError("text_line_height must be finite and positive")
-        if not _is_finite_number(self.text_letter_spacing, allow_negative=True):
+        if self.text_letter_spacing != 0.0 and not _is_finite_number(self.text_letter_spacing, allow_negative=True):
             raise ValueError("text_letter_spacing must be a finite number")
         if self.text_max_lines is not None and (
                 isinstance(self.text_max_lines, bool) or not isinstance(self.text_max_lines, int)
@@ -554,7 +650,7 @@ class LayoutNode:
         if (not _is_finite_number(self.font_size) or self.font_size <= 0
                 or not isinstance(self.font_family, str) or not self.font_family):
             raise ValueError("font_size must be finite and positive and font_family non-empty")
-        if not _is_finite_number(self.text_caret_width) or self.text_caret_width <= 0:
+        if self.text_caret_width != 1.5 and (not _is_finite_number(self.text_caret_width) or self.text_caret_width <= 0):
             raise ValueError("text_caret_width must be finite and positive")
         if self.text_cursor is not None and (
                 isinstance(self.text_cursor, bool) or not isinstance(self.text_cursor, int)
@@ -663,6 +759,80 @@ class LayoutNode:
     @classmethod
     def scroll(cls, child=None, **kwargs):
         return cls("scroll", [child] if child is not None else [], **kwargs)
+
+
+def _make_runtime_property(runtime_attr: str) -> property:
+    def getter(self):
+        return getattr(self.runtime, runtime_attr)
+
+    def setter(self, value) -> None:
+        runtime = object.__getattribute__(self, "runtime")
+        if runtime is None:
+            runtime = LayoutRuntimeState()
+            object.__setattr__(self, "runtime", runtime)
+        else:
+            global _GLOBAL_NODE_MUTATION_ID
+            _GLOBAL_NODE_MUTATION_ID += 1
+        setattr(runtime, runtime_attr, value)
+
+    return property(getter, setter)
+
+
+for _public_name, _runtime_name in _RUNTIME_FIELD_MAP.items():
+    if _public_name not in LayoutNode.__dict__ or not _public_name.startswith("_"):
+        setattr(LayoutNode, _public_name, _make_runtime_property(_runtime_name))
+
+
+def _install_fast_node_init(cls) -> None:
+    """Replace dataclass __init__ with direct object.__setattr__ slot initialization."""
+    from dataclasses import MISSING, fields
+
+    ns: dict[str, object] = {
+        "_set": object.__setattr__,
+        "_LayoutRuntimeState": LayoutRuntimeState,
+        "_LayoutGeometry": LayoutGeometry,
+        "_LayoutPaintCache": LayoutPaintCache,
+    }
+    params = ["self"]
+    body = [
+        "    _s = _set",
+        "    _rt = _LayoutRuntimeState()",
+        '    _s(self, "runtime", _rt)',
+        '    _s(self, "layout", _LayoutGeometry())',
+        '    _s(self, "paint_cache", _LayoutPaintCache())',
+        '    _s(self, "_lazy_collection", None)',
+        '    _s(self, "_native_offset", None)',
+        '    _s(self, "_native_zoom", None)',
+    ]
+    for f in fields(cls):
+        if not f.init:
+            continue
+        name = f.name
+        if f.default is not MISSING:
+            default_key = f"_d_{name}"
+            ns[default_key] = f.default
+            params.append(f"{name}={default_key}")
+            expr = name
+        elif f.default_factory is not MISSING:
+            factory_key = f"_f_{name}"
+            ns[factory_key] = f.default_factory
+            params.append(f"{name}=None")
+            expr = f"{factory_key}() if {name} is None else {name}"
+        else:
+            params.append(name)
+            expr = name
+        runtime_attr = _RUNTIME_FIELD_MAP.get(name)
+        if runtime_attr is not None:
+            body.append(f"    _s(_rt, {runtime_attr!r}, {expr})")
+        else:
+            body.append(f"    _s(self, {name!r}, {expr})")
+    body.append("    self.__post_init__()")
+    src = f"def __init__({', '.join(params)}):\n" + "\n".join(body) + "\n"
+    exec(src, ns)
+    cls.__init__ = ns["__init__"]
+
+
+_install_fast_node_init(LayoutNode)
 
 
 @dataclass(frozen=True, slots=True)

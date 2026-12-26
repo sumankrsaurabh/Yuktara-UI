@@ -33,7 +33,8 @@ class Avi:
     def __init__(self,path):
         from PIL import Image
         self.image=Image.open(path)
-        if self.image.format!="MPEG": raise OSError("Expected MJPEG AVI")
+        if self.image.format!="MPEG":
+            raise OSError("Expected MJPEG AVI")
         self.duration=float(self.image.n_frames)/float(self.image.info.get("fps",24))
         self.video=(self.image.width,self.image.height,0)
         self.fps=float(self.image.info.get("fps",24))
@@ -43,4 +44,5 @@ class Avi:
             stamp=self.image.tell()/self.fps
             self.image.seek(self.image.tell()+1)
             return True,stamp,self.image.convert("RGB").tobytes()
-        except EOFError: return True,None,None
+        except EOFError:
+            return True,None,None

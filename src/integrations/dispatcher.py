@@ -7,7 +7,7 @@ from time import monotonic_ns
 from typing import Callable
 
 from layout.engine import hit_test
-from layout.node import LayoutNode
+from layout.node import LayoutNode, get_node_mutation_id
 from themes import _generated_design_tokens as tokens
 from .events import EventType, InputEvent
 
@@ -55,6 +55,7 @@ class InputDispatcher:
         clock_ns: Callable[[], int] = monotonic_ns,
     ):
         self.root = root
+        self._focusables_cache = None
         self.overlays = overlays
         if on_touch_scroll_end is not None and not callable(on_touch_scroll_end):
             raise TypeError("on_touch_scroll_end must be callable or None")
@@ -105,6 +106,7 @@ class InputDispatcher:
             if (node.accessibility_role or "").lower() == "slider"
         ]
         self.root = root
+        self._focusables_cache = None
         roots = self._roots()
         nodes = [node for tree in roots for node in self._walk(tree)]
         live = {id(node) for node in nodes}
@@ -244,26 +246,41 @@ class InputDispatcher:
         return [self.root]
 
     def _focusables(self):
+        roots = self._roots()
+        roots_key = tuple(id(r) for r in roots)
+        mutation_id = get_node_mutation_id()
+        cached = self._focusables_cache
+        if cached is not None and cached[0] == roots_key and cached[1] == mutation_id:
+            return cached[2]
         result = []
-        for root in self._roots():
-            for node in self._walk(root):
+        focus_roles = self.FOCUS_ROLES
+        for root in roots:
+            stack = [root]
+            while stack:
+                node = stack.pop()
+                children = node.children
+                if children:
+                    stack.extend(reversed(children))
+                if node.accessibility_hidden or node.accessibility_disabled:
+                    continue
+                raw_role = node.accessibility_role
+                role = raw_role.lower() if raw_role else ""
+                extras = node._extras
+                if extras is not None:
+                    if extras.get("_card_action_parent") is not None:
+                        continue
+                    if role == "gridcell" and extras.get("_grid_roving"):
+                        continue
+                    if role == "radio" and extras.get("_radio_group_roving"):
+                        continue
                 if (
-                    node.accessibility_hidden
-                    or node.accessibility_disabled
-                    or getattr(node, "_card_action_parent", None) is not None
+                    node.on_key_down is not None
+                    or node.on_text_input is not None
+                    or (node.on_click is not None and role != "dialog-overlay")
+                    or role in focus_roles
                 ):
-                    continue
-                role = (node.accessibility_role or "").lower()
-                if role == "gridcell" and getattr(node, "_grid_roving", False):
-                    continue
-                if role == "gridcell" and getattr(node, "_grid_roving", False):
-                    continue
-                if role == "radio" and getattr(node, "_radio_group_roving", False):
-                    continue
-                if (node.on_key_down is not None or node.on_text_input is not None
-                        or (node.on_click is not None and role != "dialog-overlay")
-                        or role in self.FOCUS_ROLES):
                     result.append(node)
+        self._focusables_cache = (roots_key, mutation_id, result)
         return result
 
     def _set_focus(self, node, *, remember=True):

@@ -11,6 +11,69 @@ from ._base import WidgetComponent, _text_node
 from ._lucide import canonical_icon_name, paint_lucide_icon
 
 
+_TEXT_ROLE_ATTRS = {
+    "display": "type_display_large",
+    "display-large": "type_display_large",
+    "display-medium": "type_display_medium",
+    "display-small": "type_headline_large",
+    "h1": "type_headline_large",
+    "headline": "type_headline_large",
+    "headline-large": "type_headline_large",
+    "headline-medium": "type_headline_medium",
+    "headline-small": "type_title_large",
+    "h2": "type_headline_medium",
+    "h3": "type_title_large",
+    "h4": "type_title_medium",
+    "title": "type_title_large",
+    "title-large": "type_title_large",
+    "title-medium": "type_title_medium",
+    "title-small": "type_body_medium",
+    "body": "type_body_medium",
+    "body-large": "type_body_large",
+    "body-medium": "type_body_medium",
+    "body-small": "type_body_small",
+    "caption": "type_label_medium",
+    "label": "type_label_large",
+    "label-large": "type_label_large",
+    "label-medium": "type_label_medium",
+    "label-small": "type_label_small",
+    "overline": "type_label_small",
+}
+_TEXT_LINE_HEIGHT_ATTRS = {
+    "display": "type_display_line_height",
+    "display-large": "type_display_line_height",
+    "display-medium": "type_h1_line_height",
+    "display-small": "type_h1_line_height",
+    "h1": "type_h1_line_height",
+    "headline": "type_h1_line_height",
+    "headline-large": "type_h1_line_height",
+    "headline-medium": "type_h2_line_height",
+    "headline-small": "type_h3_line_height",
+    "h2": "type_h2_line_height",
+    "h3": "type_h3_line_height",
+    "title": "type_h3_line_height",
+    "h4": "type_h4_line_height",
+    "title-large": "type_h3_line_height",
+    "title-medium": "type_h4_line_height",
+    "title-small": "type_body_line_height",
+    "body": "type_body_line_height",
+    "body-large": "type_body_large_line_height",
+    "body-medium": "type_body_line_height",
+    "body-small": "type_body_small_line_height",
+    "caption": "type_caption_line_height",
+    "label": "type_caption_line_height",
+    "label-large": "type_caption_line_height",
+    "label-medium": "type_caption_line_height",
+    "label-small": "type_caption_line_height",
+    "overline": "type_caption_line_height",
+}
+_HEADING_ROLES = frozenset({
+    "display", "display-large", "display-medium", "display-small",
+    "headline", "headline-large", "headline-medium", "headline-small",
+    "h1", "h2", "h3", "h4", "title", "title-large", "title-medium",
+})
+
+
 @dataclass
 class Text(WidgetComponent):
     text: str
@@ -61,71 +124,16 @@ class Text(WidgetComponent):
 
     def build(self):
         t = self.theme
-        roles = {
-            "display": t.type_display_large,
-            "display-large": t.type_display_large,
-            "display-medium": t.type_display_medium,
-            "display-small": t.type_headline_large,
-            "h1": t.type_headline_large,
-            "headline": t.type_headline_large,
-            "headline-large": t.type_headline_large,
-            "headline-medium": t.type_headline_medium,
-            "headline-small": t.type_title_large,
-            "h2": t.type_headline_medium,
-            "h3": t.type_title_large,
-            "h4": t.type_title_medium,
-            "title": t.type_title_large,
-            "title-large": t.type_title_large,
-            "title-medium": t.type_title_medium,
-            "title-small": t.type_body_medium,
-            "body": t.type_body_medium,
-            "body-large": t.type_body_large,
-            "body-medium": t.type_body_medium,
-            "body-small": t.type_body_small,
-            "caption": t.type_label_medium,
-            "label": t.type_label_large,
-            "label-large": t.type_label_large,
-            "label-medium": t.type_label_medium,
-            "label-small": t.type_label_small,
-            "overline": t.type_label_small,
-        }
-        size = self.size or roles.get(self.role, t.type_body_medium)
-        line_heights = {
-            "display": t.type_display_line_height,
-            "display-large": t.type_display_line_height,
-            "display-medium": t.type_h1_line_height,
-            "display-small": t.type_h1_line_height,
-            "h1": t.type_h1_line_height,
-            "headline": t.type_h1_line_height,
-            "headline-large": t.type_h1_line_height,
-            "headline-medium": t.type_h2_line_height,
-            "headline-small": t.type_h3_line_height,
-            "h2": t.type_h2_line_height,
-            "h3": t.type_h3_line_height,
-            "title": t.type_h3_line_height,
-            "h4": t.type_h4_line_height,
-            "title-large": t.type_h3_line_height,
-            "title-medium": t.type_h4_line_height,
-            "title-small": t.type_body_line_height,
-            "body": t.type_body_line_height,
-            "body-large": t.type_body_large_line_height,
-            "body-medium": t.type_body_line_height,
-            "body-small": t.type_body_small_line_height,
-            "caption": t.type_caption_line_height,
-            "label": t.type_caption_line_height,
-            "label-large": t.type_caption_line_height,
-            "label-medium": t.type_caption_line_height,
-            "label-small": t.type_caption_line_height,
-            "overline": t.type_caption_line_height,
-        }
-        line_height = max(
-            size,
-            self.line_height or line_heights.get(self.role, round(size * 1.45)),
-        )
+        role = self.role
+        size_attr = _TEXT_ROLE_ATTRS.get(role)
+        size = self.size or (getattr(t, size_attr) if size_attr is not None else t.type_body_medium)
+        lh_attr = _TEXT_LINE_HEIGHT_ATTRS.get(role)
+        default_lh = getattr(t, lh_attr) if lh_attr is not None else round(size * 1.45)
+        line_height = max(size, self.line_height or default_lh)
         spacing = (
             self.letter_spacing
             if self.letter_spacing is not None
-            else (round(size * 0.08, 2) if self.role == "overline" else round(size * tracking_em(size), 3))
+            else (round(size * 0.08, 2) if role == "overline" else round(size * tracking_em(size), 3))
         )
         node = _text_node(
             self.text,
@@ -137,21 +145,16 @@ class Text(WidgetComponent):
             vertical_align="center",
             letter_spacing=spacing,
             wrap=False if self.truncate else self.wrap,
-            role="text",
+            role="heading" if role in _HEADING_ROLES else "text",
             label=self.text,
             key=self.key,
         )
-        node.font_family = self.font_family or node.font_family
+        if self.font_family:
+            node.font_family = self.font_family
         node.text_line_height = line_height
         node.text_max_lines = 1 if self.truncate else self.max_lines
         if self.truncate:
             node.text_clip = True
-        if self.role in {
-            "display", "display-large", "display-medium", "display-small",
-            "headline", "headline-large", "headline-medium", "headline-small",
-            "h1", "h2", "h3", "h4", "title", "title-large", "title-medium",
-        }:
-            node.accessibility_role = "heading"
         return self.apply_modifier(node)
 
 

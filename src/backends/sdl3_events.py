@@ -14,6 +14,21 @@ from integrations.events import (
     EventType, InputEvent, KeyEvent, PointerEvent, PointerSource, WindowEvent,
 )
 
+try:
+    from layout import _layout_accel
+except ModuleNotFoundError as exc:
+    if exc.name != "layout._layout_accel":
+        raise
+    _native_decode_sdl3_event = None
+    _NativeSDL3EventPump = None
+    _NativeSDL3Presenter = None
+    _NativeSDL3Window = None
+else:
+    _native_decode_sdl3_event = getattr(_layout_accel, "decode_sdl3_event", None)
+    _NativeSDL3EventPump = getattr(_layout_accel, "NativeSDL3EventPump", None)
+    _NativeSDL3Presenter = getattr(_layout_accel, "NativeSDL3Presenter", None)
+    _NativeSDL3Window = getattr(_layout_accel, "NativeSDL3Window", None)
+
 # SDL3 event type values from SDL_events.h.
 SDL_EVENT_QUIT = 0x100
 SDL_EVENT_WINDOW_CLOSE_REQUESTED = 0x210
@@ -42,6 +57,31 @@ SDL_EVENT_FINGER_MOTION = 0x702
 SDL_EVENT_FINGER_CANCELED = 0x703
 
 SDL_EVENT_SIZE = 128
+
+_NATIVE_WINDOW_TYPES = {
+    1: EventType.WINDOW_CLOSE_REQUESTED,
+    2: EventType.WINDOW_EXPOSED,
+    3: EventType.WINDOW_RESIZED,
+    4: EventType.WINDOW_PIXEL_SIZE_CHANGED,
+    5: EventType.WINDOW_MINIMIZED,
+    6: EventType.WINDOW_MAXIMIZED,
+    7: EventType.WINDOW_RESTORED,
+    8: EventType.WINDOW_DISPLAY_CHANGED,
+    9: EventType.WINDOW_DISPLAY_SCALE_CHANGED,
+    10: EventType.WINDOW_SAFE_AREA_CHANGED,
+    11: EventType.WINDOW_FOCUS_GAINED,
+    12: EventType.WINDOW_FOCUS_LOST,
+}
+_NATIVE_POINTER_TYPES = {
+    13: EventType.POINTER_MOTION,
+    14: EventType.POINTER_DOWN,
+    15: EventType.POINTER_UP,
+    16: EventType.POINTER_DOWN,
+    17: EventType.POINTER_UP,
+    18: EventType.POINTER_MOTION,
+    19: EventType.POINTER_CANCEL,
+    20: EventType.POINTER_WHEEL,
+}
 
 
 class _Common(ctypes.Structure):
@@ -172,9 +212,73 @@ class SDL3EventDecoder:
     because SDL3 stores the ``text`` pointer in per-pump temporary memory.
     """
 
+    @staticmethod
+    def _from_native(decoded) -> InputEvent:
+        tag, raw_type, timestamp, window_data, pointer_data, key_data = decoded
+        window_id, data1, data2 = window_data
+        if tag <= 12:
+            event_type = _NATIVE_WINDOW_TYPES[tag]
+            return InputEvent(
+                event_type,
+                timestamp,
+                window=WindowEvent(
+                    width=data1 if tag in (3, 4) else 0,
+                    height=data2 if tag in (3, 4) else 0,
+                    window_id=window_id,
+                    display_id=data1 if tag == 8 else 0,
+                ),
+                raw_type=raw_type,
+            )
+
+        if tag == 21:
+            return InputEvent(EventType.QUIT, timestamp, raw_type=raw_type)
+        if tag in (22, 23):
+            keycode, scancode, modifiers, repeat = key_data
+            return InputEvent(
+                EventType.KEY_DOWN if tag == 22 else EventType.KEY_UP,
+                timestamp,
+                key=KeyEvent(
+                    keycode=keycode,
+                    scancode=scancode,
+                    modifiers=modifiers,
+                    repeat=repeat,
+                ),
+                raw_type=raw_type,
+            )
+        if tag == 24:
+            return InputEvent(EventType.UNKNOWN, timestamp, raw_type=raw_type)
+
+        event_type = _NATIVE_POINTER_TYPES[tag]
+        (
+            x, y, delta_x, delta_y, wheel_x, wheel_y, pointer_id,
+            button, buttons, clicks, source,
+        ) = pointer_data
+        return InputEvent(
+            event_type,
+            timestamp,
+            pointer=PointerEvent(
+                x=x,
+                y=y,
+                button=button,
+                buttons=buttons,
+                clicks=clicks,
+                delta_x=delta_x,
+                delta_y=delta_y,
+                wheel_x=wheel_x,
+                wheel_y=wheel_y,
+                pointer_id=pointer_id,
+                source=PointerSource.TOUCH if source else PointerSource.MOUSE,
+            ),
+            raw_type=raw_type,
+        )
+
     def decode(self, raw: bytes) -> InputEvent:
         if len(raw) < SDL_EVENT_SIZE:
             raise ValueError(f"SDL event buffer must be {SDL_EVENT_SIZE} bytes.")
+        if _native_decode_sdl3_event is not None:
+            native_event = _native_decode_sdl3_event(raw)
+            if native_event is not None:
+                return self._from_native(native_event)
         common = _Common.from_buffer_copy(raw)
         kind = int(common.type)
         timestamp = int(common.timestamp)

@@ -17,6 +17,9 @@ build/
 dist/
 *.egg-info/
 /target/
+**/target/
+*.pyd
+*.pdb
 
 # Test and coverage output
 .coverage

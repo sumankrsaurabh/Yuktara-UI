@@ -740,7 +740,7 @@ class NativeRuntime:
             render_layout = self._pending_render_layout
             self._pending_render = False
             self._pending_render_layout = True
-            self.render(layout=render_layout)
+            self.render(immediate=True, layout=render_layout)
         return flushed + recomposed
 
     def _normalize_input_event(self, event):
@@ -791,7 +791,10 @@ class NativeRuntime:
         should_render = self._pending_render or bool(self.animation_clock._animations)
         if pointer is not None:
             should_render = should_render or event.type in {
-                EventType.POINTER_UP, EventType.POINTER_CANCEL, EventType.POINTER_WHEEL
+                EventType.POINTER_DOWN,
+                EventType.POINTER_UP,
+                EventType.POINTER_CANCEL,
+                EventType.POINTER_WHEEL,
             }
             should_render = should_render or (
                 event.type == EventType.POINTER_MOTION
@@ -961,6 +964,11 @@ class NativeRuntime:
                 self.scale_x,
                 self.scale_y,
             ))
+        self._motion_hovered = None
+        self._motion_pressed.clear()
+        self._motion_keyboard_pressed = None
+        for node, _, _, _ in tuple(self._motion_states.values()):
+            self._update_interaction_motion(node)
         if self._event_batch_depth:
             self._mark_pending_render()
         else:

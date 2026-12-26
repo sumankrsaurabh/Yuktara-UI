@@ -4,6 +4,7 @@ from time import monotonic, sleep
 
 from compose.runtime import NativeRuntime
 from compose.state import composable, launched_effect, mutable_state_of
+from integrations.events import EventType, InputEvent, PointerEvent
 from layout import LayoutNode
 from rendering import RendererCapabilities
 
@@ -57,6 +58,75 @@ def test_runtime_renders_state_recomposition_and_unmounts():
         runtime.stop()
 
     assert runtime.root is None
+
+
+def test_pointer_down_immediately_renders_interaction_feedback():
+    node = LayoutNode.box(width=320, height=240)
+    node.on_click = lambda _event=None: None
+
+    runtime = NativeRuntime(lambda: node, NullRenderer(), 320, 240)
+    runtime.start()
+    try:
+        frame_count = runtime.frame_count
+        runtime.dispatch(
+            InputEvent(
+                EventType.POINTER_DOWN,
+                pointer=PointerEvent(x=10, y=10, button=1, source="mouse"),
+            )
+        )
+        assert runtime.frame_count > frame_count
+        assert runtime._motion_pressed
+    finally:
+        runtime.stop()
+
+
+def test_scheduled_redraw_requests_coalesce_until_pending_work_is_processed():
+    runtime = NativeRuntime(lambda: LayoutNode.box(), NullRenderer(), 320, 240)
+    runtime.start()
+    requests = []
+    runtime.schedule_frame = lambda *, layout=True: (
+        requests.append(layout),
+        runtime._mark_pending_render(requires_layout=layout),
+    )
+    try:
+        initial_frame_count = runtime.frame_count
+        with runtime.batch_events():
+            runtime.render()
+            runtime.render(layout=False)
+
+        assert runtime.frame_count == initial_frame_count
+        assert requests == [True, False, True]
+
+        runtime.process_pending()
+
+        assert runtime.frame_count == initial_frame_count + 1
+        assert runtime._pending_render is False
+    finally:
+        runtime.stop()
+
+
+def test_resize_clears_stale_pointer_press_feedback():
+    node = LayoutNode.box(width=320, height=240)
+    node.on_click = lambda _event=None: None
+
+    runtime = NativeRuntime(lambda: node, NullRenderer(), 320, 240)
+    runtime.start()
+    try:
+        runtime.dispatch(
+            InputEvent(
+                EventType.POINTER_DOWN,
+                pointer=PointerEvent(x=10, y=10, button=1, source="mouse"),
+            )
+        )
+        assert runtime._motion_pressed
+
+        runtime.resize(400, 300)
+
+        assert not runtime._motion_pressed
+        assert runtime.width == 400
+        assert runtime.height == 300
+    finally:
+        runtime.stop()
 
 
 def test_runtime_reports_advertised_backend_capability_gaps():

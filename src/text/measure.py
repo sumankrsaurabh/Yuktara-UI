@@ -21,6 +21,43 @@ from core.typography import FontConfig
 from .linebreak import can_break_between, is_nonbreaking_boundary
 from .shaping import HarfBuzzShaper, ShapedGlyphRun
 
+_native_text_wrap = None
+_native_text_wrap_loaded = False
+_native_grapheme_spans = None
+_native_grapheme_spans_loaded = False
+
+
+def _get_native_text_wrap():
+    global _native_text_wrap, _native_text_wrap_loaded
+    if _native_text_wrap_loaded:
+        return _native_text_wrap
+    _native_text_wrap_loaded = True
+    try:
+        from layout import _layout_accel
+    except ModuleNotFoundError as exc:
+        if exc.name != "layout._layout_accel":
+            raise
+        return None
+    wrap_text = getattr(_layout_accel, "wrap_text", None)
+    _native_text_wrap = wrap_text if callable(wrap_text) else None
+    return _native_text_wrap
+
+
+def _get_native_grapheme_spans():
+    global _native_grapheme_spans, _native_grapheme_spans_loaded
+    if _native_grapheme_spans_loaded:
+        return _native_grapheme_spans
+    _native_grapheme_spans_loaded = True
+    try:
+        from layout import _layout_accel
+    except ModuleNotFoundError as exc:
+        if exc.name != "layout._layout_accel":
+            raise
+        return None
+    segment = getattr(_layout_accel, "grapheme_spans", None)
+    _native_grapheme_spans = segment if callable(segment) else None
+    return _native_grapheme_spans
+
 
 def _is_variation_selector(codepoint: int) -> bool:
     return 0xFE00 <= codepoint <= 0xFE0F or 0xE0100 <= codepoint <= 0xE01EF
@@ -39,15 +76,16 @@ def _is_virama(character: str) -> bool:
 
 
 def grapheme_spans(text: str) -> tuple[tuple[int, int], ...]:
-    """Return dependency-free grapheme-like spans for common Unicode sequences.
+    """Return extended grapheme spans, using Rust when the native extension exists.
 
-    This covers combining marks, variation selectors, emoji skin tones, ZWJ
-    sequences, paired regional indicators and common Indic virama conjuncts.
-    It is intentionally not a complete implementation of Unicode Standard
-    Annex #29; uncommon script-specific rules still need a full segmenter.
+    The no-extension fallback handles common combining, emoji and Indic
+    sequences across supported runtime environments.
     """
     if not isinstance(text, str):
         raise TypeError("text must be a string")
+    native_segment = _get_native_grapheme_spans()
+    if native_segment is not None:
+        return tuple(native_segment(text))
     spans: list[tuple[int, int]] = []
     index = 0
     regional_run = 0
@@ -822,15 +860,29 @@ class TextMeasurer(FontMetrics):
                 if max_width is None
                 else max(0.0, max_width - left_indent - style.right_indent)
             )
-            advances = None
-            if (
-                wrap
+            native_wrap = (
+                _get_native_text_wrap()
+                if wrap
                 and max_width is not None
+                and available_width is not None
+                and available_width > 0
                 and len(paragraph_text) >= 8
-                and self._shaper is None
-                and not letter_spacing
+                and not normalized_spans
+                and self._line_break_provider is None
                 and type(self._resolver) is FontResolver
-            ):
+                and (
+                    (self._shaper is None and not letter_spacing)
+                    or (self._shaper is not None and letter_spacing >= 0)
+                )
+                else None
+            )
+            advances = None
+            native_units = None
+            native_widths = None
+            native_break_after = None
+            native_nonbreaking = None
+            native_total_width = None
+            if native_wrap is not None and self._shaper is None and not letter_spacing:
                 advances = [0.0]
                 for segment, _, cfg, *_ in self._segments(
                     paragraph_text, paragraph_start, config, normalized_spans
@@ -841,6 +893,63 @@ class TextMeasurer(FontMetrics):
                         break
                     for width in widths:
                         advances.append(advances[-1] + width)
+            elif (
+                native_wrap is not None
+                and self._shaper is not None
+                and letter_spacing >= 0
+            ):
+                shaped = self._shaper.shape(
+                    paragraph_text,
+                    config,
+                    self._resolver,
+                    base_direction=self._base_direction,
+                )
+                graphemes = grapheme_spans(paragraph_text)
+                grapheme_boundaries = {0: 0}
+                for index, (_start, end) in enumerate(graphemes):
+                    grapheme_boundaries[end] = index + 1
+                units = []
+                widths = []
+                valid_shape = shaped is not None and bool(shaped.clusters)
+                cursor = 0
+                if valid_shape:
+                    for cluster in sorted(shaped.clusters, key=lambda item: item.start):
+                        if (
+                            cluster.start != cursor
+                            or cluster.start not in grapheme_boundaries
+                            or cluster.end not in grapheme_boundaries
+                            or not isfinite(cluster.width)
+                            or cluster.width < 0
+                        ):
+                            valid_shape = False
+                            break
+                        grapheme_count = (
+                            grapheme_boundaries[cluster.end]
+                            - grapheme_boundaries[cluster.start]
+                        )
+                        width = cluster.width + max(0, grapheme_count - 1) * letter_spacing
+                        if not isfinite(width) or width < 0:
+                            valid_shape = False
+                            break
+                        units.append((cluster.start, cluster.end))
+                        widths.append(width)
+                        cursor = cluster.end
+                if valid_shape and cursor == len(paragraph_text):
+                    unit_texts = [
+                        paragraph_text[start:end] for start, end in units
+                    ]
+                    native_units = units
+                    native_widths = widths
+                    native_break_after = [
+                        self._break_after(left, right)
+                        for left, right in zip(unit_texts, unit_texts[1:])
+                    ]
+                    native_nonbreaking = [
+                        is_nonbreaking_boundary(left, right)
+                        for left, right in zip(unit_texts, unit_texts[1:])
+                    ]
+                    native_total_width = sum(widths) + max(0, len(units) - 1) * letter_spacing
+                    shaped_cache[(paragraph_text, config)] = shaped
 
             def line_width(value, offset):
                 if advances is None:
@@ -848,16 +957,66 @@ class TextMeasurer(FontMetrics):
                 i = offset - paragraph_start
                 return advances[i + len(value)] - advances[i]
 
-            if advances and advances[-1] <= available_width - style.first_line_indent:
+            if (
+                advances
+                and advances[-1] <= available_width - style.first_line_indent
+            ) or (
+                native_units is not None
+                and native_total_width is not None
+                and native_total_width <= available_width - style.first_line_indent
+            ):
                 raw_lines = [(paragraph_text, paragraph_start, paragraph_end)]
             elif wrap:
-                raw_lines = self._wrap_paragraph(
-                    paragraph_text,
-                    paragraph_start,
-                    available_width,
-                    line_width,
-                    first_line_indent=style.first_line_indent,
-                )
+                if native_wrap is None or (advances is None and native_units is None):
+                    raw_lines = self._wrap_paragraph(
+                        paragraph_text,
+                        paragraph_start,
+                        available_width,
+                        line_width,
+                        first_line_indent=style.first_line_indent,
+                    )
+                else:
+                    if native_units is None:
+                        spans = grapheme_spans(paragraph_text)
+                        span_texts = [
+                            paragraph_text[start:end] for start, end in spans
+                        ]
+                        native_units = spans
+                        native_widths = [
+                            advances[end] - advances[start]
+                            for start, end in spans
+                        ]
+                        native_break_after = [
+                            self._break_after(left, right)
+                            for left, right in zip(span_texts, span_texts[1:])
+                        ]
+                        native_nonbreaking = [
+                            is_nonbreaking_boundary(left, right)
+                            for left, right in zip(span_texts, span_texts[1:])
+                        ]
+                    native_spacing = letter_spacing if advances is None else 0.0
+                    ranges = native_wrap(
+                        native_widths,
+                        [start for start, _end in native_units],
+                        [end for _start, end in native_units],
+                        [
+                            paragraph_text[start:end].isspace()
+                            for start, end in native_units
+                        ],
+                        native_break_after,
+                        native_nonbreaking,
+                        available_width,
+                        style.first_line_indent,
+                        native_spacing,
+                    )
+                    raw_lines = [
+                        (
+                            paragraph_text[start:end],
+                            paragraph_start + start,
+                            paragraph_start + end,
+                        )
+                        for start, end in ranges
+                    ]
             else:
                 raw_lines = [(paragraph_text, paragraph_start, paragraph_end)]
             paragraph_line_height = style.line_height or actual_line_height

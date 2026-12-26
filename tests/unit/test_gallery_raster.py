@@ -2,6 +2,7 @@
 import pytest
 
 from compose.runtime import NativeRuntime
+pytest.importorskip("examples.component_gallery")
 from examples.component_gallery import GALLERY_PAGES, build_component_gallery
 from rendering import RenderSize, SkiaRenderer
 

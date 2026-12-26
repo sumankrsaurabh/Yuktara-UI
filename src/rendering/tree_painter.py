@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from math import isfinite
+from typing import Any
 
 from core.typography import FontConfig
+from layout.node import get_node_mutation_id
 from themes._generated_design_tokens import TOKEN_COLOR_LIGHT_FOREGROUND, TOKEN_COLOR_LIGHT_MUTED
 from .backend import RenderBackend
 
@@ -37,6 +39,8 @@ def apply_opacity(color: int | str | None, opacity: float) -> int | None:
     """Multiply an ARGB color's alpha channel by an inherited opacity."""
     if color is None:
         return None
+    if opacity == 1.0 and type(color) is int and 0 <= color <= 0xFFFFFFFF:
+        return color if color > 0xFFFFFF else (0xFF000000 | color)
     if isinstance(opacity, bool) or not isinstance(opacity, (int, float)) or not isfinite(opacity):
         raise ValueError("opacity must be a finite number")
     value = parse_color(color)
@@ -45,6 +49,49 @@ def apply_opacity(color: int | str | None, opacity: float) -> int | None:
     alpha = (value >> 24) & 0xFF
     alpha = max(0, min(255, round(alpha * max(0.0, min(1.0, float(opacity))))))
     return (value & 0x00FFFFFF) | (alpha << 24)
+
+
+_FONT_CONFIG_CACHE: dict[tuple[str, float, str], FontConfig] = {}
+_MAX_FONT_CONFIG_CACHE = 256
+
+
+def _get_font_config(family: str, size: float, weight: str) -> FontConfig:
+    key = (family, size, weight)
+    cached = _FONT_CONFIG_CACHE.get(key)
+    if cached is not None:
+        return cached
+    config = FontConfig(family=family, size=size, weight=weight)
+    if len(_FONT_CONFIG_CACHE) < _MAX_FONT_CONFIG_CACHE:
+        _FONT_CONFIG_CACHE[key] = config
+    return config
+
+
+class _DisplayListRecorder:
+    """Record renderer calls into a flat list for O(1)-check replay on static frames."""
+
+    __slots__ = ("_target", "_wrappers", "ops", "has_side_effects")
+
+    def __init__(self, target) -> None:
+        self._target = target
+        self._wrappers: dict[str, object] = {}
+        self.ops: list[tuple] = []
+        self.has_side_effects = False
+
+    def __getattr__(self, name: str):
+        cached = self._wrappers.get(name)
+        if cached is not None:
+            return cached
+        target_attr = getattr(self._target, name, None)
+        if not callable(target_attr):
+            return target_attr
+        ops = self.ops
+
+        def recorded(*args, **kwargs):
+            ops.append((target_attr, args, kwargs))
+            return target_attr(*args, **kwargs)
+
+        self._wrappers[name] = recorded
+        return recorded
 
 
 class LayoutTreePainter:
@@ -58,19 +105,106 @@ class LayoutTreePainter:
     ) -> None:
         self.renderer = renderer
         self.default_text_color = default_text_color
+        self._cached_renderer: RenderBackend | None = None
+        self._display_list_cache: tuple | None = None
+        self._cache_renderer_caps(renderer)
+
+    def _cache_renderer_caps(self, renderer: RenderBackend) -> None:
+        self._cached_renderer = renderer
+        self._paint_simple_tree: Any = getattr(renderer, "paint_simple_tree", None)
+        if not callable(self._paint_simple_tree):
+            self._paint_simple_tree = None
+        self._save_layer: Any = getattr(renderer, "save_layer", None)
+        if not callable(self._save_layer):
+            self._save_layer = None
+        self._draw_backdrop_blur: Any = getattr(renderer, "draw_backdrop_blur", None)
+        if not callable(self._draw_backdrop_blur):
+            self._draw_backdrop_blur = None
+        self._draw_shadow_rect: Any = getattr(renderer, "draw_shadow_rect", None)
+        if not callable(self._draw_shadow_rect):
+            self._draw_shadow_rect = None
+        self._draw_liquid_glass: Any = getattr(renderer, "draw_liquid_glass_overlay", None)
+        if not callable(self._draw_liquid_glass):
+            self._draw_liquid_glass = None
+        self._clip_rounded_rect: Any = getattr(renderer, "clip_rounded_rect", None)
+        if not callable(self._clip_rounded_rect):
+            self._clip_rounded_rect = None
+        self._draw_stroke_rect: Any = getattr(renderer, "draw_stroke_rect", None)
+        if not callable(self._draw_stroke_rect):
+            self._draw_stroke_rect = None
+        self._save: Any = getattr(renderer, "save", None)
+        if not callable(self._save):
+            self._save = None
+        self._restore: Any = getattr(renderer, "restore", None)
+        if not callable(self._restore):
+            self._restore = None
+        self._clip_rect: Any = getattr(renderer, "clip_rect", None)
+        if not callable(self._clip_rect):
+            self._clip_rect = None
+        self._draw_rect: Any = getattr(renderer, "draw_rect", None)
+        if not callable(self._draw_rect):
+            self._draw_rect = None
+        self._draw_text: Any = getattr(renderer, "draw_text", None)
+        if not callable(self._draw_text):
+            self._draw_text = None
 
     def paint(self, root, *, clear_color: int | str | None = None) -> None:
-        if clear_color is not None:
-            parsed = parse_color(clear_color)
-            if parsed is not None:
-                self.renderer.clear(parsed)
-        size = getattr(self.renderer, "size", None)
-        viewport = (
-            (0.0, 0.0, float(size.width), float(size.height))
+        renderer = self.renderer
+        if renderer is not self._cached_renderer:
+            self._cache_renderer_caps(renderer)
+            self._display_list_cache = None
+        parsed = parse_color(clear_color)
+        if self._paint_simple_tree is not None and self._paint_simple_tree(
+            root,
+            clear_color=parsed,
+            default_text_color=parse_color(self.default_text_color),
+        ):
+            return
+        size = getattr(renderer, "size", None)
+        size_key = (
+            (float(size.width), float(size.height))
             if size is not None and getattr(size, "width", 0) > 0 and getattr(size, "height", 0) > 0
             else None
         )
-        self._paint_node(root, 1.0, viewport)
+        mutation_id = get_node_mutation_id()
+        root_bounds = getattr(root, "bounds", None)
+        cache_key = (
+            id(root),
+            mutation_id,
+            parsed,
+            self.default_text_color,
+            size_key,
+            root_bounds,
+        )
+        cached = self._display_list_cache
+        if cached is not None and cached[0] == cache_key:
+            for fn, args, kwargs in cached[1]:
+                if kwargs:
+                    fn(*args, **kwargs)
+                else:
+                    fn(*args)
+            return
+
+        recorder = _DisplayListRecorder(renderer)
+        orig_renderer = self.renderer
+        self.renderer = recorder
+        self._cache_renderer_caps(recorder)
+        try:
+            if clear_color is not None and parsed is not None:
+                recorder.clear(parsed)
+            viewport = (
+                (0.0, 0.0, size_key[0], size_key[1])
+                if size_key is not None
+                else None
+            )
+            self._paint_node(root, 1.0, viewport)
+        finally:
+            self.renderer = orig_renderer
+            self._cache_renderer_caps(orig_renderer)
+        if not recorder.has_side_effects and get_node_mutation_id() == mutation_id:
+            self._display_list_cache = (cache_key, recorder.ops)
+        else:
+            self._display_list_cache = None
 
     def _paint_node(self, node, parent_opacity: float = 1.0, viewport=None) -> None:
         transform = getattr(node, "paint_transform", None)
@@ -99,10 +233,13 @@ class LayoutTreePainter:
             canvas.restore()
 
     def _paint_content(self, node, parent_opacity: float, viewport) -> None:
-        if node.opacity <= 0.0 or parent_opacity <= 0.0:
+        node_opacity = node.opacity
+        if node_opacity <= 0.0 or parent_opacity <= 0.0:
             return
         r = node.bounds
-        if viewport is not None and node.position != "absolute" and r.width > 0 and r.height > 0:
+        rw = r.width
+        rh = r.height
+        if viewport is not None and node.position != "absolute" and rw > 0 and rh > 0:
             vx0, vy0, vx1, vy1 = viewport
             margin = 16.0
             if (
@@ -112,14 +249,13 @@ class LayoutTreePainter:
                 or r.y > vy1 + margin
             ):
                 return
-        save_layer = getattr(self.renderer, "save_layer", None)
-        layered = callable(save_layer) and node.opacity < 1.0
+        layered = self._save_layer is not None and node_opacity < 1.0
         if layered:
-            save_layer(node.opacity)
+            self._save_layer(node_opacity)
             opacity = parent_opacity
             child_opacity = 1.0
         else:
-            opacity = parent_opacity * node.opacity
+            opacity = parent_opacity * node_opacity
             child_opacity = opacity
 
         try:
@@ -128,77 +264,77 @@ class LayoutTreePainter:
                 if node.fit_background_to_content and node.background_bounds.height > 0
                 else r
             )
-            corner_radii = node.corner_radii or node.radius
-            if (node.backdrop_blur > 0 or node.backdrop_refraction) and r.width > 0 and r.height > 0:
-                blur_backdrop = getattr(self.renderer, "draw_backdrop_blur", None)
-                if callable(blur_backdrop):
-                    blur_backdrop(
+            node_radius = node.radius
+            corner_radii = node.corner_radii or node_radius
+            if (node.backdrop_blur > 0 or node.backdrop_refraction) and rw > 0 and rh > 0:
+                if self._draw_backdrop_blur is not None:
+                    self._draw_backdrop_blur(
                         background_bounds.x,
                         background_bounds.y,
                         background_bounds.width,
                         background_bounds.height,
                         sigma=node.backdrop_blur,
-                        radius=node.radius,
+                        radius=node_radius,
                         refraction=node.backdrop_refraction,
                     )
-            if node.shadow_elevation > 0 and r.width > 0 and r.height > 0:
-                draw_shadow = getattr(self.renderer, "draw_shadow_rect", None)
-                if callable(draw_shadow):
-                    draw_shadow(
+            if node.shadow_elevation > 0 and rw > 0 and rh > 0:
+                if self._draw_shadow_rect is not None:
+                    self._draw_shadow_rect(
                         background_bounds.x,
                         background_bounds.y,
                         background_bounds.width,
                         background_bounds.height,
                         level=node.shadow_elevation,
-                        radius=node.radius,
+                        radius=node_radius,
                         shadow_color=apply_opacity(node.shadow_color, opacity),
                     )
-            if node.background is not None and r.width > 0 and r.height > 0:
+            if node.background is not None and rw > 0 and rh > 0:
                 bg_color = apply_opacity(node.background, opacity)
-                self.renderer.draw_rect(
-                    background_bounds.x,
-                    background_bounds.y,
-                    background_bounds.width,
-                    background_bounds.height,
-                    bg_color,
-                    radius=corner_radii,
-                )
+                if bg_color is not None:
+                    (self._draw_rect or self.renderer.draw_rect)(
+                        background_bounds.x,
+                        background_bounds.y,
+                        background_bounds.width,
+                        background_bounds.height,
+                        bg_color,
+                        radius=corner_radii,
+                    )
                 if node.backdrop_blur > 0 or node.backdrop_refraction:
-                    draw_glass = getattr(self.renderer, "draw_liquid_glass_overlay", None)
-                    if callable(draw_glass) and bg_color is not None:
+                    if self._draw_liquid_glass is not None and bg_color is not None:
                         lum = (
                             0.2126 * ((bg_color >> 16) & 0xFF)
                             + 0.7152 * ((bg_color >> 8) & 0xFF)
                             + 0.0722 * (bg_color & 0xFF)
                         )
-                        draw_glass(
+                        self._draw_liquid_glass(
                             background_bounds.x,
                             background_bounds.y,
                             background_bounds.width,
                             background_bounds.height,
-                            radius=node.radius,
+                            radius=node_radius,
                             dark=lum < 128.0,
                         )
             if node.paint_callback is not None:
+                if hasattr(self.renderer, "has_side_effects"):
+                    self.renderer.has_side_effects = True
                 node.paint_callback(self.renderer, node)
 
             if node.text is not None:
                 self._paint_node_text(node, opacity)
 
-            clip_rounded_rect = getattr(self.renderer, "clip_rounded_rect", None)
             clip_children = (
                 (node.background is not None or node.clip_children)
-                and node.radius > 0
+                and node_radius > 0
                 and bool(node.children)
-                and callable(clip_rounded_rect)
-                and callable(getattr(self.renderer, "save", None))
-                and callable(getattr(self.renderer, "restore", None))
+                and self._clip_rounded_rect is not None
+                and self._save is not None
+                and self._restore is not None
             )
             if clip_children:
                 clip_bounds = background_bounds
-                self.renderer.save()
+                self._save()
                 try:
-                    clip_rounded_rect(
+                    self._clip_rounded_rect(
                         clip_bounds.x,
                         clip_bounds.y,
                         clip_bounds.width,
@@ -207,10 +343,11 @@ class LayoutTreePainter:
                     )
                     self._paint_children(node, child_opacity, viewport)
                 finally:
-                    self.renderer.restore()
+                    self._restore()
             else:
                 self._paint_children(node, child_opacity, viewport)
-            self._paint_node_border(node, background_bounds, opacity)
+            if node.border_color is not None and node.border_width > 0:
+                self._paint_node_border(node, background_bounds, opacity)
             self._paint_focus_ring(node, background_bounds, opacity)
         finally:
             if layered:
@@ -218,13 +355,13 @@ class LayoutTreePainter:
 
     def _paint_node_border(self, node, bounds, opacity: float) -> None:
         """Paint outlines above descendants so child surfaces cannot obscure them."""
-        draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
+        draw_stroke = self._draw_stroke_rect
         if (
             node.border_color is None
             or node.border_width <= 0
             or bounds.width <= 0
             or bounds.height <= 0
-            or not callable(draw_stroke)
+            or draw_stroke is None
         ):
             return
         inset = node.border_width / 2.0
@@ -243,7 +380,7 @@ class LayoutTreePainter:
         )
 
     def _paint_node_text(self, node, opacity: float) -> None:
-        font = FontConfig(family=node.font_family, size=node.font_size, weight=node.font_weight)
+        font = _get_font_config(node.font_family, node.font_size, node.font_weight)
         layout = node.text_layout
         area = node.content_bounds
         on_text_layout = getattr(node, "on_text_layout", None)
@@ -252,13 +389,13 @@ class LayoutTreePainter:
 
         clip = bool(
             node.text_clip
-            and callable(getattr(self.renderer, "save", None))
-            and callable(getattr(self.renderer, "clip_rect", None))
-            and callable(getattr(self.renderer, "restore", None))
+            and self._save is not None
+            and self._clip_rect is not None
+            and self._restore is not None
         )
         if clip:
-            self.renderer.save()
-            self.renderer.clip_rect(area.x, area.y, area.width, area.height)
+            self._save()
+            self._clip_rect(area.x, area.y, area.width, area.height)
 
         try:
             origin_x = area.x - node.text_scroll_x
@@ -276,7 +413,7 @@ class LayoutTreePainter:
                 markers_by_line = {
                     p.first_line: p for p in layout.paragraphs if p.style.marker
                 }
-                default_color = apply_opacity(node.text_color or self.default_text_color, opacity)
+                default_color = apply_opacity(node.text_color or self.default_text_color, opacity) or 0
                 draw_glyph_run = getattr(self.renderer, "draw_glyph_run", None)
 
                 for line_index, line in enumerate(layout.lines):
@@ -293,14 +430,27 @@ class LayoutTreePainter:
 
                     clusters = getattr(line, "clusters", ())
                     if node.text_letter_spacing and clusters:
+                        draw_text_clusters = getattr(self.renderer, "draw_text_clusters", None)
+                        positioned_clusters = []
                         for cluster in clusters:
                             start = cluster.start - line.start
                             end = cluster.end - line.start
                             text = line.text[start:end]
                             if text:
+                                positioned_clusters.append((text, cluster.x))
+                        if callable(draw_text_clusters):
+                            draw_text_clusters(
+                                positioned_clusters,
+                                x,
+                                origin_y + line.baseline,
+                                color=default_color,
+                                font=font,
+                            )
+                        else:
+                            for text, offset_x in positioned_clusters:
                                 self.renderer.draw_text(
                                     text,
-                                    x + cluster.x,
+                                    x + offset_x,
                                     origin_y + line.baseline,
                                     color=default_color,
                                     font=font,
@@ -348,7 +498,7 @@ class LayoutTreePainter:
                             if paragraph.style.marker_color is not None
                             else node.text_color or self.default_text_color,
                             opacity,
-                        )
+                        ) or 0
                         self.renderer.draw_text(
                             paragraph.style.marker,
                             marker_x,
@@ -371,11 +521,11 @@ class LayoutTreePainter:
                         )
                     else:
                         text_x = area.right - approx_width - node.text_scroll_x
-                self.renderer.draw_text(
+                (self._draw_text or self.renderer.draw_text)(
                     node.text,
                     text_x,
                     baseline,
-                    color=apply_opacity(node.text_color or self.default_text_color, opacity),
+                    color=apply_opacity(node.text_color or self.default_text_color, opacity) or 0,
                     font=font,
                 )
 
@@ -386,10 +536,10 @@ class LayoutTreePainter:
                 self.renderer.restore()
 
     def _paint_children(self, node, child_opacity: float, viewport=None) -> None:
-        save = getattr(self.renderer, "save", None)
-        clip_rect = getattr(self.renderer, "clip_rect", None)
-        restore = getattr(self.renderer, "restore", None)
-        can_clip = callable(save) and callable(clip_rect) and callable(restore)
+        save = self._save
+        clip_rect = self._clip_rect
+        restore = self._restore
+        can_clip = save is not None and clip_rect is not None and restore is not None
 
         def _intersect_vp(area):
             if viewport is None:
@@ -401,14 +551,18 @@ class LayoutTreePainter:
                 min(viewport[3], area.bottom),
             )
 
-        if node.kind == "scroll" and can_clip:
+        kind = node.kind
+        if kind == "scroll" and can_clip:
             area = node.content_bounds
             child_vp = _intersect_vp(area)
             save()
             try:
                 clip_rect(area.x, area.y, area.width, area.height)
                 for child in node.children:
-                    self._paint_node(child, child_opacity, child_vp)
+                    if child.paint_transform is None or child.paint_transform == (0, 0, 1, 0):
+                        self._paint_content(child, child_opacity, child_vp)
+                    else:
+                        self._paint_node(child, child_opacity, child_vp)
             finally:
                 restore()
             self._paint_scrollbar(node, child_opacity)
@@ -419,12 +573,18 @@ class LayoutTreePainter:
             try:
                 clip_rect(area.x, area.y, area.width, area.height)
                 for child in node.children:
-                    self._paint_node(child, child_opacity, child_vp)
+                    if child.paint_transform is None or child.paint_transform == (0, 0, 1, 0):
+                        self._paint_content(child, child_opacity, child_vp)
+                    else:
+                        self._paint_node(child, child_opacity, child_vp)
             finally:
                 restore()
         else:
             for child in node.children:
-                self._paint_node(child, child_opacity, viewport)
+                if child.paint_transform is None or child.paint_transform == (0, 0, 1, 0):
+                    self._paint_content(child, child_opacity, viewport)
+                else:
+                    self._paint_node(child, child_opacity, viewport)
 
     def _paint_text_runs(self, line, line_x: float, origin_y: float, default_color, opacity: float) -> None:
         """Render per-span typography while retaining shared line geometry."""
@@ -460,7 +620,7 @@ class LayoutTreePainter:
                     )
             else:
                 self.renderer.draw_text(
-                    run.text, run_x, baseline, color=color, font=run.font_config
+                    run.text, run_x, baseline, color=int(color or 0), font=run.font_config
                 )
             if run.underline and callable(draw_rect):
                 underline_y = baseline + max(1.0, run.font_config.size * 0.08)
@@ -561,12 +721,12 @@ class LayoutTreePainter:
 
     def _paint_focus_ring(self, node, bounds, opacity: float) -> None:
         """Paint a crisp keyboard ring with a soft, separated halo."""
-        draw_stroke = getattr(self.renderer, "draw_stroke_rect", None)
+        draw_stroke = self._draw_stroke_rect
         visibility_node = getattr(node, "_focus_visibility_node", None)
         is_keyboard_focused = (
             visibility_node.focus_visible if visibility_node is not None else node.focus_visible
         )
-        if not is_keyboard_focused or node.focus_ring_width <= 0:
+        if not is_keyboard_focused or node.focus_ring_width <= 0 or draw_stroke is None:
             return
         r = bounds if bounds.width > 0 and bounds.height > 0 else node.bounds
         if r.width <= 0 or r.height <= 0 or opacity <= 0:
@@ -576,8 +736,6 @@ class LayoutTreePainter:
         halo_offset = 3.5
         halo_radius = (node.radius + halo_offset) if node.radius > 0 else 4.0
 
-        if not callable(draw_stroke):
-            return
         draw_stroke(
             r.x - halo_offset,
             r.y - halo_offset,
@@ -599,9 +757,10 @@ class LayoutTreePainter:
 
     def _paint_scrollbar(self, node, opacity: float = 1.0) -> None:
         """Paint a subtle vertical/horizontal thumb when content overflows."""
-        if not callable(getattr(self.renderer, "draw_rect", None)):
+        if self._draw_rect is None:
             return
         thumb = apply_opacity(TOKEN_COLOR_LIGHT_MUTED, 0.5)
+        thumb_color = apply_opacity(thumb, opacity) or 0
         v = node.content_bounds
         if node.max_scroll_y > 0 and v.height > 0 and node.content_size.height > 0:
             thickness = 4.0
@@ -613,7 +772,7 @@ class LayoutTreePainter:
                 y,
                 thickness,
                 thumb_h,
-                apply_opacity(thumb, opacity),
+                thumb_color,
                 radius=2,
             )
         if node.max_scroll_x > 0 and v.width > 0 and node.content_size.width > 0:
@@ -626,7 +785,7 @@ class LayoutTreePainter:
                 v.bottom - thickness,
                 thumb_w,
                 thickness,
-                apply_opacity(thumb, opacity),
+                thumb_color,
                 radius=2,
             )
 

@@ -150,15 +150,6 @@ def _window_resize_hit_test(x, y, width, height, edge_size):
     return SDL_HITTEST_NORMAL
 
 
-def _resize_frame_due(now: float, previous: float | None, refresh_rate: float) -> bool:
-    """Limit live native resize redraws to the monitor's refresh cadence."""
-    if previous is None:
-        return True
-    if not isfinite(refresh_rate) or not 30.0 <= refresh_rate <= 240.0:
-        refresh_rate = 60.0
-    return now - previous >= 1.0 / refresh_rate
-
-
 def sys_byteorder_little() -> bool:
     return sys.byteorder == "little"
 
@@ -512,11 +503,18 @@ class SDL3Window:
         self._cursor_name = "default"
         self._sdl_initialized = False
         self._window = None
+        self._native_window_handle = None
         self._renderer = None
         self._gl_context = None
         self._gl_viewport = None
         self._texture = None
         self._texture_size: tuple[int, int] | None = None
+        self._native_presenter = None
+        self._native_presenter_attempted = False
+        self._native_renderer_owned = False
+        self._native_event_pump = None
+        self._native_wait_event_timeout_pointer = None
+        self._native_wait_event_timeout_resolved = False
         self._event_decoder = None
         self._opened = False
         self._closed = False
@@ -566,6 +564,136 @@ class SDL3Window:
         fn.restype = restype
         fn.argtypes = argtypes
         return fn
+
+    def _create_native_window(self, title: str, width: int, height: int, flags: int):
+        from .sdl3_events import _NativeSDL3Window
+
+        if _NativeSDL3Window is None:
+            return None
+        signatures = {
+            "create_window": (
+                "SDL_CreateWindow",
+                ctypes.c_void_p,
+                [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint64],
+            ),
+            "destroy_window": (
+                "SDL_DestroyWindow",
+                None,
+                [ctypes.c_void_p],
+            ),
+            "set_window_size": (
+                "SDL_SetWindowSize",
+                ctypes.c_bool,
+                [ctypes.c_void_p, ctypes.c_int, ctypes.c_int],
+            ),
+            "set_window_minimum_size": (
+                "SDL_SetWindowMinimumSize",
+                ctypes.c_bool,
+                [ctypes.c_void_p, ctypes.c_int, ctypes.c_int],
+            ),
+            "get_window_size": (
+                "SDL_GetWindowSize",
+                ctypes.c_bool,
+                [
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int),
+                    ctypes.POINTER(ctypes.c_int),
+                ],
+            ),
+            "minimize_window": (
+                "SDL_MinimizeWindow",
+                ctypes.c_bool,
+                [ctypes.c_void_p],
+            ),
+            "get_window_flags": (
+                "SDL_GetWindowFlags",
+                ctypes.c_uint64,
+                [ctypes.c_void_p],
+            ),
+            "set_window_fullscreen": (
+                "SDL_SetWindowFullscreen",
+                ctypes.c_bool,
+                [ctypes.c_void_p, ctypes.c_bool],
+            ),
+            "maximize_window": (
+                "SDL_MaximizeWindow",
+                ctypes.c_bool,
+                [ctypes.c_void_p],
+            ),
+            "restore_window": (
+                "SDL_RestoreWindow",
+                ctypes.c_bool,
+                [ctypes.c_void_p],
+            ),
+            "push_event": (
+                "SDL_PushEvent",
+                ctypes.c_bool,
+                [ctypes.c_void_p],
+            ),
+            "get_error": ("SDL_GetError", ctypes.c_char_p, []),
+        }
+        function_pointers = {}
+        for name, (symbol, result_type, arguments) in signatures.items():
+            function = self._bind(symbol, result_type, arguments)
+            try:
+                pointer = ctypes.cast(function, ctypes.c_void_p).value
+            except (ctypes.ArgumentError, TypeError, ValueError):
+                return None
+            if not pointer:
+                raise SDL3Error(f"SDL function pointer unavailable: {symbol}")
+            function_pointers[name] = pointer
+        optional_signatures = {
+            "sync_window": (
+                "SDL_SyncWindow",
+                ctypes.c_bool,
+                [ctypes.c_void_p],
+            ),
+            "get_window_size_in_pixels": (
+                "SDL_GetWindowSizeInPixels",
+                ctypes.c_bool,
+                [
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int),
+                    ctypes.POINTER(ctypes.c_int),
+                ],
+            ),
+            "get_window_pixel_density": (
+                "SDL_GetWindowPixelDensity",
+                ctypes.c_float,
+                [ctypes.c_void_p],
+            ),
+            "get_window_display_scale": (
+                "SDL_GetWindowDisplayScale",
+                ctypes.c_float,
+                [ctypes.c_void_p],
+            ),
+        }
+        for name, (symbol, result_type, arguments) in optional_signatures.items():
+            try:
+                function = self._bind(symbol, result_type, arguments)
+            except AttributeError:
+                continue
+            try:
+                pointer = ctypes.cast(function, ctypes.c_void_p).value
+            except (ctypes.ArgumentError, TypeError, ValueError):
+                continue
+            if pointer:
+                function_pointers[name] = pointer
+        try:
+            return _NativeSDL3Window(title, width, height, flags, function_pointers)
+        except RuntimeError as exc:
+            raise SDL3Error(str(exc)) from exc
+
+    def _call_native_window(self, method_name: str, *args) -> bool:
+        owner = self._native_window_handle
+        method = getattr(owner, method_name, None) if owner is not None else None
+        if not callable(method):
+            return False
+        try:
+            result = method(*args)
+        except RuntimeError as exc:
+            raise SDL3Error(str(exc)) from exc
+        return result is not False
 
     def _set_mouse_cursor(self, name):
         """Reuse SDL_SystemCursor handles on the window thread."""
@@ -918,11 +1046,6 @@ class SDL3Window:
                             f"SDL_GL_SetAttribute({attribute}) failed: {self._error()}"
                         )
 
-            create_window = self._bind(
-                "SDL_CreateWindow",
-                ctypes.c_void_p,
-                [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint64],
-            )
             flags = SDL_WINDOW_RESIZABLE if self.resizable else 0
             if self.borderless:
                 flags |= SDL_WINDOW_BORDERLESS
@@ -930,9 +1053,22 @@ class SDL3Window:
                 flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY
             if self.gpu_backend == "opengl":
                 flags |= SDL_WINDOW_OPENGL
-            self._window = create_window(
-                self.title.encode("utf-8"), self.width, self.height, flags
+            title_bytes = self.title.encode("utf-8")
+            native_title = title_bytes.split(b"\0", 1)[0].decode("utf-8")
+            self._native_window_handle = self._create_native_window(
+                native_title, self.width, self.height, flags
             )
+            if self._native_window_handle is not None:
+                self._window = self._native_window_handle.window_pointer
+            else:
+                create_window = self._bind(
+                    "SDL_CreateWindow",
+                    ctypes.c_void_p,
+                    [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint64],
+                )
+                self._window = create_window(
+                    title_bytes, self.width, self.height, flags
+                )
             if not self._window:
                 raise SDL3Error(f"SDL_CreateWindow failed: {self._error()}")
             self._apply_title_bar(initial=True)
@@ -957,35 +1093,38 @@ class SDL3Window:
             # are physical pixels on Windows/X11 but logical points on macOS/
             # Wayland, so convert the initial request using the same display scale.
             if self._coordinate_scale != 1.0 and not hasattr(sys, "getandroidapilevel"):
-                set_size = self._bind(
-                    "SDL_SetWindowSize", ctypes.c_bool,
-                    [ctypes.c_void_p, ctypes.c_int, ctypes.c_int],
-                )
-                if not set_size(
-                        self._window,
-                        round(self.width * self._coordinate_scale),
-                        round(self.height * self._coordinate_scale),
-                ):
-                    raise SDL3Error(f"SDL_SetWindowSize failed: {self._error()}")
-                try:
-                    sync_window = self._bind(
-                        "SDL_SyncWindow", ctypes.c_bool, [ctypes.c_void_p]
+                native_width = round(self.width * self._coordinate_scale)
+                native_height = round(self.height * self._coordinate_scale)
+                if not self._call_native_window("resize", native_width, native_height):
+                    set_size = self._bind(
+                        "SDL_SetWindowSize", ctypes.c_bool,
+                        [ctypes.c_void_p, ctypes.c_int, ctypes.c_int],
                     )
-                    sync_window(self._window)
-                except AttributeError:
-                    pass
+                    if not set_size(self._window, native_width, native_height):
+                        raise SDL3Error(f"SDL_SetWindowSize failed: {self._error()}")
+                if not self._call_native_window("sync"):
+                    try:
+                        sync_window = self._bind(
+                            "SDL_SyncWindow", ctypes.c_bool, [ctypes.c_void_p]
+                        )
+                        sync_window(self._window)
+                    except AttributeError:
+                        pass
 
             if self.min_width and self.min_height and not hasattr(sys, "getandroidapilevel"):
-                set_minimum = self._bind(
-                    "SDL_SetWindowMinimumSize", ctypes.c_bool,
-                    [ctypes.c_void_p, ctypes.c_int, ctypes.c_int],
-                )
-                if not set_minimum(
-                        self._window,
-                        round(self.min_width * self._coordinate_scale),
-                        round(self.min_height * self._coordinate_scale),
+                minimum_width = round(self.min_width * self._coordinate_scale)
+                minimum_height = round(self.min_height * self._coordinate_scale)
+                if not self._call_native_window(
+                    "set_minimum_size", minimum_width, minimum_height
                 ):
-                    raise SDL3Error(f"SDL_SetWindowMinimumSize failed: {self._error()}")
+                    set_minimum = self._bind(
+                        "SDL_SetWindowMinimumSize", ctypes.c_bool,
+                        [ctypes.c_void_p, ctypes.c_int, ctypes.c_int],
+                    )
+                    if not set_minimum(self._window, minimum_width, minimum_height):
+                        raise SDL3Error(
+                            f"SDL_SetWindowMinimumSize failed: {self._error()}"
+                        )
 
             if self.gpu_backend == "opengl":
                 create_context = self._bind(
@@ -1014,14 +1153,22 @@ class SDL3Window:
                 self._gl_viewport = viewport_type(viewport_address)
                 self._read_gl_identity()
             else:
-                create_renderer = self._bind(
-                    "SDL_CreateRenderer",
-                    ctypes.c_void_p,
-                    [ctypes.c_void_p, ctypes.c_char_p],
+                self._native_presenter = self._create_native_presenter(
+                    create_renderer=True
                 )
-                self._renderer = create_renderer(self._window, None)
-                if not self._renderer:
-                    raise SDL3Error(f"SDL_CreateRenderer failed: {self._error()}")
+                if self._native_presenter is not None:
+                    self._renderer = self._native_presenter.renderer_pointer
+                    self._native_renderer_owned = True
+                    self._native_presenter_attempted = True
+                else:
+                    create_renderer = self._bind(
+                        "SDL_CreateRenderer",
+                        ctypes.c_void_p,
+                        [ctypes.c_void_p, ctypes.c_char_p],
+                    )
+                    self._renderer = create_renderer(self._window, None)
+                    if not self._renderer:
+                        raise SDL3Error(f"SDL_CreateRenderer failed: {self._error()}")
 
             self._apply_vsync()
             self._opened = True
@@ -1058,6 +1205,41 @@ class SDL3Window:
                 raise SDL3Error("SDL returned invalid OpenGL drawable dimensions.")
             self._gl_viewport(0, 0, width, height)
 
+    def get_proc_address(self, name: str) -> int:
+        """Return an OpenGL entry point for the current SDL context."""
+        self.make_current()
+        if not isinstance(name, str) or not name.isascii():
+            raise TypeError("OpenGL procedure names must be ASCII strings.")
+        address = self._bind(
+            "SDL_GL_GetProcAddress", ctypes.c_void_p, [ctypes.c_char_p]
+        )(name.encode("ascii"))
+        if not address:
+            return 0
+        return int(address)
+
+    def present_surface(self, surface) -> bool:
+        self._assert_open()
+        if self.gpu_backend == "opengl":
+            return False
+        if not self._native_presenter_attempted:
+            self._native_presenter = self._create_native_presenter()
+            self._native_presenter_attempted = True
+        presenter = self._native_presenter
+        present_surface = getattr(presenter, "present_surface", None)
+        if not callable(present_surface):
+            return False
+        color = self.letterbox_color
+        try:
+            present_surface(
+                surface,
+                (color[0], color[1], color[2], color[3]),
+                self.preserve_aspect,
+            )
+        except RuntimeError as exc:
+            raise SDL3Error(str(exc)) from exc
+        self._texture_size = presenter.texture_size
+        return True
+
     def _ensure_texture(self, width: int, height: int) -> None:
         if self._texture is not None and self._texture_size == (width, height):
             return
@@ -1080,6 +1262,86 @@ class SDL3Window:
         if not self._texture:
             raise SDL3Error(f"SDL_CreateTexture failed: {self._error()}")
         self._texture_size = (width, height)
+
+    def _create_native_presenter(self, *, create_renderer=False):
+        from .sdl3_events import _NativeSDL3Presenter
+
+        if _NativeSDL3Presenter is None:
+            return None
+        signatures = {
+            "create_texture": (
+                "SDL_CreateTexture",
+                ctypes.c_void_p,
+                [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_int, ctypes.c_int],
+            ),
+            "destroy_texture": ("SDL_DestroyTexture", None, [ctypes.c_void_p]),
+            "update_texture": (
+                "SDL_UpdateTexture",
+                ctypes.c_bool,
+                [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int],
+            ),
+            "set_draw_color": (
+                "SDL_SetRenderDrawColor",
+                ctypes.c_bool,
+                [
+                    ctypes.c_void_p,
+                    ctypes.c_uint8,
+                    ctypes.c_uint8,
+                    ctypes.c_uint8,
+                    ctypes.c_uint8,
+                ],
+            ),
+            "render_clear": ("SDL_RenderClear", ctypes.c_bool, [ctypes.c_void_p]),
+            "render_texture": (
+                "SDL_RenderTexture",
+                ctypes.c_bool,
+                [
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.POINTER(_SDLFRect),
+                    ctypes.POINTER(_SDLFRect),
+                ],
+            ),
+            "render_present": ("SDL_RenderPresent", None, [ctypes.c_void_p]),
+            "get_output_size": (
+                "SDL_GetRenderOutputSize",
+                ctypes.c_bool,
+                [
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int),
+                    ctypes.POINTER(ctypes.c_int),
+                ],
+            ),
+            "get_error": ("SDL_GetError", ctypes.c_char_p, []),
+        }
+        if create_renderer:
+            signatures["create_renderer"] = (
+                "SDL_CreateRenderer",
+                ctypes.c_void_p,
+                [ctypes.c_void_p, ctypes.c_char_p],
+            )
+            signatures["destroy_renderer"] = (
+                "SDL_DestroyRenderer",
+                None,
+                [ctypes.c_void_p],
+            )
+        function_pointers = {}
+        for name, (symbol, result_type, arguments) in signatures.items():
+            function = self._bind(symbol, result_type, arguments)
+            try:
+                pointer = ctypes.cast(function, ctypes.c_void_p).value
+            except (ctypes.ArgumentError, TypeError):
+                return None
+            if not pointer:
+                raise SDL3Error(f"SDL function pointer unavailable: {symbol}")
+            function_pointers[name] = pointer
+        return _NativeSDL3Presenter(
+            int(self._renderer or 0),
+            SDL_PIXELFORMAT_RGBA32,
+            SDL_TEXTUREACCESS_STREAMING,
+            function_pointers,
+            int(self._window or 0) if create_renderer else None,
+        )
 
     def start_text_input(self) -> None:
         """Activate SDL3 committed text input for this window."""
@@ -1275,45 +1537,69 @@ class SDL3Window:
     def get_sizes(self) -> tuple[tuple[int, int], tuple[int, int]]:
         """Return UI logical dimensions and backing pixel dimensions."""
         self._assert_open()
-        logical_w = ctypes.c_int()
-        logical_h = ctypes.c_int()
-        self._bind(
-            "SDL_GetWindowSize", ctypes.c_bool,
-            [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)],
-        )(self._window, ctypes.byref(logical_w), ctypes.byref(logical_h))
-        window_size = (int(logical_w.value), int(logical_h.value))
+        native_sizes = None
+        owner = self._native_window_handle
+        get_native_sizes = getattr(owner, "get_sizes", None) if owner is not None else None
+        if callable(get_native_sizes):
+            try:
+                native_sizes = get_native_sizes()
+            except RuntimeError as exc:
+                raise SDL3Error(str(exc)) from exc
 
-        pixel_w = ctypes.c_int(window_size[0])
-        pixel_h = ctypes.c_int(window_size[1])
-        try:
-            get_pixel_size = self._bind(
-                "SDL_GetWindowSizeInPixels", ctypes.c_bool,
+        if native_sizes is not None:
+            logical_width, logical_height, pixel_width, pixel_height, density, scale = (
+                native_sizes
+            )
+            window_size = (int(logical_width), int(logical_height))
+            pixel_size = (int(pixel_width), int(pixel_height))
+            pixel_density = None if density is None else float(density)
+            display_scale = None if scale is None else float(scale)
+        else:
+            logical_w = ctypes.c_int()
+            logical_h = ctypes.c_int()
+            self._bind(
+                "SDL_GetWindowSize", ctypes.c_bool,
                 [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)],
-            )
-            result = get_pixel_size(
-                self._window, ctypes.byref(pixel_w), ctypes.byref(pixel_h)
-            )
-            if result is False:
+            )(self._window, ctypes.byref(logical_w), ctypes.byref(logical_h))
+            window_size = (int(logical_w.value), int(logical_h.value))
+
+            pixel_w = ctypes.c_int(window_size[0])
+            pixel_h = ctypes.c_int(window_size[1])
+            try:
+                get_pixel_size = self._bind(
+                    "SDL_GetWindowSizeInPixels", ctypes.c_bool,
+                    [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)],
+                )
+                result = get_pixel_size(
+                    self._window, ctypes.byref(pixel_w), ctypes.byref(pixel_h)
+                )
+                if result is False:
+                    pixel_w.value, pixel_h.value = window_size
+            except AttributeError:
                 pixel_w.value, pixel_h.value = window_size
-        except AttributeError:
-            pixel_w.value, pixel_h.value = window_size
-        pixel_size = (int(pixel_w.value), int(pixel_h.value))
+            pixel_size = (int(pixel_w.value), int(pixel_h.value))
+
+            try:
+                get_pixel_density = self._bind(
+                    "SDL_GetWindowPixelDensity", ctypes.c_float, [ctypes.c_void_p]
+                )
+                pixel_density = float(get_pixel_density(self._window))
+            except AttributeError:
+                pixel_density = None
+            try:
+                get_display_scale = self._bind(
+                    "SDL_GetWindowDisplayScale", ctypes.c_float, [ctypes.c_void_p]
+                )
+                display_scale = float(get_display_scale(self._window))
+            except AttributeError:
+                display_scale = None
+
         if min(*window_size, *pixel_size) <= 0:
             raise SDL3Error("SDL returned an invalid window or pixel size.")
 
-        try:
-            get_pixel_density = self._bind(
-                "SDL_GetWindowPixelDensity", ctypes.c_float, [ctypes.c_void_p]
-            )
-            pixel_density = float(get_pixel_density(self._window))
-        except AttributeError:
+        if pixel_density is None:
             pixel_density = pixel_size[0] / window_size[0]
-        try:
-            get_display_scale = self._bind(
-                "SDL_GetWindowDisplayScale", ctypes.c_float, [ctypes.c_void_p]
-            )
-            display_scale = float(get_display_scale(self._window))
-        except AttributeError:
+        if display_scale is None:
             display_scale = pixel_density
         if not isfinite(pixel_density) or pixel_density <= 0:
             pixel_density = pixel_size[0] / window_size[0]
@@ -1366,7 +1652,7 @@ class SDL3Window:
         self.display_metrics = metrics
         return metrics
 
-    def get_safe_area(self):
+    def get_safe_area(self, *, width: float | None = None, height: float | None = None):
         """Return the usable SDL window rectangle in Yuktara layout units."""
         from layout import Rect
         area = _SDLRect()
@@ -1379,8 +1665,11 @@ class SDL3Window:
             return None
         scale = self.coordinate_scale
         left, top = max(0, area.x / scale), max(0, area.y / scale)
-        right = min(self.width, (area.x + area.w) / scale)
-        bottom = min(self.height, (area.y + area.h) / scale)
+        right = min(self.width if width is None else width, (area.x + area.w) / scale)
+        bottom = min(
+            self.height if height is None else height,
+            (area.y + area.h) / scale,
+        )
         if right <= left or bottom <= top:
             return None
         return Rect(left, top, right - left, bottom - top)
@@ -1428,6 +1717,24 @@ class SDL3Window:
             return
         if not isinstance(frame, PixelFrame):
             raise TypeError("CPU presentation requires a PixelFrame.")
+        if not self._native_presenter_attempted:
+            native_presenter = self._create_native_presenter()
+            self._native_presenter = native_presenter
+            self._native_presenter_attempted = True
+        if self._native_presenter is not None:
+            try:
+                self._native_presenter.present(
+                    frame.width,
+                    frame.height,
+                    frame.pixels,
+                    int(frame.row_bytes),
+                    self.letterbox_color,
+                    self.preserve_aspect,
+                )
+            except RuntimeError as exc:
+                raise SDL3Error(str(exc)) from exc
+            self._texture_size = self._native_presenter.texture_size
+            return
         self._ensure_texture(frame.width, frame.height)
         update = self._bind(
             "SDL_UpdateTexture",
@@ -1480,37 +1787,122 @@ class SDL3Window:
         present(self._renderer)
 
     def poll_events(self) -> list[SDLEvent]:
-        from .sdl3_events import SDL_EVENT_TEXT_EDITING, SDL_EVENT_TEXT_INPUT, _TextEditing, _TextInput
+        from .sdl3_events import (
+            SDL_EVENT_TEXT_EDITING,
+            SDL_EVENT_TEXT_INPUT,
+            _NativeSDL3EventPump,
+            _TextEditing,
+            _TextInput,
+        )
 
         self._assert_open()
-        event_buffer = ctypes.create_string_buffer(128)
         poll = self._bind(
             "SDL_PollEvent", ctypes.c_bool, [ctypes.c_void_p]
         )
+        if self._native_event_pump is None and _NativeSDL3EventPump is not None:
+            try:
+                function_pointer = ctypes.cast(poll, ctypes.c_void_p).value
+            except (ctypes.ArgumentError, TypeError):
+                function_pointer = None
+            if function_pointer:
+                delay_precise_pointer = None
+                try:
+                    delay_precise = self._bind(
+                        "SDL_DelayPrecise", None, [ctypes.c_uint64]
+                    )
+                    delay_precise_pointer = ctypes.cast(
+                        delay_precise, ctypes.c_void_p
+                    ).value
+                except (AttributeError, ctypes.ArgumentError, TypeError, ValueError):
+                    pass
+                self._native_event_pump = _NativeSDL3EventPump(
+                    function_pointer,
+                    delay_precise_pointer=delay_precise_pointer,
+                )
+                self._native_wait_event_timeout_pointer = None
+                self._native_wait_event_timeout_resolved = False
         events: list[SDLEvent] = []
-        while poll(ctypes.cast(event_buffer, ctypes.c_void_p)):
-            raw = bytes(event_buffer.raw)
-            event_type = int.from_bytes(raw[:4], byteorder="little", signed=False)
-            text_buffer = None
-            if event_type in (SDL_EVENT_TEXT_INPUT, SDL_EVENT_TEXT_EDITING):
-                # SDL owns the pointer only until the next pump. Retain our own
-                # UTF-8 bytes while the event waits for dispatch in this batch.
-                structure = _TextInput if event_type == SDL_EVENT_TEXT_INPUT else _TextEditing
-                text_event = structure.from_buffer(event_buffer)
-                if text_event.text:
-                    text_buffer = ctypes.create_string_buffer(ctypes.string_at(text_event.text))
+        if self._native_event_pump is not None:
+            for raw_bytes, text_bytes in self._native_event_pump.poll():
+                raw = bytes(raw_bytes)
+                event_type = int.from_bytes(
+                    raw[:4], byteorder=sys.byteorder, signed=False
+                )
+                event_buffer = ctypes.create_string_buffer(raw, len(raw))
+                text_buffer = None
+                if text_bytes is not None:
+                    text_buffer = ctypes.create_string_buffer(bytes(text_bytes))
+                    structure = (
+                        _TextInput
+                        if event_type == SDL_EVENT_TEXT_INPUT
+                        else _TextEditing
+                    )
+                    text_event = structure.from_buffer(event_buffer)
                     text_event.text = ctypes.addressof(text_buffer)
                     raw = bytes(event_buffer.raw)
-            events.append(
-                SDLEvent(
-                    raw_type=event_type,
-                    quit_requested=(event_type == SDL_EVENT_QUIT),
-                    raw=raw,
-                    _text_buffer=text_buffer,
+                events.append(
+                    SDLEvent(
+                        raw_type=event_type,
+                        quit_requested=(event_type == SDL_EVENT_QUIT),
+                        raw=raw,
+                        _text_buffer=text_buffer,
+                    )
                 )
-            )
+        else:
+            event_buffer = ctypes.create_string_buffer(128)
+            while poll(ctypes.cast(event_buffer, ctypes.c_void_p)):
+                raw = bytes(event_buffer.raw)
+                event_type = int.from_bytes(
+                    raw[:4], byteorder=sys.byteorder, signed=False
+                )
+                text_buffer = None
+                if event_type in (SDL_EVENT_TEXT_INPUT, SDL_EVENT_TEXT_EDITING):
+                    structure = (
+                        _TextInput
+                        if event_type == SDL_EVENT_TEXT_INPUT
+                        else _TextEditing
+                    )
+                    text_event = structure.from_buffer(event_buffer)
+                    if text_event.text:
+                        text_buffer = ctypes.create_string_buffer(
+                            ctypes.string_at(text_event.text)
+                        )
+                        text_event.text = ctypes.addressof(text_buffer)
+                        raw = bytes(event_buffer.raw)
+                events.append(
+                    SDLEvent(
+                        raw_type=event_type,
+                        quit_requested=(event_type == SDL_EVENT_QUIT),
+                        raw=raw,
+                        _text_buffer=text_buffer,
+                    )
+                )
         self.process_file_dialog_results()
         return events
+
+    def wait_event_timeout(self, timeout_ms: int) -> bool:
+        wait = self._bind(
+            "SDL_WaitEventTimeout",
+            ctypes.c_bool,
+            [ctypes.c_void_p, ctypes.c_int32],
+        )
+        if self._native_event_pump is not None:
+            if not self._native_wait_event_timeout_resolved:
+                try:
+                    pointer = ctypes.cast(wait, ctypes.c_void_p).value
+                except (ctypes.ArgumentError, TypeError):
+                    pointer = None
+                if pointer:
+                    set_wait = getattr(
+                        self._native_event_pump, "set_wait_event_timeout", None
+                    )
+                    if callable(set_wait):
+                        set_wait(pointer)
+                        self._native_wait_event_timeout_pointer = pointer
+                self._native_wait_event_timeout_resolved = True
+            if self._native_wait_event_timeout_pointer is not None:
+                return self._native_event_pump.wait(timeout_ms)
+        return bool(wait(None, timeout_ms))
 
     def poll_input_events(self):
         """Poll SDL events and normalize pointer/window coordinates to UI units."""
@@ -1580,6 +1972,15 @@ class SDL3Window:
             refresh_rate = 60.0
         remaining = (1.0 / refresh_rate) - (perf_counter() - frame_started)
         if remaining > 0.0:
+            delay_ns = max(1, int(remaining * 1_000_000_000))
+            delay_precise = getattr(self._native_event_pump, "delay_precise", None)
+            if callable(delay_precise) and delay_precise(delay_ns):
+                return
+            try:
+                self._bind("SDL_DelayPrecise", None, [ctypes.c_uint64])(delay_ns)
+                return
+            except AttributeError:
+                pass
             delay_ms = max(1, int(remaining * 1000.0 + 0.5))
             self._bind("SDL_Delay", None, [ctypes.c_uint32])(delay_ms)
 
@@ -1600,11 +2001,7 @@ class SDL3Window:
                     self.present(draw_frame())
                     needs_draw = False
                 if running and not events:
-                    wait = self._bind(
-                        "SDL_WaitEventTimeout", ctypes.c_bool,
-                        [ctypes.c_void_p, ctypes.c_int32],
-                    )
-                    wait(None, 1000)
+                    self.wait_event_timeout(1000)
         finally:
             self.close()
 
@@ -1626,10 +2023,11 @@ class SDL3Window:
         last_text_input_area = None
         frame_count = 0
         last_presented_render_count: int | None = None
-        last_resize_frame_time: float | None = None
         previous = perf_counter()
         windows_hook_error: list[Exception] = []
         resize_event_watch = None
+        previous_schedule_frame = None
+        schedule_frame_installed = False
         try:
             if self.gpu_backend == "opengl":
                 enable_gpu = getattr(runtime.renderer, "enable_gpu", None)
@@ -1646,6 +2044,19 @@ class SDL3Window:
             )
             transition.start_opening(runtime.animation_clock)
             runtime.render()
+            if (
+                hasattr(runtime, "schedule_frame")
+                and callable(getattr(runtime, "_mark_pending_render", None))
+            ):
+                previous_schedule_frame = runtime.schedule_frame
+
+                def schedule_frame(*, layout=True):
+                    runtime._mark_pending_render(requires_layout=layout)
+                    if previous_schedule_frame is not None:
+                        previous_schedule_frame(layout=layout)
+
+                runtime.schedule_frame = schedule_frame
+                schedule_frame_installed = True
             if on_lifecycle is not None:
                 on_lifecycle("start")
                 on_lifecycle("resume")
@@ -1655,7 +2066,7 @@ class SDL3Window:
                 logical_width, logical_height, pixel_width, pixel_height
             ):
                 nonlocal frame_count, last_presented_render_count
-                nonlocal last_resize_frame_time, previous
+                nonlocal previous
                 if (
                     runtime.width == logical_width
                     and runtime.height == logical_height
@@ -1664,15 +2075,6 @@ class SDL3Window:
                 ):
                     return
                 now = perf_counter()
-                refresh_rate = (
-                    self.display_metrics.refresh_rate
-                    if self.display_metrics is not None
-                    else 60.0
-                )
-                if not _resize_frame_due(
-                    now, last_resize_frame_time, refresh_rate
-                ):
-                    return
                 batch_events = getattr(runtime, "batch_events", None)
                 batch_context = (
                     batch_events() if callable(batch_events) else nullcontext()
@@ -1681,12 +2083,23 @@ class SDL3Window:
                     runtime.process_pending()
                     runtime.advance_time(max(0.0, (now - previous) * 1000.0))
                     previous = now
+                    safe_area = self.get_safe_area(
+                        width=logical_width,
+                        height=logical_height,
+                    )
+                    self.width = logical_width
+                    self.height = logical_height
+                    runtime.safe_area = safe_area
                     runtime.resize(
                         logical_width,
                         logical_height,
                         pixel_width=pixel_width,
                         pixel_height=pixel_height,
                     )
+                if schedule_frame_installed:
+                    runtime.render(immediate=True)
+                else:
+                    runtime.render()
 
                 frame = frame_provider(runtime)
                 if self.gpu_backend == "opengl":
@@ -1701,8 +2114,7 @@ class SDL3Window:
                 elif not isinstance(frame, PixelFrame):
                     raise TypeError("frame_provider must return a PixelFrame")
                 self.present(frame)
-                last_resize_frame_time = perf_counter()
-                previous = last_resize_frame_time
+                previous = perf_counter()
                 frame_count += 1
                 last_presented_render_count = getattr(
                     runtime, "frame_count", None
@@ -1922,7 +2334,10 @@ class SDL3Window:
                     now = perf_counter()
                     if not window_minimized or closing:
                         runtime.advance_time(max(0.0, (now - previous) * 1000.0))
+                        if getattr(runtime, "_pending_render", False):
+                            runtime.process_pending()
                     previous = now
+                runtime.process_pending()
                 if close_finished[0]:
                     running = False
                 if not running or runtime.quit_requested:
@@ -1930,11 +2345,7 @@ class SDL3Window:
                 if window_minimized:
                     last_presented_render_count = getattr(runtime, "frame_count", None)
                     if not events:
-                        wait = self._bind(
-                            "SDL_WaitEventTimeout", ctypes.c_bool,
-                            [ctypes.c_void_p, ctypes.c_int32],
-                        )
-                        wait(None, 16)
+                        self.wait_event_timeout(16)
                     continue
                 render_count = getattr(runtime, "frame_count", None)
                 # A bounded run is also used by headless smoke tests. Force
@@ -1950,9 +2361,7 @@ class SDL3Window:
                     if not events:
                         # A null event pointer waits without consuming the next event.
                         # Bound the wait so cross-thread updates and timers still run.
-                        wait = self._bind("SDL_WaitEventTimeout", ctypes.c_bool,
-                                          [ctypes.c_void_p, ctypes.c_int32])
-                        wait(None, 16)
+                        self.wait_event_timeout(16)
                     continue
                 frame = frame_provider(runtime)
                 if self.gpu_backend == "opengl":
@@ -1998,6 +2407,8 @@ class SDL3Window:
                                 try:
                                     runtime.stop()
                                 finally:
+                                    if schedule_frame_installed:
+                                        runtime.schedule_frame = previous_schedule_frame
                                     if on_lifecycle is not None:
                                         on_lifecycle("stop")
                     finally:
@@ -2051,8 +2462,32 @@ class SDL3Window:
 
     def minimize(self) -> None:
         self._require_open_thread()
+        if self._call_native_window("minimize"):
+            return
         if not self._bind("SDL_MinimizeWindow", ctypes.c_bool, [ctypes.c_void_p])(self._window):
             raise SDL3Error(f"SDL could not minimize the window: {self._error()}")
+
+    def resize(self, width: int, height: int) -> None:
+        """Set the native window size in logical pixels."""
+        self._require_open_thread()
+        if (
+            isinstance(width, bool)
+            or isinstance(height, bool)
+            or not isinstance(width, int)
+            or not isinstance(height, int)
+        ):
+            raise TypeError("window width and height must be integers")
+        if width <= 0 or height <= 0:
+            raise ValueError("window width and height must be positive")
+        if self._call_native_window("resize", width, height):
+            return
+        set_size = self._bind(
+            "SDL_SetWindowSize",
+            ctypes.c_bool,
+            [ctypes.c_void_p, ctypes.c_int, ctypes.c_int],
+        )
+        if not set_size(self._window, width, height):
+            raise SDL3Error(f"SDL could not resize the window: {self._error()}")
 
     def system_theme(self) -> str | None:
         self._require_open_thread()
@@ -2061,6 +2496,8 @@ class SDL3Window:
 
     def toggle_fullscreen(self) -> None:
         self._require_open_thread()
+        if self._call_native_window("toggle_fullscreen"):
+            return
         flags = self._bind("SDL_GetWindowFlags", ctypes.c_uint64, [ctypes.c_void_p])(self._window)
         fullscreen = bool(flags & 0x00000001)  # SDL_WINDOW_FULLSCREEN
         change = self._bind("SDL_SetWindowFullscreen", ctypes.c_bool, [ctypes.c_void_p, ctypes.c_bool])
@@ -2069,6 +2506,8 @@ class SDL3Window:
 
     def toggle_maximize(self) -> None:
         self._require_open_thread()
+        if self._call_native_window("toggle_maximize"):
+            return
         is_maximized = self._bind(
             "SDL_GetWindowFlags", ctypes.c_uint64, [ctypes.c_void_p]
         )(self._window) & 0x00000080
@@ -2078,6 +2517,8 @@ class SDL3Window:
 
     def request_close(self) -> None:
         self._require_open_thread()
+        if self._call_native_window("request_close"):
+            return
         event = (ctypes.c_uint32 * 16)(0x100)
         pushed = self._bind("SDL_PushEvent", ctypes.c_bool, [ctypes.c_void_p])
         if not pushed(ctypes.cast(event, ctypes.c_void_p)):
@@ -2094,6 +2535,17 @@ class SDL3Window:
             return
         if self._thread_id is not None and threading.get_ident() != self._thread_id:
             raise SDL3Error("SDL window resources must be closed on the opening thread.")
+        native_renderer_owned = self._native_renderer_owned
+        if self._native_presenter is not None:
+            self._native_presenter.close()
+            self._native_presenter = None
+            self._texture_size = None
+            if native_renderer_owned:
+                self._renderer = None
+        self._native_presenter_attempted = False
+        self._native_event_pump = None
+        self._native_wait_event_timeout_pointer = None
+        self._native_wait_event_timeout_resolved = False
         with self._dialog_lock:
             self._dialog_callbacks.clear()
             self._dialog_results.clear()
@@ -2108,7 +2560,10 @@ class SDL3Window:
                 self._texture = None
                 self._texture_size = None
             if self._renderer:
-                self._bind("SDL_DestroyRenderer", None, [ctypes.c_void_p])(self._renderer)
+                if not native_renderer_owned:
+                    self._bind("SDL_DestroyRenderer", None, [ctypes.c_void_p])(
+                        self._renderer
+                    )
                 self._renderer = None
             if self._gl_context:
                 self._bind("SDL_GL_DestroyContext", None, [ctypes.c_void_p])(
@@ -2118,9 +2573,15 @@ class SDL3Window:
                 self._gl_viewport = None
             if self._window:
                 self._release_title_bar()
-                self._bind("SDL_DestroyWindow", None, [ctypes.c_void_p])(self._window)
+                if self._native_window_handle is None:
+                    self._bind("SDL_DestroyWindow", None, [ctypes.c_void_p])(
+                        self._window
+                    )
                 self._window = None
                 self._window_hit_test_callback = None
+            if self._native_window_handle is not None:
+                self._native_window_handle.close()
+                self._native_window_handle = None
             if self._sdl_initialized:
                 try:
                     self._bind("SDL_Quit", None, [])()
@@ -2129,6 +2590,7 @@ class SDL3Window:
                 self._sdl_initialized = False
         self._opened = False
         self._closed = True
+        self._native_renderer_owned = False
 
     def __enter__(self):
         return self.open()

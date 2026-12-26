@@ -23,10 +23,13 @@ from pathlib import Path
 from compose.runtime import NativeRuntime
 from compose.state import composable, mutable_state_of
 from layout import LayoutNode
+from rendering import RendererCapabilities
 
 
 class NullRenderer:
     """Keep renderer calls cheap while preserving the real layout painter path."""
+
+    capabilities = RendererCapabilities(name="native-runtime-benchmark")
 
     def clear(self, *_args, **_kwargs):
         pass
@@ -41,19 +44,29 @@ class NullRenderer:
         return lambda *_args, **_kwargs: None
 
 
-def build_screen(rows: int, revision):
+def build_screen(rows: int, revision, *, scope_rows: bool = False):
     children = [LayoutNode("text", text=f"Runtime benchmark revision {revision.value}")]
     for index in range(rows):
-        children.append(
-            LayoutNode.row(
-                LayoutNode("text", text=f"Settings item {index:04d} — native runtime"),
-                LayoutNode.box(width=16, height=16, background=0xFF64748B),
-                spacing=10,
-                height=30,
-                cross_align="center",
-            )
-        )
+        if scope_rows:
+            children.append(_benchmark_row(index, key=index))
+        else:
+            children.append(_build_row(index))
     return LayoutNode.column(*children, spacing=3, padding=12)
+
+
+def _build_row(index: int):
+    return LayoutNode.row(
+        LayoutNode("text", text=f"Settings item {index:04d} — native runtime"),
+        LayoutNode.box(width=16, height=16, background=0xFF64748B),
+        spacing=10,
+        height=30,
+        cross_align="center",
+    )
+
+
+@composable
+def _benchmark_row(index: int):
+    return _build_row(index)
 
 
 def percentile(values: list[int], fraction: float) -> int:
@@ -72,12 +85,14 @@ def summarize(samples: list[int]) -> dict:
     }
 
 
-def benchmark_case(rows: int, iterations: int, warmup: int) -> dict:
+def benchmark_case(
+    rows: int, iterations: int, warmup: int, *, scope_rows: bool
+) -> dict:
     revision = mutable_state_of(0)
 
     @composable
     def screen():
-        return build_screen(rows, revision)
+        return build_screen(rows, revision, scope_rows=scope_rows)
 
     runtime = NativeRuntime(screen, NullRenderer(), 1280, 900)
     runtime.start()
@@ -122,6 +137,7 @@ def benchmark_case(rows: int, iterations: int, warmup: int) -> dict:
         return {
             "rows": rows,
             "node_count": rows * 3 + 2,
+            "scoped_rows": scope_rows,
             "iterations_per_scenario": iterations,
             "scenarios_wall_ns": {name: summarize(values) for name, values in samples.items()},
             "last_pass_diagnostics": {
@@ -169,7 +185,11 @@ def main() -> int:
             "processor": platform.processor(),
             "cpu_count": os.cpu_count(),
         },
-        "cases": [benchmark_case(rows, args.iterations, args.warmup) for rows in args.sizes],
+        "cases": [
+            benchmark_case(rows, args.iterations, args.warmup, scope_rows=scoped)
+            for rows in args.sizes
+            for scoped in (False, True)
+        ],
         "notes": [
             "Uses the real NativeRuntime, component reconciliation, layout engine and tree painter.",
             "The renderer is a no-op; Skia rasterization, SDL presentation and GPU execution are excluded.",
@@ -178,6 +198,7 @@ def main() -> int:
                 "Recomposition totals count RecomposeScope flushes; "
                 "component reconciliations are reported separately."
             ),
+            "Compare unscoped rows with keyed child scopes; scoped rows reuse unchanged trees.",
             "Compare runs only on the same machine, Python build and dependency set.",
         ],
     }

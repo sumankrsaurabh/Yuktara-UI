@@ -10,10 +10,16 @@ from functools import wraps
 from inspect import currentframe
 from math import isfinite
 from threading import Event, RLock, Thread, get_ident
-from typing import Generic, TypeVar
+from types import FunctionType
+from typing import Any, Generic, TypeVar
 
 from layout import LayoutNode
-from ._composition import capture_layout_content, emit_layout_node
+from ._composition import (
+    _ACTIVE_LAYOUT_NODE_IDS,
+    _ACTIVE_LAYOUT_NODES,
+    capture_layout_content,
+    emit_layout_node,
+)
 
 T = TypeVar("T")
 
@@ -31,6 +37,83 @@ _ACTIVE_EFFECT_TASK_RUNNER: ContextVar[EffectTaskRunner | None] = ContextVar(
 )
 _DIRTY_SCOPES: list[RecomposeScope] = []
 _DIRTY_SCOPES_LOCK = RLock()
+
+
+class _SnapshotTransaction:
+    """Coalesce state writes and roll back on exception."""
+
+    __slots__ = (
+        "_initial_values",
+        "_pending_scopes",
+        "_pending_scope_ids",
+        "_pending_notifications",
+    )
+
+    def __init__(self) -> None:
+        self._initial_values: dict[State, object] = {}
+        self._pending_scopes: list[RecomposeScope] = []
+        self._pending_scope_ids: set[int] = set()
+        self._pending_notifications: list[tuple[Subscription, object, object]] = []
+
+    def record_write(
+        self,
+        state: State,
+        old_value: object,
+        new_value: object,
+        subscribers: tuple,
+        exclude: RecomposeScope | None = None,
+    ) -> None:
+        if state not in self._initial_values:
+            self._initial_values[state] = old_value
+        for subscriber in subscribers:
+            if subscriber is exclude:
+                continue
+            if isinstance(subscriber, RecomposeScope):
+                sid = id(subscriber)
+                if sid not in self._pending_scope_ids:
+                    self._pending_scope_ids.add(sid)
+                    self._pending_scopes.append(subscriber)
+            else:
+                self._pending_notifications.append((subscriber, new_value, old_value))
+
+    def rollback(self) -> None:
+        for state, old_value in self._initial_values.items():
+            with state._lock:
+                state._value = old_value
+
+    def commit(self) -> None:
+        for sub, new_value, old_value in self._pending_notifications:
+            sub.notify(new_value, old_value)
+        for scope in self._pending_scopes:
+            scope.invalidate()
+
+
+_ACTIVE_SNAPSHOT_TRANSACTION: ContextVar[_SnapshotTransaction | None] = ContextVar(
+    "yuktara_active_snapshot_transaction", default=None
+)
+
+
+@contextmanager
+def snapshot_transaction():
+    """Apply multiple State mutations atomically with coalesced invalidations.
+
+    If the block raises, modified states are rolled back to their values at
+    transaction entry and no subscribers are notified.
+    """
+    if _ACTIVE_SNAPSHOT_TRANSACTION.get() is not None:
+        yield
+        return
+    tx = _SnapshotTransaction()
+    token = _ACTIVE_SNAPSHOT_TRANSACTION.set(tx)
+    try:
+        yield
+    except BaseException:
+        _ACTIVE_SNAPSHOT_TRANSACTION.reset(token)
+        tx.rollback()
+        raise
+    else:
+        _ACTIVE_SNAPSHOT_TRANSACTION.reset(token)
+        tx.commit()
 
 
 def _raise_if_errors(message: str, errors: list[Exception]) -> None:
@@ -269,6 +352,10 @@ class State(Generic[T]):
                 return
             self._value = new_value
             subscribers = tuple(self._subscribers)
+        tx = _ACTIVE_SNAPSHOT_TRANSACTION.get()
+        if tx is not None:
+            tx.record_write(self, old_value, new_value, subscribers, exclude=exclude)
+            return
         for subscriber in subscribers:
             if subscriber is exclude:
                 continue
@@ -280,7 +367,7 @@ class State(Generic[T]):
     def subscribe(self, callback: Callable[[T, T], None]) -> Subscription:
         if not callable(callback):
             raise TypeError("state subscriber must be callable")
-        subscription = Subscription(self, callback)
+        subscription = Subscription(self, callback)  # type: ignore[arg-type]
         with self._lock:
             self._subscribers.add(subscription)
         return subscription
@@ -295,6 +382,10 @@ class State(Generic[T]):
                 return old_value
             self._value = new_value
             subscribers = tuple(self._subscribers)
+        tx = _ACTIVE_SNAPSHOT_TRANSACTION.get()
+        if tx is not None:
+            tx.record_write(self, old_value, new_value, subscribers)
+            return new_value
         for subscriber in subscribers:
             if isinstance(subscriber, RecomposeScope):
                 subscriber.invalidate()
@@ -435,6 +526,39 @@ def mutable_state_of(initial: T, *, policy: Callable[[T, T], bool] | None = None
     return State(initial, policy=policy)
 
 
+def _same_composable_value(previous: object, current: object) -> bool:
+    if previous is None or type(previous) in (str, bytes, int, float, bool, complex):
+        return type(previous) is type(current) and previous == current
+    if isinstance(previous, State):
+        return previous is current
+    if isinstance(previous, FunctionType):
+        return previous is current
+    if isinstance(previous, tuple) and isinstance(current, tuple):
+        return len(previous) == len(current) and all(
+            _same_composable_value(left, right)
+            for left, right in zip(previous, current)
+        )
+    return False
+
+
+def _same_composable_context(previous: Context, current: Context) -> bool:
+    transient = {_ACTIVE_SCOPE, _ACTIVE_LAYOUT_NODES, _ACTIVE_LAYOUT_NODE_IDS}
+    previous_values = {
+        variable: value
+        for variable, value in previous.items()
+        if variable not in transient
+    }
+    current_values = {
+        variable: value
+        for variable, value in current.items()
+        if variable not in transient
+    }
+    return previous_values.keys() == current_values.keys() and all(
+        previous_values[variable] is current_values[variable]
+        for variable in previous_values
+    )
+
+
 @dataclass(eq=False)
 class RecomposeScope:
     """Isolated composable unit pinned to the thread that first composes it."""
@@ -459,6 +583,7 @@ class RecomposeScope:
     _child_call_counts: dict[object, int] = field(default_factory=dict, repr=False)
     _child_keys: dict[object, set[object]] = field(default_factory=dict, repr=False)
     _context: Context = field(default_factory=copy_context, repr=False)
+    _inputs: object = field(default=None, repr=False)
     _on_invalidate: Callable[[RecomposeScope], None] | None = field(default=None, repr=False)
     _on_effect_error: Callable[
         [BaseException, Callable[[BaseException], object] | None], None
@@ -508,7 +633,8 @@ class RecomposeScope:
         call_site: object,
         key: object | None,
         composer: Callable[[], LayoutNode],
-    ) -> RecomposeScope:
+        inputs: object,
+    ) -> tuple[RecomposeScope, bool]:
         """Return the child scope for one call site and composition key."""
         if self._next_children is None:
             raise RuntimeError("nested composables must be called during composition")
@@ -542,12 +668,20 @@ class RecomposeScope:
             child_scope = RecomposeScope(composer=composer, key=key)
         else:
             child_scope.composer = composer
+        child_context = copy_context()
+        should_compose = (
+            child_scope._node is None
+            or child_scope._dirty
+            or not _same_composable_value(child_scope._inputs, inputs)
+            or not _same_composable_context(child_scope._context, child_context)
+        )
         child_scope.key = key
-        child_scope._context = copy_context()
+        child_scope._context = child_context
+        child_scope._inputs = inputs
         child_scope._parent_scope = self
         child_scope._on_invalidate = self._on_invalidate
         self._next_children[identity] = child_scope
-        return child_scope
+        return child_scope, should_compose
 
     def dispose(self) -> None:
         """Release subscriptions and nested scopes after leaving composition."""
@@ -578,6 +712,7 @@ class RecomposeScope:
                 except Exception as exc:
                     errors.append(exc)
         self._parent_scope = None
+        self._inputs = None
         self._on_invalidate = None
         self._on_effect_error = None
         if self._owns_task_runner and self._task_runner is not None:
@@ -683,9 +818,9 @@ class RecomposeScope:
 
         if self._node is not None:
             for child in self._node.children:
-                child_scope = getattr(child, "_recompose_scope", None)
-                if child_scope is not None and child_scope._parent is self._node:
-                    child_scope._parent = None
+                prev_child_scope = getattr(child, "_recompose_scope", None)
+                if prev_child_scope is not None and prev_child_scope._parent is self._node:
+                    prev_child_scope._parent = None
         if self._node is not None and self._parent is not None:
             for idx, child in enumerate(self._parent.children):
                 if child is self._node:
@@ -711,10 +846,10 @@ class RecomposeScope:
             if effect.started:
                 continue
             try:
-                cleanup = effect.setup()
-                if cleanup is not None and not callable(cleanup):
+                effect_cleanup = effect.setup()
+                if effect_cleanup is not None and not callable(effect_cleanup):
                     raise TypeError("disposable_effect setup must return a callable or None")
-                effect.cleanup = cleanup
+                effect.cleanup = effect_cleanup
                 effect.started = True
             except Exception as exc:
                 errors.append(exc)
@@ -738,7 +873,7 @@ def remember(factory: Callable[[], T], *keys: object) -> T:
         raise RuntimeError("remember() must be called during composition")
     slot_id = scope._slot_cursor
     scope._slot_cursor += 1
-    entry = (
+    entry: Any = (
         scope._slots.get(slot_id)
         if scope._slot_kinds.get(slot_id) == "remember"
         else None
@@ -751,6 +886,16 @@ def remember(factory: Callable[[], T], *keys: object) -> T:
     scope._next_slots[slot_id] = entry
     scope._next_slot_kinds[slot_id] = "remember"
     return entry[1]
+
+
+def remember_updated_state(value: T) -> State[T]:
+    """Return a remembered ``State`` kept up to date without self-recomposition."""
+    scope = _ACTIVE_SCOPE.get()
+    if scope is None:
+        raise RuntimeError("remember_updated_state() must be called during composition")
+    state = remember(lambda: mutable_state_of(value))
+    state._assign(value, exclude=scope)
+    return state
 
 
 def side_effect(callback: Callable[[], object]) -> None:
@@ -861,14 +1006,25 @@ def composable(
     fn: Callable[..., LayoutNode | None],
 ) -> Callable[..., LayoutNode]:
     """Track a root or nested function as a retained composition scope."""
+    import sys
+
+    _getframe = getattr(sys, "_getframe", None)
+
     @wraps(fn)
     def wrapper(*args, key: object | None = None, **kwargs) -> LayoutNode:
-        frame = currentframe()
-        caller = frame.f_back if frame is not None else None
-        try:
-            call_site = (caller.f_code, caller.f_lineno) if caller is not None else (fn, 0)
-        finally:
-            del frame, caller
+        if _getframe is not None:
+            try:
+                caller = _getframe(1)
+                call_site = (caller.f_code, caller.f_lineno)
+            except ValueError:
+                call_site = (fn, 0)
+        else:
+            frame = currentframe()
+            caller = frame.f_back if frame is not None else None
+            try:
+                call_site = (caller.f_code, caller.f_lineno) if caller is not None else (fn, 0)
+            finally:
+                del frame, caller
 
         parent = _ACTIVE_SCOPE.get()
 
@@ -876,8 +1032,14 @@ def composable(
             return capture_layout_content(lambda: fn(*args, **kwargs))
 
         if parent is not None:
-            scope = parent._child_scope(call_site, key, composer)
-            return emit_layout_node(scope.compose())
+            scope, should_compose = parent._child_scope(
+                call_site,
+                key,
+                composer,
+                (fn, args, tuple(kwargs.items()) if kwargs else ()),
+            )
+            node = scope.compose() if (should_compose or scope._node is None) else scope._node
+            return emit_layout_node(node)
 
         scope = RecomposeScope(composer=composer, key=key)
         return emit_layout_node(scope.compose())
@@ -899,5 +1061,7 @@ __all__ = [
     "mutable_state_of",
     "provide_effect_task_runner",
     "remember",
+    "remember_updated_state",
     "side_effect",
+    "snapshot_transaction",
 ]

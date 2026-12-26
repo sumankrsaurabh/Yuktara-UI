@@ -10,6 +10,10 @@ from math import ceil, inf, isfinite
 
 from .geometry import Alignment, Constraints, MainAxisAlignment, Point, Rect, Size
 from .node import LayoutNode, LayoutResult
+from ._rust_accel import (
+    layout_simple_tree as _layout_simple_tree_rust,
+    lazy_visible_range as _lazy_visible_range_rust,
+)
 
 _INTERACTIVE_ROLES = frozenset({
     "button", "checkbox", "switch", "radio", "slider", "textbox",
@@ -332,39 +336,68 @@ class LayoutEngine:
             raise ValueError("lazy scroll item extent + spacing must be positive")
         offset_name = "scroll_y" if vertical else "scroll_x"
         offset = max(0.0, float(getattr(node, offset_name)))
-        total_extent = max(0.0, count * extent + max(0, count - 1) * spacing)
-        max_offset = max(0.0, total_extent - viewport)
-        offset = min(offset, max_offset)
+        native_boxes = getattr(node, "_native_lazy_boxes", None)
+        if native_boxes is not None:
+            first, last, offset, max_offset, total_extent, colors = native_boxes.visible(
+                extent, spacing, viewport, offset, overscan
+            )
+        else:
+            colors = None
+            native_range = _lazy_visible_range_rust(
+                count, extent, spacing, viewport, offset, overscan
+            )
+            if native_range is None:
+                total_extent = max(0.0, count * extent + max(0, count - 1) * spacing)
+                max_offset = max(0.0, total_extent - viewport)
+                offset = min(offset, max_offset)
+                first = max(0, int(offset // stride) - overscan)
+                last = min(count, ceil((offset + viewport) / stride) + overscan)
+            else:
+                first, last, offset, max_offset, total_extent = native_range
         setattr(node, offset_name, offset)
         setattr(node, "max_scroll_y" if vertical else "max_scroll_x", max_offset)
 
-        first = max(0, int(offset // stride) - overscan)
-        last = min(count, ceil((offset + viewport) / stride) + overscan)
         cache = getattr(node, "_lazy_item_cache", {})
-        if getattr(node, "_lazy_cache_builder", None) is not builder:
+        cache_key = native_boxes if native_boxes is not None else builder
+        if getattr(node, "_lazy_cache_builder", None) is not cache_key:
             cache = {}
         visible = {}
         children = []
         intrinsic_cross = 0.0
         for index in range(first, last):
             child = cache.get(index)
-            if child is None:
+            if child is None and colors is not None:
+                child = LayoutNode.box(background=colors[index - first])
+                cross_extent = constraints.max_width if vertical else constraints.max_height
+                cross_extent = cross_extent if isfinite(cross_extent) else 0.0
+                child.measured_size = (
+                    Size(cross_extent, extent) if vertical else Size(extent, cross_extent)
+                )
+            elif child is None:
                 child = builder(index)
                 if not isinstance(child, LayoutNode):
                     raise TypeError("lazy item_builder must return a LayoutNode or widget")
-            child_constraints = (
-                Constraints(0.0, constraints.max_width, extent, extent)
-                if vertical
-                else Constraints(extent, extent, 0.0, constraints.max_height)
-            )
-            size = self.measure(child, child_constraints)
-            intrinsic_cross = max(intrinsic_cross, size.width if vertical else size.height)
+            if colors is None:
+                child_constraints = (
+                    Constraints(0.0, constraints.max_width, extent, extent)
+                    if vertical
+                    else Constraints(extent, extent, 0.0, constraints.max_height)
+                )
+                size = self.measure(child, child_constraints)
+                intrinsic_cross = max(
+                    intrinsic_cross, size.width if vertical else size.height
+                )
+            else:
+                size = child.measured_size
+                intrinsic_cross = max(
+                    intrinsic_cross, size.width if vertical else size.height
+                )
             visible[index] = child
             children.append(child)
 
         node.children = children
         node._lazy_item_cache = visible
-        node._lazy_cache_builder = builder
+        node._lazy_cache_builder = cache_key
         node._lazy_start_index = first
         node._lazy_item_extent = extent
         node._lazy_spacing = spacing
@@ -916,6 +949,13 @@ class LayoutEngine:
             self.arrange(child, Rect(cell.x, cell.y, width, height))
 
     def layout(self, root: LayoutNode, bounds: Rect) -> LayoutResult:
+        if (
+            type(self) is LayoutEngine
+            and "measure" not in self.__dict__
+            and "arrange" not in self.__dict__
+            and _layout_simple_tree_rust(self, root, bounds)
+        ):
+            return LayoutResult(root.measured_size, bounds)
         self.measure(root, Constraints(bounds.width, bounds.width, bounds.height, bounds.height))
         return self.arrange(root, bounds)
 

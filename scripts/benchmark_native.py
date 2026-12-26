@@ -3,6 +3,7 @@
 Run from the repository root:
     python scripts/benchmark_native.py
     python scripts/benchmark_native.py --sizes 50,250,1000 --iterations 40
+    python scripts/benchmark_native.py --workload grid --sizes 250,1000
     python scripts/benchmark_native.py --output benchmark-results/layout.json
 """
 from __future__ import annotations
@@ -18,7 +19,8 @@ import time
 import tracemalloc
 from pathlib import Path
 
-from layout import LayoutEngine, LayoutNode, Rect
+from layout import LayoutEngine, LayoutNode, Rect, Size
+from layout import _rust_accel
 
 
 def build_tree(rows: int) -> LayoutNode:
@@ -38,6 +40,20 @@ def build_tree(rows: int) -> LayoutNode:
     return LayoutNode.column(*children, spacing=4, padding=16)
 
 
+def build_grid(items: int) -> LayoutNode:
+    children = [
+        LayoutNode.box(intrinsic_size=Size(20 + index % 8, 12 + index % 5))
+        for index in range(items)
+    ]
+    return LayoutNode(
+        "grid",
+        children,
+        grid_columns=4,
+        grid_column_gap=6,
+        grid_row_gap=4,
+    )
+
+
 def count_nodes(root: LayoutNode) -> int:
     total = 0
     pending = [root]
@@ -54,9 +70,9 @@ def percentile(values: list[int], fraction: float) -> int:
     return ordered[index]
 
 
-def benchmark_case(rows: int, iterations: int, warmup: int) -> dict:
+def benchmark_case(size: int, iterations: int, warmup: int, workload: str) -> dict:
     tracemalloc.start()
-    root = build_tree(rows)
+    root = build_tree(size) if workload == "rows" else build_grid(size)
     current_bytes, peak_bytes = tracemalloc.get_traced_memory()
     tracemalloc.stop()
 
@@ -73,8 +89,10 @@ def benchmark_case(rows: int, iterations: int, warmup: int) -> dict:
         engine.layout(root, bounds)
         samples_ns.append(time.perf_counter_ns() - started)
 
+    size_label = "rows" if workload == "rows" else "items"
     return {
-        "rows": rows,
+        "workload": workload,
+        size_label: size,
         "node_count": node_count,
         "iterations": iterations,
         "warmup_iterations": warmup,
@@ -95,13 +113,17 @@ def benchmark_case(rows: int, iterations: int, warmup: int) -> dict:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sizes", default="25,100,500,1000",
-                        help="comma-separated row counts (default: 25,100,500,1000)")
+                        help="comma-separated workload sizes (default: 25,100,500,1000)")
+    parser.add_argument("--workload", choices=("rows", "grid"), default="rows",
+                        help="scene to benchmark (default: rows)")
     parser.add_argument("--iterations", type=int, default=30,
                         help="measured iterations per case (default: 30)")
     parser.add_argument("--warmup", type=int, default=5,
                         help="warmup iterations per case (default: 5)")
     parser.add_argument("--output", type=Path,
                         help="optional path to write the JSON result")
+    parser.add_argument("--python-only", action="store_true",
+                        help="disable the optional Rust layout path for a Python baseline")
     args = parser.parse_args()
     try:
         args.sizes = [int(value.strip()) for value in args.sizes.split(",")]
@@ -116,6 +138,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.python_only:
+        _rust_accel._native_layout_tree = None
     result = {
         "benchmark": "yuktara-ui-layout",
         "schema_version": 1,
@@ -126,13 +150,15 @@ def main() -> int:
             "machine": platform.machine(),
             "processor": platform.processor(),
             "cpu_count": os.cpu_count(),
+            "native_layout_accelerator": _rust_accel._native_layout_tree is not None,
         },
         "cases": [
-            benchmark_case(rows, args.iterations, args.warmup)
-            for rows in args.sizes
+            benchmark_case(size, args.iterations, args.warmup, args.workload)
+            for size in args.sizes
         ],
         "notes": [
             "Measures LayoutEngine measure+arrange only; it does not measure GPU presentation.",
+            "The optional Rust path handles simple box/text/row/column/stack/grid, responsive/adaptive variants, offset/zoom transforms, and non-lazy scroll trees, including explicit grid placement and spans, percentages, absolute children, flex-wrap, weighted children, baseline alignment, and fitted background bounds.",
             "Compare results on the same machine, Python build, power mode and dependency set.",
             "Do not compare absolute timings across different operating systems or hardware.",
         ],

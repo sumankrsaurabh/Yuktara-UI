@@ -6,7 +6,22 @@ from math import isfinite
 from typing import Any
 
 DEFAULT_FONT_FAMILY = "Source Sans 3"
-FALLBACK_FONT_FAMILIES: tuple[str, ...] = ()
+FALLBACK_FONT_FAMILIES: tuple[str, ...] = (
+    "Segoe UI Emoji",
+    "Segoe UI Symbol",
+    "Noto Color Emoji",
+    "Noto Sans Symbols 2",
+    "Noto Sans",
+    "Noto Sans CJK SC",
+    "Noto Sans CJK TC",
+    "Noto Sans CJK JP",
+    "Noto Sans CJK KR",
+    "Apple Symbols",
+    "Apple Color Emoji",
+    "Arial Unicode MS",
+    "DejaVu Sans",
+    "Symbola",
+)
 
 _SUPPORTED_WEIGHTS = frozenset({"normal", "medium", "semibold", "bold"})
 MAX_FONT_NAME_LENGTH = 256
@@ -14,13 +29,20 @@ MAX_PATH_LENGTH = 4096
 MAX_FALLBACK_FAMILIES = 64
 
 
+_VALID_FAMILIES: set[str] = set()
+
+
 def _validate_family(value: object, label: str = "Font family") -> str:
+    if type(value) is str and value in _VALID_FAMILIES:
+        return value
     if not isinstance(value, str):
         raise TypeError(f"{label} must be a non-empty string.")
     if not value or not value.strip() or "\x00" in value or len(value) > MAX_FONT_NAME_LENGTH:
         raise ValueError(
             f"{label} must be a non-empty string up to {MAX_FONT_NAME_LENGTH} chars without null bytes."
         )
+    if len(_VALID_FAMILIES) < 256:
+        _VALID_FAMILIES.add(value)
     return value
 
 

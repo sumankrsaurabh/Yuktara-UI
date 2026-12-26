@@ -424,6 +424,83 @@ For a component-based weather app using static demo data, run:
 python examples/weather_app.py
 ```
 
+## Optional Rust layout core
+
+The desktop Python runtime can use an optional PyO3 layout extension. It currently
+accelerates simple `box`, `text`, `row`, `column`, `stack`, and non-lazy `scroll`
+trees, including flex-wrapped layouts, weighted row/column children, and
+per-child alignment with baseline handling. Responsive and adaptive variant
+selection, native offset modifiers, and zoom transforms are also supported.
+Automatic equal-track grids are supported, including explicit cell placement
+and row/column spans.
+Overlapping explicit cells retain the Python layout error behavior. Pixel and percentage dimensions,
+mixed pixel/percentage constraints with runtime validation, flex bases, and
+fitted background bounds are supported. Other unsupported features, including
+lazy scroll collections, use the Python layout engine for item building and
+measurement; native Rust computes the clamped visible-index window when available.
+Desktop callers can use `LazyColumn(native_colors=...)` or
+`LazyRow(native_colors=...)` for a Rust-owned source of fixed-color box items;
+Rust selects and measures only visible items, while Python creates the retained
+nodes used by interaction and painting. Arbitrary callable builders remain a
+Python compatibility path.
+Desktop SDL always uses the Rust Skia renderer; there is no Python Skia
+fallback. The `YUKTARA_UI_RENDERER` setting is no longer needed, and selecting
+`python-skia` is rejected. Set the desktop host's `renderer_backend="opengl"`
+to use its GPU path; SDL CPU windows use its raster path, while SDL OpenGL
+windows use Skia Ganesh directly on the window framebuffer, flush before swap,
+and recreate the framebuffer surface on resize.
+Both paths implement solid/rounded rectangles, strokes, lines, arcs, circles,
+text, shaped glyph runs, clipping, opacity layers, gradients, shadows, SVG,
+and image drawing. Backdrop blur and liquid-glass refraction are supported;
+rounded-corner edges may differ from Python Skia's continuous-corner paths.
+Rust image/SVG caches are bounded, and external SVG resources are rejected.
+The CPU path also supports RGBA/PNG output. The Rust OpenGL path requires a
+working SDL OpenGL context. The Rust extension is built during package
+installation, so installing from source requires Rust and Cargo.
+For unspanned paragraphs, the Rust extension can also select wrapped line ranges
+when the active font backend supplies bulk glyph advances. Python continues to
+resolve fonts, metrics, and paragraph layout. Desktop text measurement and
+editing use Rust's Unicode grapheme segmentation for cluster boundaries. When
+the configured primary face does not cover a script or emoji grapheme, the
+default font configuration selects platform and CJK/emoji fallbacks where
+those fonts are installed. When configured font files are available, Rustybuzz can shape through the existing
+`HarfBuzzShaper` interface, and the Rust renderer paints shaped glyph runs with
+native Skia. Rich-text span composition and custom line-break providers remain
+on Python paths. Arbitrary Python lazy-item builders and their child
+measurement also remain on Python; only fixed-color sources and visible-range
+selection are native.
+The web/Pyodide runtime continues to use Python. Python still owns the public
+retained tree and checks it for changes on each pass; a compatible tree is
+flattened into a persistent Rust-owned layout tree and rebuilt when its layout
+configuration or child structure changes. Python still materializes layout
+geometry and owns SDL3 windowing; the required Rust Skia backend owns its CPU
+raster surface or (for SDL OpenGL windows) a Ganesh/OpenGL surface and drawing
+operations. Android SDL and web/Pyodide continue to use their Python renderer
+paths. This is an incremental migration, not a measured 20x performance result.
+
+With Rust, Cargo, and the project environment installed, install the package
+and build the extension from the repository root:
+
+```powershell
+python -m pip install -e ".[app]"
+```
+
+Compare the same workload with and without the native path:
+
+```powershell
+python scripts\benchmark_native.py
+python scripts\benchmark_native.py --python-only
+python scripts\benchmark_native.py --workload grid --sizes 250,1000
+python scripts\benchmark_native.py --workload grid --sizes 250,1000 --python-only
+```
+
+Validate the portable Rust core and the optional Python/native parity path:
+
+```powershell
+cargo test --manifest-path rust\layout_core\Cargo.toml
+python -m pytest -q tests\unit\test_rust_layout.py
+```
+
 ## Development checks
 
 ```bash

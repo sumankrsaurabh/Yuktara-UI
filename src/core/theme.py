@@ -278,11 +278,17 @@ class NativeTheme:
 
     def text_font(self, size: float | None = None, *, weight: str = "normal") -> FontConfig:
         """Derive a FontConfig preserving registered font paths and fallbacks."""
-        return replace(
-            self.font,
-            size=float(size) if size is not None else self.font.size,
-            weight=weight,
-        )
+        target_size = float(size) if size is not None else self.font.size
+        if target_size == self.font.size and weight == self.font.weight:
+            return self.font
+        cache_key = (self.font, target_size, weight)
+        cached = _TEXT_FONT_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        derived = replace(self.font, size=target_size, weight=weight)
+        if len(_TEXT_FONT_CACHE) < 256:
+            _TEXT_FONT_CACHE[cache_key] = derived
+        return derived
 
     def with_overrides(self, **changes: Any) -> "NativeTheme":
         """Return a copy of this theme with selected token overrides."""
@@ -349,16 +355,18 @@ class NativeTheme:
     @classmethod
     def for_scheme(cls, scheme: str) -> "NativeTheme":
         """Build a native theme from a semantic color scheme."""
+        from typing import cast
         from core.colors import ColorTheme
 
-        return ColorTheme.for_scheme(scheme).to_native_theme()
+        return ColorTheme.for_scheme(cast(Any, scheme)).to_native_theme()
 
     @classmethod
     def for_palette(cls, palette: str = "indigo", scheme: str = "light") -> "NativeTheme":
         """Build a native theme from the indigo, teal or blue brand palette."""
+        from typing import cast
         from core.colors import ColorTheme
 
-        return ColorTheme.for_palette(palette, scheme).to_native_theme()
+        return ColorTheme.for_palette(cast(Any, palette), cast(Any, scheme)).to_native_theme()
 
     @classmethod
     def resolve(
@@ -385,6 +393,11 @@ class NativeTheme:
         return cls.for_scheme("light-high-contrast")
 
     @classmethod
+    def system(cls, *, high_contrast: bool = False) -> "NativeTheme":
+        """Return the theme matching the current operating-system appearance."""
+        return cls.resolve("system", system_dark=detect_system_dark(), high_contrast=high_contrast)
+
+    @classmethod
     def type_role(cls, role: str) -> tuple[float, float]:
         """Return a typography role's size and line-height pair."""
         from core.design_rules import TYPE_ROLES
@@ -397,4 +410,87 @@ class NativeTheme:
             ) from None
 
 
-__all__ = ["NativeTheme"]
+def detect_system_dark() -> bool:
+    """Best-effort OS dark-mode detection with no mandatory external packages."""
+    import os
+    import subprocess
+    import sys
+
+    env_override = os.environ.get("YUKTARA_UI_SYSTEM_DARK")
+    if env_override is not None:
+        return env_override.strip().lower() in {"1", "true", "yes", "dark"}
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            ) as key:
+                value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+                return int(value) == 0
+        except OSError:
+            return False
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.check_output(
+                ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=1.0,
+            )
+            return out.strip().lower() == "dark"
+        except (OSError, subprocess.SubprocessError):
+            return False
+    gtk_theme = os.environ.get("GTK_THEME", "")
+    if "dark" in gtk_theme.lower():
+        return True
+    try:
+        out = subprocess.check_output(
+            ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=1.0,
+        )
+        return "prefer-dark" in out.lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+class SystemThemeObserver:
+    """Track OS dark/light appearance changes and notify registered callbacks."""
+
+    def __init__(self, *, detector=detect_system_dark) -> None:
+        self._detector = detector
+        self._dark = bool(detector())
+        self._listeners: list = []
+
+    @property
+    def is_dark(self) -> bool:
+        return self._dark
+
+    @property
+    def theme(self) -> NativeTheme:
+        return NativeTheme.dark() if self._dark else NativeTheme.light()
+
+    def subscribe(self, callback):
+        if not callable(callback):
+            raise TypeError("theme observer callback must be callable")
+        self._listeners.append(callback)
+        return lambda: self._listeners.remove(callback) if callback in self._listeners else None
+
+    def poll(self) -> bool:
+        """Check OS appearance once; return True if it changed."""
+        current = bool(self._detector())
+        if current == self._dark:
+            return False
+        self._dark = current
+        theme = self.theme
+        for listener in tuple(self._listeners):
+            listener(theme)
+        return True
+
+
+_TEXT_FONT_CACHE: dict[tuple[FontConfig, float, str], FontConfig] = {}
+
+__all__ = ["NativeTheme", "SystemThemeObserver", "detect_system_dark"]

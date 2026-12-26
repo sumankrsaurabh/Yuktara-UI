@@ -1,22 +1,69 @@
-"""Public application API for Yuktara UI."""
-from importlib.metadata import version
+"""Public application API for Yuktara UI (lazy-loaded via PEP 562)."""
+from __future__ import annotations
 
-import component as components
-from component import *  # noqa: F403
-from component import __all__ as _component_all
-from compose.application import DesktopApp, TitleBar, WebFrame, WebStyle, run_app
-from compose.modifier import Modifier
-from compose.state import composable, mutable_state_of, remember
-from core.document import DocumentParagraph, DocumentPaginator, PageBreak, PageMargins, PageSize, PageTemplate
-from core.theme import NativeTheme
-from core.typography import FontConfig
-from text.measure import ParagraphStyle, TextMeasurer, TextStyleSpan
+from importlib import import_module
+from typing import Any
 
-__version__ = version("yuktara-ui")
+_LAZY_MODULES = {
+    "components": "component",
+    "DesktopApp": "compose.application",
+    "TitleBar": "compose.application",
+    "WebFrame": "compose.application",
+    "WebStyle": "compose.application",
+    "run_app": "compose.application",
+    "Modifier": "compose.modifier",
+    "composable": "compose.state",
+    "derived_state_of": "compose.state",
+    "disposable_effect": "compose.state",
+    "flush_recompositions": "compose.state",
+    "launched_effect": "compose.state",
+    "mutable_state_of": "compose.state",
+    "remember": "compose.state",
+    "remember_updated_state": "compose.state",
+    "side_effect": "compose.state",
+    "snapshot_transaction": "compose.state",
+    "NativeTheme": "core.theme",
+    "SystemThemeObserver": "core.theme",
+    "detect_system_dark": "core.theme",
+    "DocumentParagraph": "core.document",
+    "DocumentPaginator": "core.document",
+    "PageBreak": "core.document",
+    "PageMargins": "core.document",
+    "PageSize": "core.document",
+    "PageTemplate": "core.document",
+    "FontConfig": "core.typography",
+    "ParagraphStyle": "text.measure",
+    "TextMeasurer": "text.measure",
+    "TextStyleSpan": "text.measure",
+}
+
 __all__ = [
-    *_component_all, "components", "DesktopApp", "TitleBar", "WebFrame", "NativeTheme",
-    "WebStyle", "run_app", "Modifier", "composable", "mutable_state_of",
-    "remember", "DocumentParagraph", "DocumentPaginator", "PageBreak", "PageMargins",
-    "PageSize", "PageTemplate", "FontConfig", "ParagraphStyle", "TextMeasurer",
-    "TextStyleSpan",
+    *sorted(_LAZY_MODULES),
+    "__version__",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    if name == "__version__":
+        from importlib.metadata import version
+
+        value = version("yuktara-ui")
+        globals()["__version__"] = value
+        return value
+    module_name = _LAZY_MODULES.get(name)
+    if module_name is not None:
+        mod = import_module(module_name)
+        resolved: Any = mod if name == "components" else getattr(mod, name)
+        globals()[name] = resolved
+        return resolved
+    component_mod = import_module("component")
+    if hasattr(component_mod, name):
+        value = getattr(component_mod, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    component_mod = import_module("component")
+    return sorted({*__all__, *getattr(component_mod, "__all__", ())})

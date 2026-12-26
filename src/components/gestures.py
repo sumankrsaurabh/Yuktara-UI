@@ -375,12 +375,14 @@ class Zoomable(WidgetComponent):
                           custom_layout=CustomLayout(measure, place), accessibility_role="group",
                           accessibility_label="Zoom", accessibility_value=f"{self.zoom:.0%}",
                           accessibility_hint="Use +, - or 0 to reset", focus_ring_color=self.theme.focus)
+        node._native_zoom = (float(self.zoom), preview[0], preview[1])
 
         def change(value):
             value = max(1, min(value, self.max_zoom))
             if self.zoom != value:
                 self.zoom = value
                 pan[:] = preview[:] = [0.0, 0.0]
+                node._native_zoom = (float(self.zoom), preview[0], preview[1])
                 node.accessibility_value = f"{value:.0%}"
                 if self.on_change:
                     self.on_change(value)
@@ -403,6 +405,7 @@ class Zoomable(WidgetComponent):
                 preview[i] = max(-limit, min(limit, pan[i] + distance))
             if phase == "end":
                 pan[:] = preview
+            node._native_zoom = (float(self.zoom), preview[0], preview[1])
 
         node.on_key_down = key
         node.on_double_click = lambda _: change(2 if self.zoom == 1 else 1)

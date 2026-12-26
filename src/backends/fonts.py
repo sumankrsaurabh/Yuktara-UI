@@ -20,6 +20,7 @@ class FontResolver:
     def __init__(self, skia_module=None, *, max_cached_runs: int = 512) -> None:
         self._skia = skia_module
         self._cache: dict[tuple[str, str | None, str, bool], Any] = {}
+        self._font_path_cache: dict[tuple[str, FontConfig, str | None], str | None] = {}
         self._resolved_face_cache: dict[tuple[str, FontConfig, str | None], Any] = {}
         self._font_cache: dict[tuple[int, float], tuple[Any, Any]] = {}
         self._run_cache: OrderedDict[tuple[FontConfig, str], tuple[FontRun, ...]] = OrderedDict()
@@ -120,10 +121,68 @@ class FontResolver:
                     return str(candidate.resolve())
         return None
 
+    @staticmethod
+    def _system_font_path(family: str, config: FontConfig) -> str | None:
+        """Find common explicit font files for emoji and Unicode fallbacks."""
+        override = os.environ.get("YUKTARA_UI_FONT_DIR")
+        search_dirs: list[Path] = []
+        if override:
+            search_dirs.append(Path(override).expanduser())
+
+        windows_fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+        search_dirs.extend([
+            windows_fonts,
+            Path("/System/Library/Fonts"),
+            Path("/System/Library/Fonts/Supplemental"),
+            Path("/Library/Fonts"),
+            Path("/usr/share/fonts/truetype/noto"),
+            Path("/usr/share/fonts/truetype/dejavu"),
+            Path("/usr/share/fonts/opentype/noto"),
+        ])
+
+        filenames = {
+            "Segoe UI Emoji": ("seguiemj.ttf",),
+            "Segoe UI Symbol": ("seguisym.ttf",),
+            "Segoe UI": ("segoeui.ttf", "segoeuisl.ttf"),
+            "Arial Unicode MS": ("arialuni.ttf",),
+            "Noto Color Emoji": (
+                "NotoColorEmoji.ttf",
+                "Noto-COLRv1.ttf",
+            ),
+            "Noto Sans Symbols 2": ("NotoSansSymbols2-Regular.ttf",),
+            "Noto Sans": (
+                "NotoSans-Regular.ttf",
+                "NotoSansCJK-Regular.ttc",
+            ),
+            "Noto Sans CJK SC": ("NotoSansCJKsc-Regular.otf", "NotoSansCJK-Regular.ttc"),
+            "Noto Sans CJK TC": ("NotoSansCJKtc-Regular.otf", "NotoSansCJK-Regular.ttc"),
+            "Noto Sans CJK JP": ("NotoSansCJKjp-Regular.otf", "NotoSansCJK-Regular.ttc"),
+            "Noto Sans CJK KR": ("NotoSansCJKkr-Regular.otf", "NotoSansCJK-Regular.ttc"),
+            "Apple Symbols": ("Apple Symbols.ttf", "Symbol.ttf"),
+            "Apple Color Emoji": ("Apple Color Emoji.ttc", "AppleColorEmoji.ttf"),
+            "DejaVu Sans": ("DejaVuSans.ttf",),
+            "Symbola": ("Symbola.ttf", "Symbola.otf"),
+        }.get(family, ())
+
+        for directory in search_dirs:
+            for filename in filenames:
+                candidate = directory / filename
+                if candidate.is_file():
+                    return str(candidate.resolve())
+        return None
+
     def font_path_for_family(self, family: str, config: FontConfig) -> str | None:
         """Return the exact explicit or bundled font file for a family/style."""
-        configured_path = config.path_for_family(family)
-        return configured_path or self._bundled_font_path(family, config)
+        font_dir = os.environ.get("YUKTARA_UI_FONT_DIR")
+        cache_key = (family, config, font_dir)
+        if cache_key not in self._font_path_cache:
+            configured_path = config.path_for_family(family)
+            self._font_path_cache[cache_key] = (
+                configured_path
+                or self._bundled_font_path(family, config)
+                or self._system_font_path(family, config)
+            )
+        return self._font_path_cache[cache_key]
 
     def _typeface(self, family: str, config: FontConfig):
         cache_key = (family, config, os.environ.get("YUKTARA_UI_FONT_DIR"))
@@ -139,9 +198,18 @@ class FontResolver:
             return face
         skia = self._module()
         if configured_path:
-            face, _ = self._load_typeface_file(configured_path, family, skia)
+            try:
+                face, _ = self._load_typeface_file(configured_path, family, skia)
+            except (FileNotFoundError, RuntimeError, ValueError):
+                face = None
         else:
-            face = skia.Typeface.MakeFromName(family, self._style(skia, config))
+            try:
+                face = skia.Typeface.MakeFromName(family, self._style(skia, config))
+            except (AttributeError, RuntimeError, TypeError, ValueError):
+                face = None
+        if face is None:
+            self._resolved_face_cache[cache_key] = None
+            return None
         self._cache[key] = face
         self._resolved_face_cache[cache_key] = face
         return face

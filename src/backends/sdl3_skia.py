@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 from dataclasses import replace
 
@@ -12,9 +13,10 @@ from .skia_bridge import renderer_frame
 
 
 class NativeBackend(DrawingBackend):
-    def __init__(self, renderer, window):
+    def __init__(self, renderer, window, *, require_native_renderer=False):
         super().__init__(renderer)
         self.window = window
+        self.require_native_renderer = require_native_renderer
 
     def get_safe_area(self):
         rect = self.window.get_safe_area()
@@ -28,11 +30,20 @@ class NativeBackend(DrawingBackend):
             return None
         if hasattr(self.renderer, "pixel_frame"):
             return self.renderer.pixel_frame()
+        if self.require_native_renderer:
+            raise RuntimeError(
+                "The desktop SDL renderer must provide native pixel frames."
+            )
         return renderer_frame(self.renderer, skia_module=self.renderer._module())
 
     def present(self):
         if self.window.gpu_backend == "opengl":
             self.renderer.flush_gpu()
+        else:
+            present_to_sdl = getattr(self.renderer, "present_to_sdl", None)
+            if callable(present_to_sdl) and present_to_sdl(self.window):
+                self.dirty.consume()
+                return
         self.window.present(self.pixels())
         self.dirty.consume()
 
@@ -82,15 +93,42 @@ class NativeBackend(DrawingBackend):
 
 
 
+def resolve_renderer_backend(requested: str | None, *, android: bool = False) -> str:
+    """Resolve the active renderer backend, promoting OpenGL GPU on desktop."""
+    if android:
+        return "cpu"
+    env_backend = os.environ.get("YUKTARA_UI_GPU_BACKEND")
+    if env_backend is not None:
+        normalized = env_backend.strip().lower()
+        if normalized in {"cpu", "opengl"}:
+            return normalized
+    if requested in ("cpu", "opengl"):
+        return requested
+    if sys.platform in ("win32", "darwin", "linux"):
+        return "opengl"
+    return "cpu"
+
+
 def launch(self, root_builder, max_frames, on_lifecycle):
     from compose.runtime import NativeRuntime, LocalTheme, LocalRules, LayoutNode, PlatformServices
     from compose.composition_local import LocalWindow
     from integrations.sdl3 import SDL3Window
-    from rendering.renderer import RenderSize, SkiaRenderer
+    from rendering.renderer import RenderSize
 
     android = hasattr(sys, "getandroidapilevel")
+    renderer_selection = os.environ.get("YUKTARA_UI_RENDERER", "").lower()
+    if not android and renderer_selection not in ("", "rust-skia"):
+        raise ValueError(
+            "The desktop Python Skia fallback has been removed; use the Rust renderer."
+        )
+    if android and renderer_selection == "rust-skia":
+        raise ValueError("The Rust Skia renderer currently requires desktop SDL.")
+    if not android and self.renderer_backend not in ("cpu", "opengl"):
+        raise ValueError("The Rust renderer requires desktop SDL CPU or OpenGL rendering.")
     if android and self.renderer_backend != "cpu":
         raise ValueError("The Android SDL host currently supports Skia raster presentation only")
+    requested_backend = resolve_renderer_backend(self.renderer_backend, android=android)
+    active_backend = requested_backend
     self.window = SDL3Window(
         title=self.title,
         library_path="libSDL3.so" if android else None,
@@ -101,12 +139,33 @@ def launch(self, root_builder, max_frames, on_lifecycle):
         min_width=self.min_width,
         min_height=self.min_height,
         window_corner_radius=self.window_corner_radius,
-        gpu_backend=self.renderer_backend,
+        gpu_backend=active_backend,
         icon_path=self.icon_path,
         title_bar_mode=self.title_bar_mode,
         title_bar_dark=self.title_bar_dark,
     )
-    self.window.open()
+    try:
+        self.window.open()
+    except (OSError, RuntimeError, ValueError):
+        if active_backend != "opengl":
+            raise
+        active_backend = "cpu"
+        self.window = SDL3Window(
+            title=self.title,
+            library_path="libSDL3.so" if android else None,
+            width=self.width,
+            height=self.height,
+            resizable=self.resizable,
+            borderless=self.borderless,
+            min_width=self.min_width,
+            min_height=self.min_height,
+            window_corner_radius=self.window_corner_radius,
+            gpu_backend=active_backend,
+            icon_path=self.icon_path,
+            title_bar_mode=self.title_bar_mode,
+            title_bar_dark=self.title_bar_dark,
+        )
+        self.window.open()
     self.services = PlatformServices(window=self.window)
     try:
         self.width, self.height = self.window.get_sizes()[0]
@@ -117,12 +176,25 @@ def launch(self, root_builder, max_frames, on_lifecycle):
             background & 0xFF,
             (background >> 24) & 0xFF,
         )
-        size = RenderSize(self.width, self.height)
+        render_scale = (
+            self.window._display_scale if active_backend == "opengl" else 1.0
+        )
+        size = RenderSize(self.width, self.height, render_scale, render_scale)
         if android:
             from rendering.android_skia import AndroidSkiaRenderer
             self.renderer = AndroidSkiaRenderer(size)
         else:
-            self.renderer = SkiaRenderer(size)
+            from .rust_renderer import RustSkiaRenderer
+            if active_backend == "opengl":
+                try:
+                    self.renderer = RustSkiaRenderer(size, self.window)
+                except (OSError, RuntimeError, ValueError):
+                    active_backend = "cpu"
+                    self.window.gpu_backend = "cpu"
+                    size = RenderSize(self.width, self.height, 1.0, 1.0)
+                    self.renderer = RustSkiaRenderer(size, None)
+            else:
+                self.renderer = RustSkiaRenderer(size, None)
 
         def build_root() -> LayoutNode:
             with LocalTheme.provides(self.theme):
@@ -142,7 +214,9 @@ def launch(self, root_builder, max_frames, on_lifecycle):
             overlays=self.overlays,
         )
 
-        self.runtime.backend = NativeBackend(self.renderer,self.window)
+        self.runtime.backend = NativeBackend(
+            self.renderer, self.window, require_native_renderer=not android
+        )
 
         def frame_provider(runtime: NativeRuntime):
             return runtime.backend.pixels()
@@ -154,4 +228,9 @@ def launch(self, root_builder, max_frames, on_lifecycle):
             on_lifecycle=on_lifecycle,
         )
     finally:
-        self.window.close()
+        try:
+            release_gpu = getattr(getattr(self, "renderer", None), "release_gpu", None)
+            if callable(release_gpu):
+                release_gpu()
+        finally:
+            self.window.close()

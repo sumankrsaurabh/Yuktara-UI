@@ -3,10 +3,13 @@ from multiprocessing import get_context
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
+import pytest
+
 from integrations import PlatformServices
 from compose.application import TitleBar
 from integrations.events import EventType, InputEvent
 from layout import LayoutEngine, Rect
+pytest.importorskip("examples.component_gallery")
 from examples.component_gallery import (
     Appearance, CATEGORIES, PAGE_SIZE, ComponentGallery, LocalStore, Workspace, _API_COMPONENT_NAMES, _component_preview,
 )

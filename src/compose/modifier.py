@@ -149,7 +149,7 @@ class Modifier:
         dy = _finite_number(y, "offset y")
 
         def apply(node: LayoutNode, _theme: NativeTheme) -> LayoutNode:
-            return LayoutNode(
+            offset_node = LayoutNode(
                 "custom",
                 [node],
                 custom_layout=_OffsetLayout(dx, dy),
@@ -163,6 +163,8 @@ class Modifier:
                 flex_basis=node.flex_basis,
                 align_self=node.align_self,
             )
+            offset_node._native_offset = (dx, dy)
+            return offset_node
 
         return self._then(apply)
 

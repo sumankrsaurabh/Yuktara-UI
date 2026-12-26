@@ -6,12 +6,26 @@ from enum import Enum
 import math
 
 
+_isfinite = math.isfinite
+_isnan = math.isnan
+
+
 def _number(value: float, name: str, *, allow_infinity: bool = False) -> float:
     """Validate a geometry scalar without silently accepting bool or NaN."""
+    value_type = type(value)
+    if value_type is float:
+        if allow_infinity:
+            if _isnan(value):
+                raise ValueError(f"{name} must be not NaN")
+        elif not _isfinite(value):
+            raise ValueError(f"{name} must be finite")
+        return 0.0 if value == 0.0 else value
+    if value_type is int:
+        return float(value)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be a number")
     result = float(value)
-    if math.isnan(result) or (not allow_infinity and not math.isfinite(result)):
+    if _isnan(result) or (not allow_infinity and not _isfinite(result)):
         qualifier = "not NaN" if allow_infinity else "finite"
         raise ValueError(f"{name} must be {qualifier}")
     return 0.0 if result == 0.0 else result

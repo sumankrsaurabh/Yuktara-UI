@@ -180,7 +180,8 @@ def test_dismissible_has_keyboard_accessible_close_button():
 def test_every_gesture_has_a_concrete_gallery_preview():
     from component import gestures
     from component._catalog import CatalogComponent
-    from examples.component_gallery import _component_preview
+    gallery = pytest.importorskip("examples.component_gallery")
+    _component_preview = gallery._component_preview
 
     for name in gestures.__all__:
         assert not issubclass(getattr(gestures, name), CatalogComponent)

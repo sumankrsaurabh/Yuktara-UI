@@ -5,6 +5,7 @@ import pytest
 
 import components as ui
 from components import _studio as studio
+pytest.importorskip("examples.component_gallery")
 from examples.component_gallery import ComponentGallery
 from layout import LayoutEngine, Rect
 

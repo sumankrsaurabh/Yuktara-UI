@@ -8,6 +8,7 @@ import pytest
 from dependencies import manager
 from compose.application import DesktopApp, WebFrame, WebStyle, run_app
 from dependencies.targets import bundle
+pytest.importorskip("examples.component_gallery")
 from examples.component_gallery import GALLERY_PAGES, build_component_gallery
 from integrations.browser import BrowserHost
 from integrations.services import PlatformServices

@@ -1,45 +1,30 @@
-"""One screen for desktop, browser, native Android and native iOS."""
-from yuktara.ui import Button, Column, Text
-from yuktara.ui.material3 import Checkbox, ScrollField, Switch, TextField
+"""A compact screen that can be compiled to native mobile controls."""
+import component as ui
+from components.text_input import NumberField
 from compose.application import run_app
 from compose.mobile import BindText, Increment
-from compose.composition_local import LocalTheme
+from layout import LayoutNode
 
 
 def screen():
-    theme = LocalTheme.current
-    result = Text("0", role="headline", theme=theme).build()
-    greeting = Text("Hello", theme=theme).build()
-
-    return Column(
-        children=(
-            Text("Yuktara", role="headline", theme=theme),
-            Text("One Python screen across devices", theme=theme),
-            Button("Add one", icon="plus", on_click=Increment(result), theme=theme),
-            result,
-            TextField(
-                label="Your name",
-                placeholder="Type here",
-                width=280,
-                on_change=BindText(greeting, "Hello "),
-                theme=theme,
-            ),
-            greeting,
-            ScrollField(
-                value=1.5,
-                mode="input",
-                label="Amount",
-                minimum=-100,
-                maximum=100,
-                theme=theme,
-            ),
-            Switch("Notifications", theme=theme),
-            Checkbox("Remember choice", theme=theme),
-        ),
-        spacing=16,
-        theme=theme,
+    count = ui.Text("0").build()
+    greeting = ui.Text("Hello").build()
+    name = ui.TextField(
+        value="Hello",
+        label="Your name",
+        on_change=BindText(greeting, "Hello "),
     ).build()
+    children = (
+        count,
+        ui.Button("Increment", on_click=Increment(count, 1)).build(),
+        greeting,
+        name,
+        ui.Switch(label="Notifications", checked=True).build(),
+        ui.Checkbox(label="Remember me", checked=True).build(),
+        NumberField(value="0", allow_negative=True).build(),
+    )
+    return LayoutNode.column(*children, spacing=12)
 
 
 if __name__ == "__main__":
-    run_app(screen, title="Yuktara · Portable", width=420, height=540)
+    run_app(screen, title="Portable sample")

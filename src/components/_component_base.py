@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from functools import wraps
 
 from compose.composition_local import LocalTheme
-from core.theme import NativeTheme
 from core.mobile import mobile_build
+from core.theme import NativeTheme
 from layout import LayoutNode
 
 
@@ -57,6 +57,17 @@ class WidgetComponent:
             result._component_modifier_marker = (id(self), id(self.modifier))
             return result
         return node
+
+    def as_component_instance(self, *, scheduler=None, on_invalidate=None, on_rebuild=None):
+        """Bridge this declarative widget into a lifecycle-aware ComponentInstance."""
+        from reactivity.component import ComponentInstance
+
+        return ComponentInstance(
+            self.build,
+            scheduler=scheduler,
+            on_invalidate=on_invalidate,
+            on_rebuild=on_rebuild,
+        )
 
     def build(self):
         raise NotImplementedError

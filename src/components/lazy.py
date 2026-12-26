@@ -12,6 +12,11 @@ from .display import Text, _as_node
 from ._catalog import component_type
 from ._catalog import CatalogComponent
 
+def _native_box_source(colors):
+    from layout._rust_accel import create_native_lazy_boxes
+
+    return create_native_lazy_boxes(colors)
+
 
 def _deferred_builder(builder, theme):
     providers = {**capture_locals(), LocalTheme: theme}
@@ -33,6 +38,7 @@ class LazyColumn(WidgetComponent):
     overscan: int = 2
     width: float | None = None
     height: float | None = None
+    native_colors: Sequence[int] | None = None
 
     def build(self):
         spacing = self.theme.space_2 if self.spacing is None else self.spacing
@@ -41,6 +47,27 @@ class LazyColumn(WidgetComponent):
             None, width=self.width, height=self.height, scroll_axis="vertical",
             key=self.key, accessibility_role="list",
         )
+        if self.native_colors is not None:
+            if self.item_builder is not None or self.item_count is not None or self.items:
+                raise ValueError(
+                    "native_colors cannot be combined with items, item_count, or item_builder"
+                )
+            _validate_native_colors(self.native_colors)
+            _validate_lazy_source(
+                len(self.native_colors), lambda _index: None, self.item_extent, self.overscan
+            )
+            source = _native_box_source([int(color) for color in self.native_colors])
+            if source is None:
+                raise RuntimeError(
+                    "native_colors requires the optional Rust layout extension"
+                )
+            viewport._lazy_collection = (
+                len(self.native_colors), None, float(self.item_extent), spacing, "vertical",
+                self.overscan,
+            )
+            viewport._native_lazy_boxes = source
+            viewport.accessibility_label = "List"
+            return self.apply_modifier(viewport)
         if self.item_builder is not None:
             _validate_lazy_source(self.item_count, self.item_builder, self.item_extent, self.overscan)
             viewport._lazy_collection = (
@@ -73,6 +100,7 @@ class LazyRow(WidgetComponent):
     overscan: int = 2
     width: float | None = None
     height: float | None = None
+    native_colors: Sequence[int] | None = None
 
     def build(self):
         spacing = self.theme.space_2 if self.spacing is None else self.spacing
@@ -81,6 +109,27 @@ class LazyRow(WidgetComponent):
             None, width=self.width, height=self.height, scroll_axis="horizontal",
             key=self.key, accessibility_role="list",
         )
+        if self.native_colors is not None:
+            if self.item_builder is not None or self.item_count is not None or self.items:
+                raise ValueError(
+                    "native_colors cannot be combined with items, item_count, or item_builder"
+                )
+            _validate_native_colors(self.native_colors)
+            _validate_lazy_source(
+                len(self.native_colors), lambda _index: None, self.item_extent, self.overscan
+            )
+            source = _native_box_source([int(color) for color in self.native_colors])
+            if source is None:
+                raise RuntimeError(
+                    "native_colors requires the optional Rust layout extension"
+                )
+            viewport._lazy_collection = (
+                len(self.native_colors), None, float(self.item_extent), spacing, "horizontal",
+                self.overscan,
+            )
+            viewport._native_lazy_boxes = source
+            viewport.accessibility_label = "Horizontal list"
+            return self.apply_modifier(viewport)
         if self.item_builder is not None:
             _validate_lazy_source(self.item_count, self.item_builder, self.item_extent, self.overscan)
             viewport._lazy_collection = (
@@ -113,6 +162,16 @@ def _validate_lazy_source(item_count, item_builder, item_extent, overscan):
         raise ValueError("item_extent must be a positive number")
     if isinstance(overscan, bool) or not isinstance(overscan, int) or overscan < 0:
         raise ValueError("overscan must be a non-negative integer")
+
+
+def _validate_native_colors(colors):
+    if isinstance(colors, (str, bytes)) or not isinstance(colors, Sequence):
+        raise TypeError("native_colors must be a sequence of ARGB integers")
+    for color in colors:
+        if isinstance(color, bool) or not isinstance(color, int):
+            raise TypeError("native_colors entries must be ARGB integers")
+        if not 0 <= color <= 0xFFFFFFFF:
+            raise ValueError("native_colors entries must be between 0 and 0xFFFFFFFF")
 
 
 def _validate_spacing(spacing):
