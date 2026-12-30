@@ -193,7 +193,9 @@ impl NativeSDL3Presenter {
     fn close(&mut self) {
         self.destroy_current_texture();
         if let Some(destroy_renderer) = self.destroy_renderer.take() {
-            unsafe { destroy_renderer(self.renderer) };
+            if !self.renderer.is_null() {
+                unsafe { destroy_renderer(self.renderer) };
+            }
             self.renderer = std::ptr::null_mut();
             self.owns_renderer = false;
         }
@@ -226,6 +228,9 @@ impl NativeSDL3Presenter {
         letterbox_color: (u8, u8, u8, u8),
         preserve_aspect: bool,
     ) -> PyResult<()> {
+        if self.renderer.is_null() {
+            return Err(PyRuntimeError::new_err("SDL renderer has been closed"));
+        }
         if width <= 0 || height <= 0 || row_bytes < 0 {
             return Err(PyValueError::new_err(
                 "frame dimensions and row stride must be positive",
@@ -351,6 +356,9 @@ impl NativeSDL3Presenter {
         Ok(())
     }
     fn ensure_texture(&mut self, width: i32, height: i32) -> PyResult<()> {
+        if self.renderer.is_null() {
+            return Err(PyRuntimeError::new_err("SDL renderer has been closed"));
+        }
         if !self.texture.is_null() && self.texture_size == Some((width, height)) {
             return Ok(());
         }
@@ -382,6 +390,12 @@ impl NativeSDL3Presenter {
 
     fn sdl_error(&self, operation: &str) -> PyErr {
         sdl_error(self.get_error, operation)
+    }
+}
+
+impl Drop for NativeSDL3Presenter {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

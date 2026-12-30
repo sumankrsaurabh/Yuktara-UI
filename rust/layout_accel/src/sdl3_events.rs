@@ -107,19 +107,19 @@ impl NativeSDL3EventPump {
         Ok(())
     }
 
-    fn wait(&self, timeout_ms: i32) -> PyResult<bool> {
+    fn wait(&self, py: Python<'_>, timeout_ms: i32) -> PyResult<bool> {
         let wait = self
             .wait_event_timeout
             .ok_or_else(|| PyRuntimeError::new_err("SDL_WaitEventTimeout is not configured"))?;
         if timeout_ms < 0 {
             return Err(PyValueError::new_err("timeout_ms cannot be negative"));
         }
-        Ok(unsafe { wait(std::ptr::null_mut(), timeout_ms) })
+        Ok(py.detach(|| unsafe { wait(std::ptr::null_mut(), timeout_ms) }))
     }
 
-    fn delay_precise(&self, nanoseconds: u64) -> bool {
+    fn delay_precise(&self, py: Python<'_>, nanoseconds: u64) -> bool {
         if let Some(delay_precise) = self.delay_precise {
-            unsafe { delay_precise(nanoseconds) };
+            py.detach(|| unsafe { delay_precise(nanoseconds) });
             true
         } else {
             false

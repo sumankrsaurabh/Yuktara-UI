@@ -163,7 +163,14 @@ def _button(on_click, text, *, background, foreground, theme, modifier, enabled,
     node.min_height = theme.minimum_touch_target
     if content_padding is not None and not isinstance(content_padding, PaddingValues):
         raise TypeError("content_padding requires PaddingValues with dp() dimensions")
-    node.padding = content_padding.to_insets() if content_padding is not None else Insets.symmetric(horizontal=18, vertical=8)
+    if content_padding is None:
+        # Centering the label in the touch target adds space above and below it.
+        vertical = max(theme.space_2, (node.min_height - theme.type_body_small_line_height) / 2)
+        node.padding = Insets.symmetric(horizontal=max(theme.space_4, 2 * vertical), vertical=theme.space_2)
+    else:
+        pad = content_padding.to_insets()
+        minimum = 2 * max(pad.top, pad.bottom)
+        node.padding = Insets(pad.top, max(pad.right, minimum), pad.bottom, max(pad.left, minimum))
     node.background = bg
     shape = shape or Shape(dp(theme.radius_pill))
     node.radius, node.corner_radii = shape.radius, shape.corner_radii
@@ -385,7 +392,7 @@ def ExtendedFloatingActionButton(
 ) -> LayoutNode:
     return Button(on_click, text, modifier=modifier, enabled=enabled, shape=shape,
                   colors=ButtonColors(container_color, content_color), elevation=elevation,
-                  content_padding=PaddingValues.symmetric(horizontal=dp(20), vertical=dp(16)),
+                  content_padding=PaddingValues.symmetric(horizontal=dp(32), vertical=dp(16)),
                   content=content, key=key, theme=theme)
 
 

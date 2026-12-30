@@ -17,19 +17,20 @@ def _color(value):
 
 
 @lru_cache(maxsize=16)
-def _typeface(weight, italic):
+def _typeface(family, weight, italic):
     from android.graphics import Typeface
     name = {"bold": "Bold", "semibold": "SemiBold", "medium": "Medium"}.get(weight, "Regular")
     if italic:
         name = "Italic" if name == "Regular" else name + "Italic"
-    return Typeface.createFromFile(str(files("assets").joinpath("fonts", f"SourceSans3-{name}.ttf")))
+    prefix = "Inter" if family == "Inter" and not italic else "SourceSans3"
+    return Typeface.createFromFile(str(files("assets").joinpath("fonts", f"{prefix}-{name}.ttf")))
 
 
 @lru_cache(maxsize=128)
 def _font_paint(config):
     from android.graphics import Paint
     paint = Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG)
-    paint.setTypeface(_typeface(config.weight, config.italic))
+    paint.setTypeface(_typeface(config.family, config.weight, config.italic))
     paint.setTextSize(float(config.size))
     return paint
 

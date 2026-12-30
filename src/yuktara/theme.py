@@ -5,6 +5,12 @@ from importlib import import_module
 from typing import Any
 
 _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
+    "LIGHT_COLORS": ("themes.project", "LIGHT_COLORS"),
+    "DARK_COLORS": ("themes.project", "DARK_COLORS"),
+    "TYPOGRAPHY": ("themes.project", "TYPOGRAPHY"),
+    "SHAPES": ("themes.project", "SHAPES"),
+    "FONT_FAMILY": ("themes.project", "FONT_FAMILY"),
+    "ProjectColors": ("themes.project", "ProjectColors"),
     "Dp": ("core.units", "Dp"),
     "Duration": ("core.units", "Duration"),
     "FontConfig": ("core.typography", "FontConfig"),

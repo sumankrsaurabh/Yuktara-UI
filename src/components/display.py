@@ -39,7 +39,7 @@ _TEXT_ROLE_ATTRS = {
     "label-large": "type_label_large",
     "label-medium": "type_label_medium",
     "label-small": "type_label_small",
-    "overline": "type_label_small",
+    "overline": "type_overline",
 }
 _TEXT_LINE_HEIGHT_ATTRS = {
     "display": "type_display_line_height",
@@ -63,11 +63,11 @@ _TEXT_LINE_HEIGHT_ATTRS = {
     "body-medium": "type_body_line_height",
     "body-small": "type_body_small_line_height",
     "caption": "type_caption_line_height",
-    "label": "type_caption_line_height",
-    "label-large": "type_caption_line_height",
+    "label": "type_body_small_line_height",
+    "label-large": "type_body_small_line_height",
     "label-medium": "type_caption_line_height",
     "label-small": "type_caption_line_height",
-    "overline": "type_caption_line_height",
+    "overline": "type_overline_line_height",
 }
 _HEADING_ROLES = frozenset({
     "display", "display-large", "display-medium", "display-small",
@@ -139,6 +139,10 @@ class Text(WidgetComponent):
         )
         lh_attr = _TEXT_LINE_HEIGHT_ATTRS.get(role)
         default_lh = getattr(t, lh_attr) if lh_attr is not None else round(size * 1.45)
+        if self.size is not None and self.line_height is None and lh_attr:
+            # Keep the role's proportions when a user overrides only its size.
+            base_size = getattr(t, size_attr) if size_attr else t.type_body_medium
+            default_lh = round(default_lh * size / base_size)
         line_height = max(size, self.line_height or default_lh)
         spacing = (
             self.letter_spacing

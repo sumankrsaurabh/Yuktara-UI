@@ -1,8 +1,9 @@
 # Bundled fonts
 
-Source Sans 3 is the sole font family used throughout the framework. It is the
-current version of the Source Sans family, following Source Sans Pro. Bundled
-static faces include regular, medium, semibold, bold, and matching italics.
+Inter is the default family. Its regular, medium, semibold and bold faces
+are Copyright 2016 The Inter Project Authors, under the SIL Open Font License
+1.1 in OFL.txt. Source Sans 3 supplies matching italic weights and fallback
+glyphs. Change FONT_FAMILY in src/themes/project.py to switch families.
 
 Source Sans 3 is Copyright 2010-2020 Adobe and distributed under the SIL Open
 Font License, Version 1.1. See `OFL.txt` and preserve the license when

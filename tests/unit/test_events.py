@@ -2,7 +2,7 @@ from core.accessibility import build_accessibility_tree
 from integrations.dispatcher import InputDispatcher, SDLK_RETURN, SDLK_TAB
 from integrations.events import EventType, InputEvent, KeyEvent, PointerEvent
 from layout import LayoutEngine, LayoutNode, Rect
-from component.text_input import TextField
+from components.text_input import TextField
 
 
 def _key(keycode, modifiers=0):

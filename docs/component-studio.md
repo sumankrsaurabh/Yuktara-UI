@@ -1,9 +1,14 @@
 # Yuktara Component Studio
 
 Run `python examples/component_gallery.py` with the app dependencies installed.
-Click **Inspect** for a larger preview, editable properties, the constructor and
-a Python example. On smaller screens use **Browse** and the **Preview** and
-**Properties** tabs.
+Use **Grid view** to interact with live examples or **List view** to scan names
+and categories. Select a component name to open its preview, properties, API and
+Python example. Select the star to pin it to Favorites. The arrows above and
+below the results switch pages.
+
+On smaller screens, the menu opens navigation and search. Switch between
+**Preview** and **Properties** while editing. Replay rebuilds the current
+example with its edits. Reset restores the original settings.
 
 Search by name or property such as `loading` or `visible_columns`.
 Ctrl+Left and Ctrl+Right navigate results. Ctrl+K opens commands.
@@ -32,3 +37,15 @@ workspace. Property edits last for the current session.
 
 Preview availability describes what Studio can demonstrate. It does not certify
 native platform behavior or feature completeness.
+
+## Project theme
+
+Edit [src/themes/project.py](../src/themes/project.py) and restart the gallery.
+Choose the primary family with `FONT_FAMILY`. The bundled choices are `Inter`
+and `Source Sans 3`. Set `LIGHT_COLORS` and `DARK_COLORS` with packed ARGB
+colors. Each `TYPOGRAPHY` entry pairs a size with a line height, such as
+`("16sp", "24sp")` for body text. Set `SHAPES` with corner radii like `"24dp"`.
+
+The defaults apply to `NativeTheme.light()`, `NativeTheme.dark()` and system
+appearance. For a local variation, pass `theme.with_overrides(primary=0xFF075FCB)`
+to a component. To use the original palette, use `NativeTheme.for_palette("indigo")`.

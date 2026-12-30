@@ -4,10 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .units import SpValue, require_sp, sp
+from themes.project import FONT_FAMILY as DEFAULT_FONT_FAMILY, TYPOGRAPHY
+from .units import SpValue, require_sp
 
-DEFAULT_FONT_FAMILY = "Source Sans 3"
 FALLBACK_FONT_FAMILIES: tuple[str, ...] = (
+    "Source Sans 3",
     "Segoe UI Emoji",
     "Segoe UI Symbol",
     "Noto Color Emoji",
@@ -73,7 +74,7 @@ class FontConfig:
         self,
         family: str = DEFAULT_FONT_FAMILY,
         fallback_families: tuple[str, ...] = FALLBACK_FONT_FAMILIES,
-        size: SpValue = sp(14),
+        size: SpValue = TYPOGRAPHY["body-sm"][0],
         weight: str = "normal",
         italic: bool = False,
         font_path: str | None = None,

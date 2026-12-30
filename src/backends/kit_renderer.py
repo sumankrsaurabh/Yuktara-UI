@@ -63,7 +63,10 @@ class KitRenderer:
     def font(self, config):
         weight = {"normal": "Regular", "medium": "Medium", "semibold": "SemiBold",
                   "bold": "Bold"}[config.weight]
-        path = config.font_path or f"assets/fonts/SourceSans3-{weight}.ttf"
+        prefix = "Inter" if config.family == "Inter" and not config.italic else "SourceSans3"
+        if config.italic:
+            weight = "Italic" if weight == "Regular" else weight + "Italic"
+        path = config.font_path or f"assets/fonts/{prefix}-{weight}.ttf"
         if path not in self.faces:
             data = self.js(memoryview(Path(path).read_bytes()))
             self.faces[path] = self.kit.Typeface.MakeFreeTypeFaceFromData(data)

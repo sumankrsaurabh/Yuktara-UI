@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from backends.rust_renderer import RustSkiaRenderer
-from core.typography import FontConfig
+from core.typography import DEFAULT_FONT_FAMILY, FontConfig
 from layout import LayoutNode, Rect
 from rendering import LayoutTreePainter
 from text.measure import TextCluster, TextLayout, TextLine
@@ -46,7 +46,7 @@ def test_renderer_batches_positioned_clusters_per_font():
         0xFF000000,
         14.0,
         None,
-        "Source Sans 3",
+        DEFAULT_FONT_FAMILY,
         0,
         False,
     )
@@ -81,8 +81,8 @@ def test_renderer_falls_back_when_native_cluster_method_is_unavailable():
     )
 
     assert renderer._surface.calls == [
-        ("Y", 2.0, 18.0, 0xFF000000, 14.0, None, "Source Sans 3", 0, False),
-        ("u", 9.5, 18.0, 0xFF000000, 14.0, None, "Source Sans 3", 0, False),
+        ("Y", 2.0, 18.0, 0xFF000000, 14.0, None, DEFAULT_FONT_FAMILY, 0, False),
+        ("u", 9.5, 18.0, 0xFF000000, 14.0, None, DEFAULT_FONT_FAMILY, 0, False),
     ]
 
 

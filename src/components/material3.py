@@ -72,7 +72,7 @@ class SegmentedButton(WidgetComponent):
                 label,
                 weight=1 if self.expand else 0,
                 min_height=40,
-                padding=Insets.symmetric(horizontal=theme.space_3, vertical=theme.space_2),
+                padding=Insets.symmetric(horizontal=max(theme.space_4, 2 * theme.space_2), vertical=theme.space_2),
                 background=theme.primary_soft if is_selected else None,
                 border_color=theme.primary if is_selected else None,
                 border_width=1 if is_selected else 0,

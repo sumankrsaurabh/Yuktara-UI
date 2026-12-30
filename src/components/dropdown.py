@@ -64,7 +64,7 @@ class Dropdown(WidgetComponent):
         children.append(value_label)
 
         chevron = LayoutNode.box(
-            width=26, height=26, radius=Shapes.circle.radius,
+            width=28, height=28, radius=Shapes.circle.radius,
             background=t.disabled_surface if self.disabled else t.surface_container,
             accessibility_hidden=True,
         )
@@ -82,7 +82,7 @@ class Dropdown(WidgetComponent):
         trigger = _row(
             *children,
             spacing=t.space_2,
-            padding=Insets(left=t.space_4, right=t.space_2, top=6, bottom=6),
+            padding=Insets(left=t.space_4, right=t.space_2, top=t.space_2, bottom=t.space_2),
             width=self.width,
             min_height=max(44, t.minimum_touch_target),
             background=t.disabled_surface if self.disabled else t.surface,
@@ -97,8 +97,6 @@ class Dropdown(WidgetComponent):
             accessibility_invalid=is_error,
             accessibility_disabled=self.disabled,
         )
-        if not self.disabled:
-            trigger.shadow_elevation = 1
 
         self._trigger = trigger
         self._value_label = value_label
@@ -128,12 +126,12 @@ class Dropdown(WidgetComponent):
                 if callable(orig_enter):
                     orig_enter(e)
                 if not is_error:
-                    _animate_node_border(trigger, t.outline, 0.12)
+                    _animate_node_border(trigger, t.outline)
 
             def _leave(e=None):
                 if callable(orig_leave):
                     orig_leave(e)
-                _animate_node_border(trigger, border_c, 0.14)
+                _animate_node_border(trigger, border_c)
 
             trigger.on_pointer_enter = _enter
             trigger.on_pointer_leave = _leave
@@ -175,7 +173,7 @@ class Dropdown(WidgetComponent):
                 lbl_items.append(
                     _text_node(f"({self.optional_text})", color=t.muted, size=t.type_label_medium, font=t.font, wrap=False)
                 )
-            wrapper_children.append(lbl_items[0] if len(lbl_items) == 1 else _row(*lbl_items, spacing=4))
+            wrapper_children.append(lbl_items[0] if len(lbl_items) == 1 else _row(*lbl_items, spacing=t.space_1))
         wrapper_children.append(trigger)
         if self.error or self.helper_text:
             msg = self.error or self.helper_text
@@ -351,8 +349,8 @@ class MenuItem(WidgetComponent):
         node = _row(
             *children,
             spacing=t.space_2,
-            padding=Insets(left=t.space_4, right=t.space_3, top=6, bottom=6),
-            min_height=38,
+            padding=Insets(left=t.space_4, right=t.space_3, top=t.space_2, bottom=t.space_2),
+            min_height=40,
             background=t.primary_soft if self.selected else None,
             radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             key=self.key,

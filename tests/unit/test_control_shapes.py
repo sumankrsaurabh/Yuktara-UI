@@ -115,3 +115,17 @@ def test_path_geometry_and_hit_testing():
 def test_invalid_geometry(factory):
     with pytest.raises(ValueError):
         factory()
+
+
+def test_rounder_shared_corner_scale_and_explicit_overrides():
+    from yuktara.theme import NativeTheme
+
+    for theme in (NativeTheme.light(), NativeTheme.dark()):
+        assert theme.radius_small == Shapes.small.radius == theme.rules.radius_sm == 16
+        assert theme.radius_medium == Shapes.medium.radius == theme.rules.radius_md == 20
+        assert theme.radius_large == Shapes.large.radius == theme.rules.radius_lg == 24
+        assert theme.radius_extra_large == Shapes.extra_large.radius == theme.rules.radius_xl == 36
+        assert ui.Card(ui.Text("Card"), theme=theme).radius == 24
+        assert ui.TextField(theme=theme)._input_node.radius == 24
+        assert ui.Surface(ui.Text("Flat"), shape=Shapes.rectangle, theme=theme).radius == 0
+        assert ui.Button(lambda: None, "Save", theme=theme).radius == Shapes.pill.radius

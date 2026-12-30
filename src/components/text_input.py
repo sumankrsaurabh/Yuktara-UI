@@ -134,6 +134,7 @@ class TextField(WidgetComponent):
             font_size=t.type_body_medium,
             font_weight="normal",
             text_letter_spacing=self.letter_spacing,
+            text_line_height=t.type_body_line_height,
             text_vertical_align="center",
             text_wrap=self.multiline,
             text_clip=True,
@@ -232,8 +233,8 @@ class TextField(WidgetComponent):
             spacing=t.space_2,
             padding=Insets.symmetric(horizontal=t.space_4, vertical=t.space_2),
             width=self.width,
-            height=48,
-            min_height=48,
+            height=max(t.minimum_touch_target, t.type_body_line_height + 2 * t.space_2),
+            min_height=t.minimum_touch_target,
             background=background,
             radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             border_color=border_color,
@@ -262,7 +263,7 @@ class TextField(WidgetComponent):
                 label_node.text_color = t.primary
             if not self.disabled and not self.read_only:
                 input_node.background = t.surface_container
-            _animate_node_border(input_node, t.danger if is_error else (t.success if is_success else t.focus), 0.12)
+            _animate_node_border(input_node, t.danger if is_error else (t.success if is_success else t.focus))
             input_node.border_width = 2.0
 
         def blur(_event=None):
@@ -270,18 +271,18 @@ class TextField(WidgetComponent):
             if label_node is not None:
                 label_node.text_color = t.disabled_text if self.disabled else t.foreground
             input_node.background = background
-            _animate_node_border(input_node, border_color, 0.14)
+            _animate_node_border(input_node, border_color)
             input_node.border_width = border_width
 
         def hover_enter(_event=None):
             if self.disabled or focused_state[0] or is_error or is_success:
                 return
-            _animate_node_border(input_node, t.outline, 0.12)
+            _animate_node_border(input_node, t.outline)
 
         def hover_leave(_event=None):
             if self.disabled or focused_state[0]:
                 return
-            _animate_node_border(input_node, border_color, 0.14)
+            _animate_node_border(input_node, border_color)
 
         input_node.on_focus = focus
         input_node.on_blur = blur
@@ -318,7 +319,7 @@ class TextField(WidgetComponent):
                     )
                 label_content = (
                     label_row_items[0] if len(label_row_items) == 1
-                    else _row(*label_row_items, spacing=4)
+                    else _row(*label_row_items, spacing=t.space_1)
                 )
                 label_backing = LayoutNode.box(
                     label_content,

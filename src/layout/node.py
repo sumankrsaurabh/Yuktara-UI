@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Optional
 
-from core.shapes import Shape
+from core.shapes import Shape, Shapes
 from core.typography import DEFAULT_FONT_FAMILY
 from core.units import Dp, Duration, Percent, TextUnit
 from themes._generated_design_tokens import (
@@ -13,7 +13,6 @@ from themes._generated_design_tokens import (
     TOKEN_COLOR_LIGHT_FOREGROUND,
     TOKEN_COLOR_LIGHT_PRIMARY,
     TOKEN_COLOR_LIGHT_SELECTION,
-    TOKEN_SHAPE_MD,
 )
 from .geometry import Alignment, Insets, MainAxisAlignment, Rect, Size
 
@@ -216,7 +215,7 @@ class LayoutNode:
     bottom: Optional[float | str] = None
     intrinsic_size: Size = _ZERO_SIZE
     background: Optional[object] = None
-    radius: float = TOKEN_SHAPE_MD
+    radius: float = Shapes.medium.radius
     corner_radii: tuple[float, float, float, float] | None = None
     outline: Shape | None = field(default=None, kw_only=True)
     opacity: float = 1.0

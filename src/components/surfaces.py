@@ -11,6 +11,7 @@ from core.design_rules import inner_radius
 from core.shapes import Shape, resolve_shape
 from layout import Alignment, Insets, LayoutNode
 from ._base import (
+    _PRESS,
     WidgetComponent,
     _animate_node_bg,
     _animate_node_border,
@@ -102,7 +103,7 @@ class Card(Surface):
             background=bg,
             radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             border_color=border_c,
-            border_width=1,
+            border_width=1 if self.outlined or self.glass else 0,
             key=self.key,
         )
         node.shadow_elevation = 0 if self.disabled else self.elevation
@@ -147,17 +148,17 @@ class Card(Surface):
                 node.on_pointer_down = None
             else:
                 node.on_pointer_enter = lambda _e=None: (
-                    _animate_node_border(node, hover_border, 0.14),
-                    _animate_node_bg(node, hover_bg, 0.15),
+                    _animate_node_border(node, hover_border),
+                    _animate_node_bg(node, hover_bg),
                     setattr(node, "shadow_elevation", min(5, resting_elev + 1)),
                 )
                 node.on_pointer_leave = lambda _e=None: (
-                    _animate_node_border(node, resting_border, 0.16),
-                    _animate_node_bg(node, resting_bg, 0.16),
+                    _animate_node_border(node, resting_border),
+                    _animate_node_bg(node, resting_bg),
                     setattr(node, "shadow_elevation", resting_elev),
                 )
                 node.on_pointer_down = lambda _e=None: (
-                    _animate_node_bg(node, pressed_bg, 0.10),
+                    _animate_node_bg(node, pressed_bg, _PRESS),
                     setattr(node, "shadow_elevation", max(0, resting_elev - 1)),
                 )
 
@@ -168,7 +169,7 @@ class Card(Surface):
                         or getattr(pointer, "source", "mouse") == "touch"
                     )
                     _animate_node_bg(
-                        node, resting_bg if is_touch else hover_bg, 0.15,
+                        node, resting_bg if is_touch else hover_bg,
                     )
                     node.shadow_elevation = (
                         resting_elev if is_touch
@@ -275,6 +276,7 @@ class ElevatedCard(Card):
 
 @dataclass(kw_only=True)
 class OutlinedCard(Card):
+    outlined: bool = True
     elevation: int = 0
 
 
@@ -300,17 +302,15 @@ class GroupBox(WidgetComponent):
         box = LayoutNode.column(
             *body_items,
             spacing=t.space_2,
-            padding=Insets.all(t.space_3),
-            background=t.surface_container_low,
-            border_color=t.outline_variant,
-            border_width=1,
+            padding=Insets.all(t.space_4),
+            background=t.surface_container,
             radius=t.radius_large,
         )
         items = [Text(self.title, role="overline", color=t.muted, weight="semibold", theme=t).build(), box]
         if self.footer:
             items.append(Text(self.footer, role="caption", color=t.muted, theme=t).build())
         return (
-            LayoutNode.column(*items, spacing=t.space_1 + 2, key=self.key, accessibility_role="group", accessibility_label=self.title)
+            LayoutNode.column(*items, spacing=t.space_2, key=self.key, accessibility_role="group", accessibility_label=self.title)
         )
 
 

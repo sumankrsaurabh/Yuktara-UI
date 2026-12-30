@@ -1707,7 +1707,12 @@ class SDL3Window:
             height,
         )
 
-    def present(self, frame: PixelFrame | None) -> None:
+    def present(
+        self,
+        frame: PixelFrame | None,
+        *,
+        dirty_rects: list[tuple[int, int, int, int]] | tuple[tuple[int, int, int, int], ...] | None = None,
+    ) -> None:
         self._assert_open()
         if self.gpu_backend == "opengl":
             if frame is not None:
@@ -1723,14 +1728,26 @@ class SDL3Window:
             self._native_presenter_attempted = True
         if self._native_presenter is not None:
             try:
-                self._native_presenter.present(
-                    frame.width,
-                    frame.height,
-                    frame.pixels,
-                    int(frame.row_bytes),
-                    self.letterbox_color,
-                    self.preserve_aspect,
-                )
+                present_damage = getattr(self._native_presenter, "present_damage", None)
+                if dirty_rects and callable(present_damage):
+                    present_damage(
+                        frame.width,
+                        frame.height,
+                        frame.pixels,
+                        int(frame.row_bytes),
+                        list(dirty_rects),
+                        self.letterbox_color,
+                        self.preserve_aspect,
+                    )
+                else:
+                    self._native_presenter.present(
+                        frame.width,
+                        frame.height,
+                        frame.pixels,
+                        int(frame.row_bytes),
+                        self.letterbox_color,
+                        self.preserve_aspect,
+                    )
             except RuntimeError as exc:
                 raise SDL3Error(str(exc)) from exc
             self._texture_size = self._native_presenter.texture_size

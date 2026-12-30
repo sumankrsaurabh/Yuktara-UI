@@ -114,7 +114,7 @@ class Tabs(WidgetComponent):
             sel = idx == index
             node.accessibility_selected = sel
             if is_pill:
-                _animate_node_bg(node, t.primary if sel else None, 0.14)
+                _animate_node_bg(node, t.primary if sel else None)
             lbl = getattr(node, "_label_node", None)
             if lbl is not None:
                 lbl.text_color = (t.on_primary if is_pill else t.primary) if sel else t.muted

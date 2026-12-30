@@ -5,16 +5,17 @@ from dataclasses import dataclass, replace
 from math import isfinite
 from typing import Any
 
-from core.design_rules import LayoutRules
+from core.design_rules import DEFAULT_LAYOUT_RULES, LayoutRules
 from core.units import SpValue, require_sp, sp
 from themes import _generated_design_tokens as tokens
-from themes.colors import DARK as BRAND_DARK, LIGHT as BRAND_LIGHT, with_alpha
+from themes.colors import with_alpha
+from themes.project import DARK_COLORS as BRAND_DARK, LIGHT_COLORS as BRAND_LIGHT, TYPE_ROLES
 from .typography import FontConfig
 
 MAX_THEME_NAME_LENGTH = 128
 
 _DEFAULT_FONT = FontConfig()
-_DEFAULT_RULES = LayoutRules()
+_DEFAULT_RULES = DEFAULT_LAYOUT_RULES
 
 _COLOR_FIELDS = frozenset({
     "background",
@@ -80,6 +81,7 @@ _POSITIVE_FIELDS = frozenset({
     "type_h2_line_height", "type_h3_line_height", "type_h4_line_height",
     "type_body_large_line_height", "type_body_line_height",
     "type_body_small_line_height", "type_caption_line_height",
+    "type_overline", "type_overline_line_height",
     "type_display_large", "type_display_medium",
     "type_headline_large", "type_headline_medium",
     "type_title_large", "type_title_medium",
@@ -92,11 +94,9 @@ _POSITIVE_FIELDS = frozenset({
 class NativeTheme:
     """Immutable semantic tokens shared by every native component.
 
-    The visual direction favors quiet neutral surfaces, crisp indigo actions
-    and generous geometry. Colors are ARGB integers.
-    Source Sans 3 is the sole typeface family; FontConfig controls its style.
+    Project colors, typography and shapes are defined in themes.project.
     """
-    name: str = "yuktara-indigo-light"
+    name: str = "yuktara-project-light"
 
     # Semantic color roles — light appearance
     background: int = tokens.TOKEN_COLOR_LIGHT_BACKGROUND
@@ -104,11 +104,11 @@ class NativeTheme:
     surface_variant: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_VARIANT
     foreground: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
     muted: int = tokens.TOKEN_COLOR_LIGHT_MUTED
-    selection: int = with_alpha(BRAND_LIGHT.accent, 0.20)
+    selection: int = with_alpha(BRAND_LIGHT.primary, 0.20)
     border: int = tokens.TOKEN_COLOR_LIGHT_BORDER
-    primary: int = BRAND_LIGHT.accent
-    primary_soft: int = BRAND_LIGHT.accent_soft
-    on_primary: int = BRAND_LIGHT.text_on_accent
+    primary: int = BRAND_LIGHT.primary
+    primary_soft: int = BRAND_LIGHT.primary_soft
+    on_primary: int = BRAND_LIGHT.on_primary
     success: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS
     success_soft: int = tokens.TOKEN_COLOR_LIGHT_SUCCESS_SOFT
     on_success: int = tokens.TOKEN_COLOR_LIGHT_ON_SUCCESS
@@ -124,15 +124,15 @@ class NativeTheme:
     on_info: int = tokens.TOKEN_COLOR_LIGHT_ON_INFO
     disabled_surface: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_SURFACE
     disabled_text: int = tokens.TOKEN_COLOR_LIGHT_DISABLED_TEXT
-    focus: int = BRAND_LIGHT.focus_ring
+    focus: int = BRAND_LIGHT.primary
 
     # Extended semantic roles; names remain stable for API compatibility.
-    secondary: int = BRAND_LIGHT.accent_hover
-    on_secondary: int = tokens.TOKEN_COLOR_LIGHT_ON_SECONDARY
-    secondary_soft: int = BRAND_LIGHT.accent_soft
-    tertiary: int = BRAND_LIGHT.accent_pressed
-    on_tertiary: int = tokens.TOKEN_COLOR_LIGHT_ON_TERTIARY
-    tertiary_soft: int = BRAND_LIGHT.accent_soft
+    secondary: int = BRAND_LIGHT.secondary
+    on_secondary: int = BRAND_LIGHT.on_primary
+    secondary_soft: int = BRAND_LIGHT.primary_soft
+    tertiary: int = BRAND_LIGHT.tertiary
+    on_tertiary: int = BRAND_LIGHT.on_primary
+    tertiary_soft: int = BRAND_LIGHT.primary_soft
     on_background: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
     on_surface: int = tokens.TOKEN_COLOR_LIGHT_FOREGROUND
     surface_container_lowest: int = tokens.TOKEN_COLOR_LIGHT_SURFACE_CONTAINER_LOWEST
@@ -149,13 +149,13 @@ class NativeTheme:
     scrim: int = tokens.TOKEN_COLOR_LIGHT_SCRIM
 
     # Soft rounded-rectangle scale; pills remain for capsule controls.
-    radius_extra_small: float = tokens.TOKEN_SHAPE_XS
-    radius_small: float = tokens.TOKEN_SHAPE_SM
-    radius_medium: float = tokens.TOKEN_SHAPE_MD
-    radius_large: float = tokens.TOKEN_SHAPE_LG
-    radius_extra_large: float = tokens.TOKEN_SHAPE_XL
-    radius_2xl: float = tokens.TOKEN_SHAPE_XXL
-    radius_pill: float = tokens.TOKEN_SHAPE_FULL
+    radius_extra_small: float = _DEFAULT_RULES.radius_xs
+    radius_small: float = _DEFAULT_RULES.radius_sm
+    radius_medium: float = _DEFAULT_RULES.radius_md
+    radius_large: float = _DEFAULT_RULES.radius_lg
+    radius_extra_large: float = _DEFAULT_RULES.radius_xl
+    radius_2xl: float = _DEFAULT_RULES.radius_xxl
+    radius_pill: float = _DEFAULT_RULES.radius_full
 
     # 4-point spacing scale
     space_1: float = tokens.TOKEN_SPACING_1
@@ -177,28 +177,31 @@ class NativeTheme:
     icon_button_size_large: float = tokens.TOKEN_CONTROL_HEIGHT_LG
     minimum_touch_target: float = tokens.TOKEN_CONTROL_TARGET_TOUCH
 
-    # Typography roles, in logical pixels. Source Sans 3 is the implicit font.
-    type_display_large: float = tokens.TOKEN_TYPOGRAPHY_DISPLAY
-    type_display_medium: float = tokens.TOKEN_TYPOGRAPHY_H1
-    type_headline_large: float = tokens.TOKEN_TYPOGRAPHY_H1
-    type_headline_medium: float = tokens.TOKEN_TYPOGRAPHY_H2
-    type_title_large: float = tokens.TOKEN_TYPOGRAPHY_H3
-    type_title_medium: float = tokens.TOKEN_TYPOGRAPHY_H4
-    type_body_large: float = tokens.TOKEN_TYPOGRAPHY_BODY_LG
-    type_body_medium: float = tokens.TOKEN_TYPOGRAPHY_BODY
-    type_body_small: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM
-    type_label_large: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM
-    type_label_medium: float = tokens.TOKEN_TYPOGRAPHY_CAPTION
-    type_label_small: float = tokens.TOKEN_TYPOGRAPHY_CAPTION
-    type_display_line_height: float = tokens.TOKEN_TYPOGRAPHY_DISPLAY_LINE_HEIGHT
-    type_h1_line_height: float = tokens.TOKEN_TYPOGRAPHY_H1_LINE_HEIGHT
-    type_h2_line_height: float = tokens.TOKEN_TYPOGRAPHY_H2_LINE_HEIGHT
-    type_h3_line_height: float = tokens.TOKEN_TYPOGRAPHY_H3_LINE_HEIGHT
-    type_h4_line_height: float = tokens.TOKEN_TYPOGRAPHY_H4_LINE_HEIGHT
-    type_body_large_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_LG_LINE_HEIGHT
-    type_body_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_LINE_HEIGHT
-    type_body_small_line_height: float = tokens.TOKEN_TYPOGRAPHY_BODY_SM_LINE_HEIGHT
-    type_caption_line_height: float = tokens.TOKEN_TYPOGRAPHY_CAPTION_LINE_HEIGHT
+    # Typography roles, in logical pixels.
+    type_display_large: float = TYPE_ROLES["display"][0]
+    type_display_medium: float = TYPE_ROLES["h1"][0]
+    type_headline_large: float = TYPE_ROLES["h1"][0]
+    type_headline_medium: float = TYPE_ROLES["h2"][0]
+    type_title_large: float = TYPE_ROLES["h3"][0]
+    type_title_medium: float = TYPE_ROLES["h4"][0]
+    type_body_large: float = TYPE_ROLES["body-lg"][0]
+    type_body_medium: float = TYPE_ROLES["body"][0]
+    type_body_small: float = TYPE_ROLES["body-sm"][0]
+    type_label_large: float = TYPE_ROLES["body-sm"][0]
+    type_label_medium: float = TYPE_ROLES["caption"][0]
+    type_label_small: float = TYPE_ROLES["caption"][0]
+    type_display_line_height: float = TYPE_ROLES["display"][1]
+    type_h1_line_height: float = TYPE_ROLES["h1"][1]
+    type_h2_line_height: float = TYPE_ROLES["h2"][1]
+    type_h3_line_height: float = TYPE_ROLES["h3"][1]
+    type_h4_line_height: float = TYPE_ROLES["h4"][1]
+    type_body_large_line_height: float = TYPE_ROLES["body-lg"][1]
+    type_body_line_height: float = TYPE_ROLES["body"][1]
+    type_body_small_line_height: float = TYPE_ROLES["body-sm"][1]
+    type_caption_line_height: float = TYPE_ROLES["caption"][1]
+
+    type_overline: float = TYPE_ROLES["overline"][0]
+    type_overline_line_height: float = TYPE_ROLES["overline"][1]
 
     # Semantic elevation levels. Actual shadow compositor remains renderer work.
     elevation_0: float = tokens.TOKEN_ELEVATION_LEVEL_0
@@ -308,17 +311,17 @@ class NativeTheme:
     def dark(cls) -> "NativeTheme":
         """Return a purpose-designed dark palette, not an inverted light theme."""
         return cls(
-            name="yuktara-indigo-dark",
+            name="yuktara-project-dark",
             background=tokens.TOKEN_COLOR_DARK_BACKGROUND,
             surface=tokens.TOKEN_COLOR_DARK_SURFACE,
             surface_variant=tokens.TOKEN_COLOR_DARK_SURFACE_VARIANT,
             foreground=tokens.TOKEN_COLOR_DARK_FOREGROUND,
             muted=tokens.TOKEN_COLOR_DARK_MUTED,
-            selection=with_alpha(BRAND_DARK.accent, 0.25),
+            selection=with_alpha(BRAND_DARK.primary, 0.25),
             border=tokens.TOKEN_COLOR_DARK_BORDER,
-            primary=BRAND_DARK.accent,
-            primary_soft=BRAND_DARK.accent_soft,
-            on_primary=BRAND_DARK.text_on_accent,
+            primary=BRAND_DARK.primary,
+            primary_soft=BRAND_DARK.primary_soft,
+            on_primary=BRAND_DARK.on_primary,
             success=tokens.TOKEN_COLOR_DARK_SUCCESS,
             success_soft=tokens.TOKEN_COLOR_DARK_SUCCESS_SOFT,
             on_success=tokens.TOKEN_COLOR_DARK_ON_SUCCESS,
@@ -334,13 +337,13 @@ class NativeTheme:
             on_info=tokens.TOKEN_COLOR_DARK_ON_INFO,
             disabled_surface=tokens.TOKEN_COLOR_DARK_DISABLED_SURFACE,
             disabled_text=tokens.TOKEN_COLOR_DARK_DISABLED_TEXT,
-            focus=BRAND_DARK.focus_ring,
-            secondary=BRAND_DARK.accent_hover,
-            on_secondary=BRAND_DARK.text_on_accent,
-            secondary_soft=BRAND_DARK.accent_soft,
-            tertiary=BRAND_DARK.accent_pressed,
-            on_tertiary=BRAND_DARK.text_on_accent,
-            tertiary_soft=BRAND_DARK.accent_soft,
+            focus=BRAND_DARK.primary,
+            secondary=BRAND_DARK.secondary,
+            on_secondary=BRAND_DARK.on_primary,
+            secondary_soft=BRAND_DARK.primary_soft,
+            tertiary=BRAND_DARK.tertiary,
+            on_tertiary=BRAND_DARK.on_primary,
+            tertiary_soft=BRAND_DARK.primary_soft,
             on_background=tokens.TOKEN_COLOR_DARK_FOREGROUND,
             on_surface=tokens.TOKEN_COLOR_DARK_FOREGROUND,
             surface_container_lowest=tokens.TOKEN_COLOR_DARK_SURFACE_CONTAINER_LOWEST,
@@ -366,8 +369,8 @@ class NativeTheme:
         return ColorTheme.for_scheme(cast(Any, scheme)).to_native_theme()
 
     @classmethod
-    def for_palette(cls, palette: str = "indigo", scheme: str = "light") -> "NativeTheme":
-        """Build a native theme from the indigo, teal or blue brand palette."""
+    def for_palette(cls, palette: str = "project", scheme: str = "light") -> "NativeTheme":
+        """Build a native theme from the project or a named brand palette."""
         from typing import cast
         from core.colors import ColorTheme
 
@@ -405,8 +408,6 @@ class NativeTheme:
     @classmethod
     def type_role(cls, role: str) -> tuple[float, float]:
         """Return a typography role's size and line-height pair."""
-        from core.design_rules import TYPE_ROLES
-
         try:
             return TYPE_ROLES[role]
         except KeyError:

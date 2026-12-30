@@ -1,7 +1,7 @@
 """Deterministic UI design rules: 4px spatial grid, golden-ratio proportions,
 modular scales, ergonomic hit targets, and responsive layout invariants.
 
-Values come from ``themes._generated_design_tokens`` wherever a token exists.
+Typography and corner radii come from ``themes.project``. Other metrics use generated tokens.
 Layout-only constants that have no token (pane widths, app bar heights, prose
 measures) live here and stay on the 4px grid.
 """
@@ -13,24 +13,11 @@ from types import MappingProxyType
 from typing import Mapping
 
 from themes import _generated_design_tokens as tokens
+from themes.project import RADII, TYPE_ROLES
 
 PHI: float = 1.618033988749895
 INV_PHI: float = 1.0 / PHI                 # ~0.6180 (major section)
 INV_PHI_COMPLEMENT: float = 1.0 - INV_PHI  # ~0.3820 (minor section)
-
-# Type roles: name -> (font_size, line_height), straight from the tokens.
-TYPE_ROLES: Mapping[str, tuple[float, float]] = MappingProxyType({
-    "display": (tokens.TOKEN_TYPOGRAPHY_DISPLAY, tokens.TOKEN_TYPOGRAPHY_DISPLAY_LINE_HEIGHT),
-    "h1": (tokens.TOKEN_TYPOGRAPHY_H1, tokens.TOKEN_TYPOGRAPHY_H1_LINE_HEIGHT),
-    "h2": (tokens.TOKEN_TYPOGRAPHY_H2, tokens.TOKEN_TYPOGRAPHY_H2_LINE_HEIGHT),
-    "h3": (tokens.TOKEN_TYPOGRAPHY_H3, tokens.TOKEN_TYPOGRAPHY_H3_LINE_HEIGHT),
-    "h4": (tokens.TOKEN_TYPOGRAPHY_H4, tokens.TOKEN_TYPOGRAPHY_H4_LINE_HEIGHT),
-    "body-lg": (tokens.TOKEN_TYPOGRAPHY_BODY_LG, tokens.TOKEN_TYPOGRAPHY_BODY_LG_LINE_HEIGHT),
-    "body": (tokens.TOKEN_TYPOGRAPHY_BODY, tokens.TOKEN_TYPOGRAPHY_BODY_LINE_HEIGHT),
-    "body-sm": (tokens.TOKEN_TYPOGRAPHY_BODY_SM, tokens.TOKEN_TYPOGRAPHY_BODY_SM_LINE_HEIGHT),
-    "caption": (tokens.TOKEN_TYPOGRAPHY_CAPTION, tokens.TOKEN_TYPOGRAPHY_CAPTION_LINE_HEIGHT),
-    "overline": (tokens.TOKEN_TYPOGRAPHY_OVERLINE, tokens.TOKEN_TYPOGRAPHY_OVERLINE_LINE_HEIGHT),
-})
 
 _DENSITY_FACTORS: Mapping[str, float] = MappingProxyType({
     "compact": 0.75,
@@ -169,15 +156,15 @@ class LayoutRules:
     icon_xl: float = tokens.TOKEN_ICON_XL
 
     # Continuous shape scale.
-    radius_xs: float = tokens.TOKEN_SHAPE_XS
-    radius_sm: float = tokens.TOKEN_SHAPE_SM
-    radius_md: float = tokens.TOKEN_SHAPE_MD
-    radius_lg: float = tokens.TOKEN_SHAPE_LG
-    radius_lg_plus: float = tokens.TOKEN_SHAPE_LG_PLUS
-    radius_xl: float = tokens.TOKEN_SHAPE_XL
-    radius_xl_plus: float = tokens.TOKEN_SHAPE_XL_PLUS
-    radius_xxl: float = tokens.TOKEN_SHAPE_XXL
-    radius_full: float = tokens.TOKEN_SHAPE_FULL
+    radius_xs: float = RADII["xs"]
+    radius_sm: float = RADII["sm"]
+    radius_md: float = RADII["md"]
+    radius_lg: float = RADII["lg"]
+    radius_lg_plus: float = RADII["lg_plus"]
+    radius_xl: float = RADII["xl"]
+    radius_xl_plus: float = RADII["xl_plus"]
+    radius_xxl: float = RADII["xxl"]
+    radius_full: float = RADII["full"]
 
     # Canonical pane & overlay widths (all on the 4px grid)
     rail_width: float = 72.0
@@ -330,6 +317,9 @@ class LayoutRules:
             )
             major = max(0.0, snap_to_grid(width - minor, self.grid_unit))
         return major, minor
+
+
+DEFAULT_LAYOUT_RULES = LayoutRules()
 
 
 __all__ = [

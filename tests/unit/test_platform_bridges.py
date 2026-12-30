@@ -1,4 +1,4 @@
-from components import Button
+from components import Text
 from core.accessibility import SemanticNode
 from core.theme import NativeTheme, SystemThemeObserver, detect_system_dark
 from integrations.accessibility_bridge import create_accessibility_bridge
@@ -44,8 +44,8 @@ def test_system_theme_observer_notifies_on_appearance_change(monkeypatch):
 
 
 def test_widget_component_bridges_to_reactivity_component_instance():
-    btn = Button("Save")
-    instance = btn.as_component_instance()
+    label = Text("Save")
+    instance = label.as_component_instance()
     node = instance.mount()
     assert node is not None
     assert instance.mounted is True

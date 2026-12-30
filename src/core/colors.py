@@ -9,10 +9,11 @@ from typing import Literal, cast
 
 from themes import _generated_design_tokens as tokens
 from themes.colors import DARK as _INDIGO_DARK, LIGHT as _INDIGO_LIGHT, with_alpha
+from themes.project import DARK_COLORS, LIGHT_COLORS
 from themes.colorspace import OKLCH, oklch_scale
 
 ColorScheme = Literal["light", "dark", "light-high-contrast", "dark-high-contrast"]
-BrandPalette = Literal["indigo", "teal", "blue"]
+BrandPalette = Literal["project", "indigo", "teal", "blue"]
 Appearance = Literal["light", "dark", "system"]
 InteractionState = Literal["hover", "focus", "pressed", "dragged"]
 Intent = Literal["primary", "secondary", "tertiary", "success", "warning", "danger", "info"]
@@ -332,12 +333,7 @@ _HIGH_CONTRAST_OVERRIDES = {
 
 @lru_cache(maxsize=None)
 def colors_for_scheme(scheme: ColorScheme) -> ThemeColors:
-    if scheme in ("light", "dark"):
-        return _load_tokens(scheme)
-    if scheme in ("light-high-contrast", "dark-high-contrast"):
-        base = scheme.split("-")[0]
-        return replace(_load_tokens(base), **_HIGH_CONTRAST_OVERRIDES[base])
-    raise ValueError("scheme must be light, dark, light-high-contrast, or dark-high-contrast")
+    return ColorTheme.for_scheme(scheme).colors
 
 
 def resolve_scheme(
@@ -357,7 +353,7 @@ def resolve_scheme(
 class ColorTheme:
     scheme: ColorScheme
     colors: ThemeColors
-    palette: BrandPalette = "indigo"
+    palette: BrandPalette = "project"
 
     def to_dict(self) -> dict[str, object]:
         """Serialize semantic color roles in the versioned Yuktara token format."""
@@ -397,7 +393,7 @@ class ColorTheme:
         palette = payload.get("palette")
         if scheme not in ("light", "dark", "light-high-contrast", "dark-high-contrast"):
             raise ValueError("invalid color token scheme")
-        if palette not in ("indigo", "teal", "blue"):
+        if palette not in ("project", "indigo", "teal", "blue"):
             raise ValueError("invalid color token palette")
         base = cls.for_palette(cast(BrandPalette, palette), cast(ColorScheme, scheme))
         raw_colors = payload.get("colors")
@@ -414,13 +410,13 @@ class ColorTheme:
 
     @classmethod
     def for_scheme(cls, scheme: ColorScheme) -> ColorTheme:
-        return cls.for_palette("indigo", scheme)
+        return cls.for_palette("project", scheme)
 
     @classmethod
     def for_palette(cls, palette: BrandPalette, scheme: ColorScheme = "light") -> ColorTheme:
         """Build a complete light/dark theme using a bundled brand palette."""
-        if palette not in ("indigo", "teal", "blue"):
-            raise ValueError("palette must be 'indigo', 'teal' or 'blue'")
+        if palette not in ("project", "indigo", "teal", "blue"):
+            raise ValueError("palette must be 'project', 'indigo', 'teal' or 'blue'")
         if scheme not in ("light", "dark", "light-high-contrast", "dark-high-contrast"):
             raise ValueError("scheme must be light, dark, light-high-contrast, or dark-high-contrast")
         mode = scheme.split("-")[0]
@@ -430,7 +426,17 @@ class ColorTheme:
             "on_secondary", "secondary_soft", "tertiary", "on_tertiary",
             "tertiary_soft", "focus", "selection",
         )
-        if palette == "indigo":
+        if palette == "project":
+            project = DARK_COLORS if mode == "dark" else LIGHT_COLORS
+            raw_values = {
+                "primary": project.primary, "on_primary": project.on_primary,
+                "primary_soft": project.primary_soft, "focus": project.primary,
+                "secondary": project.secondary, "on_secondary": project.on_primary,
+                "tertiary": project.tertiary, "on_tertiary": project.on_primary,
+                "secondary_soft": project.primary_soft, "tertiary_soft": project.primary_soft,
+                "selection": with_alpha(project.primary, 0.25 if mode == "dark" else 0.20),
+            }
+        elif palette == "indigo":
             source = _INDIGO_DARK if mode == "dark" else _INDIGO_LIGHT
             raw_values = {
                 "primary": source.accent,

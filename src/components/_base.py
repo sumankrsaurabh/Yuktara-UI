@@ -1,9 +1,16 @@
 """Layout node factories shared by the fresh component implementations."""
 from __future__ import annotations
 
+from core.design_rules import TYPE_ROLES
 from core.typography import DEFAULT_FONT_FAMILY
+from themes._generated_design_tokens import TOKEN_MOTION_FAST, TOKEN_MOTION_INSTANT
 from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
 from ._component_base import WidgetComponent
+
+
+# Match internal labels and captions to the line boxes used by public Text.
+_LINE_HEIGHTS = {TYPE_ROLES[role][0]: TYPE_ROLES[role][1]
+                 for role in ("caption", "body-sm", "body", "h4", "h3", "h2", "h1", "display")}
 
 
 def _text_node(
@@ -38,6 +45,7 @@ def _text_node(
         text=text,
         text_color=color,
         font_size=size,
+        text_line_height=_LINE_HEIGHTS.get(size) if height is None else None,
         font_family=font.family if font is not None else DEFAULT_FONT_FAMILY,
         font_weight=weight,
         padding=padding,
@@ -152,129 +160,64 @@ def _lerp_color(start: object | None, end: object | None, t: float) -> int | Non
     return (a << 24) | (r << 16) | (g << 8) | b
 
 
-def _animate_node_bg(node: LayoutNode, target: object | None, duration_s: float = 0.12) -> None:
-    """Smoothly animate `node.background` toward `target` using LocalAnimationClock."""
-    start = _normalize_color(node.background)
-    target = _normalize_color(target)
-    if start == target:
-        return
-    try:
-        from compose.animations import LocalAnimationClock
-        clock = LocalAnimationClock.current
-    except Exception:
-        node.background = target
-        return
-    prev = getattr(node, "_bg_anim_handle", None)
-    if prev is not None:
-        clock.cancel(prev)
-    if clock.reduced_motion or duration_s <= 0:
-        node.background = target
-        return
-    elapsed = [0.0]
-
-    def step(dt: float) -> bool:
-        elapsed[0] += max(0.0, float(dt))
-        progress = min(1.0, elapsed[0] / duration_s)
-        eased = 1.0 - (1.0 - progress) ** 3
-        node.background = _lerp_color(start, target, eased)
-        if progress >= 1.0:
-            node._bg_anim_handle = None
-            return False
-        return True
-
-    node._bg_anim_handle = clock.register(step)
+_FEEDBACK = TOKEN_MOTION_FAST / 1000
+_PRESS = TOKEN_MOTION_INSTANT / 1000
 
 
-def _animate_node_color(
-    node: LayoutNode,
-    attribute: str,
-    target: object,
-    duration_s: float = 0.14,
-    *,
-    on_update=None,
-) -> None:
-    """Interpolate an ARGB color property without changing layout."""
+def _transition_color(node, attribute, target, duration_s, on_update=None):
+    """Retarget from the current frame, even when the previous step has not run."""
+    from compose.animations import LocalAnimationClock
+
+    clock = LocalAnimationClock.current
     start = _normalize_color(getattr(node, attribute, None))
     target = _normalize_color(target)
-    if target is None:
-        raise TypeError("target color must not be None")
-    if start == target:
-        return
-    if start is None:
-        setattr(node, attribute, target)
-        if on_update:
-            on_update(target)
-        return
-    try:
-        from compose.animations import LocalAnimationClock
-        clock = LocalAnimationClock.current
-    except Exception:
-        setattr(node, attribute, target)
-        if on_update:
-            on_update(target)
-        return
     handles = getattr(node, "_color_anim_handles", None)
     if handles is None:
         handles = {}
         node._color_anim_handles = handles
-    previous = handles.pop(attribute, None)
-    if previous is not None:
-        clock.cancel(previous)
-    if clock.reduced_motion or duration_s <= 0:
-        setattr(node, attribute, target)
-        if on_update:
-            on_update(target)
-        return
-    elapsed = [0.0]
-
-    def step(dt: float) -> bool:
-        elapsed[0] += max(0.0, float(dt))
-        progress = min(1.0, elapsed[0] / duration_s)
-        eased = 1.0 - (1.0 - progress) ** 3
-        color = _lerp_color(start, target, eased)
-        setattr(node, attribute, color)
-        if on_update:
-            on_update(color)
-        if progress >= 1.0:
-            handles.pop(attribute, None)
-            return False
-        return True
-
-    handles[attribute] = clock.register(step)
-
-
-def _animate_node_border(node: LayoutNode, target: object | None, duration_s: float = 0.14) -> None:
-    """Smoothly animate `node.border_color` toward `target` using LocalAnimationClock."""
-    start = _normalize_color(node.border_color)
-    target = _normalize_color(target)
+    clock.cancel(handles.pop(attribute, None))
     if start == target:
         return
-    try:
-        from compose.animations import LocalAnimationClock
-        clock = LocalAnimationClock.current
-    except Exception:
-        node.border_color = target
-        return
-    prev = getattr(node, "_border_anim_handle", None)
-    if prev is not None:
-        clock.cancel(prev)
-    if clock.reduced_motion or duration_s <= 0:
-        node.border_color = target
-        return
-    node.border_color = _lerp_color(start, target, 0.28)
-    elapsed = [duration_s * 0.28]
 
-    def step(dt: float) -> bool:
-        elapsed[0] += max(0.0, float(dt))
-        progress = min(1.0, elapsed[0] / duration_s)
-        eased = 1.0 - (1.0 - progress) ** 3
-        node.border_color = _lerp_color(start, target, eased)
-        if progress >= 1.0:
-            node._border_anim_handle = None
+    def apply(value):
+        setattr(node, attribute, value)
+        if on_update is not None:
+            on_update(value)
+
+    def finish():
+        handles.pop(attribute, None)
+        apply(target)
+
+    if clock.reduced_motion or duration_s <= 0:
+        finish()
+        return
+    elapsed = 0.0
+
+    def step(dt):
+        nonlocal elapsed
+        elapsed += max(0.0, dt)
+        if elapsed >= duration_s:
             return False
+        eased = 1 - (1 - elapsed / duration_s) ** 3
+        apply(_lerp_color(start, target, eased))
         return True
 
-    node._border_anim_handle = clock.register(step)
+    handles[attribute] = clock.register(step, on_finish=finish, requires_layout=False)
+
+
+def _animate_node_bg(node: LayoutNode, target: object | None, duration_s: float = _FEEDBACK) -> None:
+    _transition_color(node, "background", target, duration_s)
+
+
+def _animate_node_color(node: LayoutNode, attribute: str, target: object,
+                        duration_s: float = _FEEDBACK, *, on_update=None) -> None:
+    if target is None:
+        raise TypeError("target color must not be None")
+    _transition_color(node, attribute, target, duration_s, on_update)
+
+
+def _animate_node_border(node: LayoutNode, target: object | None, duration_s: float = _FEEDBACK) -> None:
+    _transition_color(node, "border_color", target, duration_s)
 
 
 def _animate_spring(
@@ -288,9 +231,6 @@ def _animate_spring(
     stiffness: float = 360.0,
 ) -> None:
     """Animate a scalar property on `node` with damped Apple-like spring physics."""
-    if abs(target - start) < 1e-4:
-        apply_fn(target)
-        return
     try:
         from compose.animations import LocalAnimationClock
         clock = LocalAnimationClock.current
@@ -308,9 +248,14 @@ def _animate_spring(
     prev = handles.pop(key, None)
     if prev is not None:
         clock.cancel(prev)
-    if clock.reduced_motion:
+
+    def finish():
         velocities[key] = 0.0
+        handles.pop(key, None)
         apply_fn(target)
+
+    if clock.reduced_motion or abs(target - start) < 1e-4:
+        finish()
         return
     pos = [float(start)]
     vel = [float(velocities.get(key, 0.0))]
@@ -326,15 +271,11 @@ def _animate_spring(
             pos[0] += vel[0] * h
         velocities[key] = vel[0]
         if abs(target - pos[0]) < 0.002 and abs(vel[0]) < 0.02:
-            pos[0] = target
-            velocities[key] = 0.0
-            handles.pop(key, None)
-            apply_fn(target)
             return False
         apply_fn(pos[0])
         return True
 
-    handles[key] = clock.register(step)
+    handles[key] = clock.register(step, on_finish=finish)
 
 
 def _interactive(node: LayoutNode, theme, *, disabled=False, on_click=None, tint: int | None = None):
@@ -348,9 +289,9 @@ def _interactive(node: LayoutNode, theme, *, disabled=False, on_click=None, tint
         return node
     resting = node.background
     hover, pressed = _state_colors(resting, theme, tint=tint)
-    node.on_pointer_enter = lambda _event=None: _animate_node_bg(node, hover, 0.12)
-    node.on_pointer_leave = lambda _event=None: _animate_node_bg(node, resting, 0.14)
-    node.on_pointer_down = lambda _event=None: _animate_node_bg(node, pressed, 0.08)
+    node.on_pointer_enter = lambda _event=None: _animate_node_bg(node, hover)
+    node.on_pointer_leave = lambda _event=None: _animate_node_bg(node, resting)
+    node.on_pointer_down = lambda _event=None: _animate_node_bg(node, pressed, _PRESS)
 
     def pointer_up(event=None):
         pointer = getattr(event, "pointer", None)
@@ -359,7 +300,7 @@ def _interactive(node: LayoutNode, theme, *, disabled=False, on_click=None, tint
             if pointer is None or getattr(pointer, "source", "mouse") == "touch"
             else hover
         )
-        _animate_node_bg(node, background, 0.12)
+        _animate_node_bg(node, background)
 
     node.on_pointer_up = pointer_up
     return node

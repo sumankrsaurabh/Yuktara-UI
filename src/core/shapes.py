@@ -9,7 +9,7 @@ from typing import Iterable
 
 from core.units import DpValue, dp, require_dp
 
-from themes import _generated_design_tokens as tokens
+from core.design_rules import DEFAULT_LAYOUT_RULES
 
 Points = tuple[tuple[float, float], ...]
 Corners = tuple[float, float, float, float]
@@ -133,7 +133,7 @@ class Shape:
 
     @classmethod
     def pill(cls) -> Shape:
-        return cls(dp(tokens.TOKEN_SHAPE_FULL))
+        return cls(dp(DEFAULT_LAYOUT_RULES.radius_full))
 
 
 def resolve_shape(shape: Shape | None, radius: float | None, default: float) -> Shape:
@@ -245,11 +245,11 @@ class Shapes:
     """Reusable shapes. A fully rounded square is a circle."""
 
     rectangle = RectangleShape
-    extra_small = Shape(dp(tokens.TOKEN_SHAPE_XS))
-    small = Shape(dp(tokens.TOKEN_SHAPE_SM))
-    medium = Shape(dp(tokens.TOKEN_SHAPE_MD))
-    large = Shape(dp(tokens.TOKEN_SHAPE_LG))
-    extra_large = Shape(dp(tokens.TOKEN_SHAPE_XL))
+    extra_small = Shape(dp(DEFAULT_LAYOUT_RULES.radius_xs))
+    small = Shape(dp(DEFAULT_LAYOUT_RULES.radius_sm))
+    medium = Shape(dp(DEFAULT_LAYOUT_RULES.radius_md))
+    large = Shape(dp(DEFAULT_LAYOUT_RULES.radius_lg))
+    extra_large = Shape(dp(DEFAULT_LAYOUT_RULES.radius_xl))
     pill = PillShape
     circle = CircleShape
     oval = OvalShape

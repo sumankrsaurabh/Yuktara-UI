@@ -111,6 +111,7 @@ impl NativeSDL3Window {
     }
 
     fn resize(&self, width: i32, height: i32) -> PyResult<()> {
+        self.require_open()?;
         if width <= 0 || height <= 0 {
             return Err(PyValueError::new_err(
                 "SDL window dimensions must be positive",
@@ -123,6 +124,7 @@ impl NativeSDL3Window {
     }
 
     fn set_minimum_size(&self, width: i32, height: i32) -> PyResult<()> {
+        self.require_open()?;
         if width <= 0 || height <= 0 {
             return Err(PyValueError::new_err(
                 "SDL window minimum dimensions must be positive",
@@ -135,6 +137,9 @@ impl NativeSDL3Window {
     }
 
     fn sync(&self) -> bool {
+        if self.window.is_null() {
+            return false;
+        }
         if let Some(sync_window) = self.sync_window {
             unsafe {
                 sync_window(self.window);
@@ -146,6 +151,9 @@ impl NativeSDL3Window {
     }
 
     fn get_sizes(&self) -> (i32, i32, i32, i32, Option<f32>, Option<f32>) {
+        if self.window.is_null() {
+            return (0, 0, 0, 0, None, None);
+        }
         let mut logical_width = 0;
         let mut logical_height = 0;
         unsafe {
@@ -178,6 +186,7 @@ impl NativeSDL3Window {
     }
 
     fn minimize(&self) -> PyResult<()> {
+        self.require_open()?;
         if !unsafe { (self.minimize_window)(self.window) } {
             return Err(sdl_error(self.get_error, "SDL_MinimizeWindow"));
         }
@@ -185,6 +194,7 @@ impl NativeSDL3Window {
     }
 
     fn toggle_fullscreen(&self) -> PyResult<()> {
+        self.require_open()?;
         let flags = unsafe { (self.get_window_flags)(self.window) };
         let fullscreen = flags & 0x0000_0001 != 0;
         if !unsafe { (self.set_window_fullscreen)(self.window, !fullscreen) } {
@@ -194,6 +204,7 @@ impl NativeSDL3Window {
     }
 
     fn toggle_maximize(&self) -> PyResult<()> {
+        self.require_open()?;
         let flags = unsafe { (self.get_window_flags)(self.window) };
         let (operation, name) = if flags & 0x0000_0080 != 0 {
             (self.restore_window, "SDL_RestoreWindow")
@@ -244,6 +255,21 @@ fn optional_function<T: Copy>(
             Ok(Some(unsafe { std::mem::transmute_copy(&pointer) }))
         }
         None => Ok(None),
+    }
+}
+
+impl NativeSDL3Window {
+    fn require_open(&self) -> PyResult<()> {
+        if self.window.is_null() {
+            return Err(PyRuntimeError::new_err("SDL window has been closed"));
+        }
+        Ok(())
+    }
+}
+
+impl Drop for NativeSDL3Window {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

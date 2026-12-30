@@ -90,3 +90,38 @@ def test_startup_builds_only_current_page(monkeypatch):
     gallery.build()
     assert 0 < len(calls) < len(studio.WIDGETS)
     assert len(calls) == len(set(calls))
+
+
+@pytest.mark.parametrize("width,columns", [(1180, 3), (900, 2), (390, 1)])
+def test_studio_preview_grid_adapts_to_available_width(width, columns):
+    gallery = ComponentGallery()
+    root = gallery.build()
+    LayoutEngine().layout(root, Rect(0, 0, width, 800))
+    grid = next(n for n in walk(root) if n.accessibility_label == "Live examples")
+    assert grid.grid_actual_columns == columns
+    assert all(card.bounds.right <= grid.bounds.right + 0.01 for card in grid.children)
+
+
+def test_studio_list_mode_actions_and_navigation():
+    gallery = ComponentGallery()
+
+    def action(label):
+        root = gallery.build()
+        LayoutEngine().layout(root, Rect(0, 0, 1200, 800))
+        return next(n for n in walk(root) if n.accessibility_label == label and n.on_click)
+
+    action("List view").on_click(None)
+    assert gallery.list_view.value
+    action("Pin Button").on_click(None)
+    assert "Button" in gallery.workspace.value.pins
+    action("Unpin Button").on_click(None)
+    assert "Button" not in gallery.workspace.value.pins
+    action("Next page").on_click(None)
+    assert gallery.location.value.number == 2
+    action("Previous page").on_click(None)
+    action("Inspect Button").on_click(None)
+    assert gallery.location.value.detail == "Button"
+    action("Back").on_click(None)
+    assert gallery.list_view.value and not gallery.location.value.detail
+    action("Grid view").on_click(None)
+    assert not gallery.list_view.value

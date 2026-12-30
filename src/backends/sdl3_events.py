@@ -15,7 +15,7 @@ from integrations.events import (
 )
 
 try:
-    from layout import _layout_accel
+    import layout._layout_accel as _layout_accel
 except ModuleNotFoundError as exc:
     if exc.name != "layout._layout_accel":
         raise

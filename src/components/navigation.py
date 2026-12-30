@@ -134,7 +134,7 @@ class NavigationDrawer(WidgetComponent):
             for row, item_obj in zip(self._built_root.children, self.items):
                 selected = (item_obj.label == item.label)
                 row.accessibility_selected = selected
-                _animate_node_bg(row, self.theme.primary_soft if selected else None, 0.14)
+                _animate_node_bg(row, self.theme.primary_soft if selected else None)
                 lbl = getattr(row, "_label_node", None)
                 if lbl is not None:
                     lbl.text_color = self.theme.primary if selected else self.theme.foreground
@@ -359,7 +359,7 @@ class Sidebar(WidgetComponent):
                 for r_idx, r_node in enumerate(row_nodes):
                     active = r_idx == i
                     r_node.accessibility_selected = active
-                    _animate_node_bg(r_node, t.primary_soft if active else None, 0.14)
+                    _animate_node_bg(r_node, t.primary_soft if active else None)
                     r_node._lbl.text_color = t.primary if active else t.foreground
                     r_node._lbl.font_weight = "semibold" if active else "medium"
                 if self.on_select:

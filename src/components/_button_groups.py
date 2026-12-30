@@ -154,7 +154,7 @@ class SplitButton(WidgetComponent):
                 self.theme,
                 tint=self.theme.on_primary,
             )[0]
-        _animate_node_bg(menu_node, target_background, 0.14)
+        _animate_node_bg(menu_node, target_background)
 
     def _animate_menu_transition(self, opening, *, reason="toggle"):
         from compose.animations import LocalAnimationClock

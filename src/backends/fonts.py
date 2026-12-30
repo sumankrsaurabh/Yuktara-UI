@@ -112,7 +112,7 @@ class FontResolver:
     @staticmethod
     def _bundled_font_path(family: str, config: FontConfig) -> str | None:
         """Find the matching bundled face for a supported family and style."""
-        if family != "Source Sans 3":
+        if family not in ("Source Sans 3", "Inter") or (family == "Inter" and config.italic):
             return None
         style_candidates = {
             ("normal", False): ("Regular",),
@@ -135,7 +135,7 @@ class FontResolver:
         search_dirs.append(Path(__file__).resolve().parents[1] / "assets" / "fonts")
 
         for style in style_candidates:
-            filename = f"SourceSans3-{style}.ttf"
+            filename = f"{family.replace(' ', '')}-{style}.ttf"
             for directory in search_dirs:
                 candidate = directory / filename
                 if candidate.is_file():

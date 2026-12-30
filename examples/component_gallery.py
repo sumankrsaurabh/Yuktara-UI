@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from yuktara.ui import Arrangement
-from yuktara.theme import dp
 from pathlib import Path
 import sys
 
@@ -21,7 +19,9 @@ from pathlib import Path
 import sys
 from tempfile import NamedTemporaryFile
 
-from yuktara.ui import compose as public_ui
+from yuktara.theme import dp
+from yuktara.ui import Arrangement, compose as public_ui
+from components._base import _interactive
 import components as ui
 from components import _studio as studio
 from compose.dsl import UI
@@ -77,34 +77,63 @@ def _company_logo(width: float = 42, height: float = 38) -> LayoutNode:
     return node
 
 
-def _company_brand(theme: NativeTheme) -> LayoutNode:
-    wordmark = LayoutNode.column(
-        ui.Text(
-            "YUKTARA",
-            role="label",
-            color=theme.foreground,
-            weight="bold",
-            wrap=False,
-            theme=theme,
-        ).build(),
-        ui.Text(
-            "TECHNOLOGIES",
-            role="caption",
-            color=theme.muted,
-            weight="semibold",
-            wrap=False,
-            theme=theme,
-        ).build(),
-        spacing=0,
-    )
+_GLYPHS = {
+    "star": "M12 3 14.9 8.9 21.4 9.8 16.7 14.4 17.8 21 12 17.9 6.2 21 7.3 14.4 2.6 9.8 9.1 8.9Z",
+    "moon": "M20.8 13.2A9 9 0 0 1 10.8 3.2 9 9 0 1 0 20.8 13.2Z",
+}
+
+
+def _icon(name, t, *, color=None, size=17):
+    if name in _GLYPHS:
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+               f'<path d="{_GLYPHS[name]}" stroke="currentColor" stroke-linejoin="round" '
+               'stroke-width="1.8" fill="none"/></svg>')
+        node = LayoutNode.box(width=size, height=size, accessibility_hidden=True)
+        node.paint_callback = lambda renderer, target: renderer.draw_svg(
+            svg, target.bounds.x, target.bounds.y, size, size, color=color or t.muted)
+        return node
+    return public_ui.Icon(name, size=dp(size), tint=color or t.muted, theme=t)
+
+
+def _action(t, label, action, *children, enabled=True, active=False, **style):
+    """A named action with shared pointer feedback and keyboard focus."""
+    node = LayoutNode.row(*children, cross_align=Alignment.CENTER,
+                          main_align=MainAxisAlignment.CENTER, accessibility_label=label,
+                          accessibility_selected=active, **style)
+    return _interactive(node, t, disabled=not enabled, on_click=lambda _event=None: action())
+
+
+def _icon_action(t, label, icon, action, *, enabled=True, active=False):
+    color = t.primary if active else t.muted if enabled else t.disabled_text
+    return _action(t, label, action, _icon(icon, t, size=18, color=color),
+                   active=active, enabled=enabled, width=40, height=40, radius=t.radius_medium,
+                   background=t.primary_soft if active else t.surface)
+
+
+def _caption(t, label):
+    return _text(label, role="body-small", weight="normal", color=t.muted, theme=t)
+
+
+def _company_brand(t):
     return LayoutNode.row(
-        _company_logo(),
-        wordmark,
-        spacing=8,
-        cross_align=Alignment.CENTER,
-        accessibility_role="toolbar",
-        accessibility_label="Yuktara Technologies",
+        _company_logo(32, 32),
+        _text("Yuktara", role="title", weight="bold", theme=t),
+        LayoutNode.box(width=1, height=20, background=t.outline_variant),
+        _text("Component Studio", weight="semibold", color=t.muted, theme=t),
+        spacing=12, cross_align=Alignment.CENTER,
+        accessibility_role="toolbar", accessibility_label="Yuktara Technologies",
     )
+
+
+_NAV_ITEMS = (
+    ("Accessibility", "eye"), ("Navigation", "menu"), ("Buttons & selection", "circle-check"),
+    ("Layout", "layout-grid"), ("Data & tables", "folder"), ("Documents", "file-text"),
+    ("Text & media", "play"), ("Forms & input", "check"), ("Charts & progress", "activity"),
+    ("Overlays & feedback", "bell"), ("Motion", "refresh-cw"), ("Pickers & system", "calendar-days"),
+    ("Design tools", "settings"),
+)
+
+
 
 
 CATEGORIES = studio.CATEGORIES
@@ -371,57 +400,44 @@ def _panel(
     )
     node = (
         Modifier()
-        .padding(dp(18))
+        .padding(dp(16))
         .background(theme.surface, radius=dp(theme.radius_large))
-        .border(dp(1), theme.outline_variant, radius=dp(theme.radius_large))
         .apply(node, theme)
     )
     node.shadow_elevation = 1
     return node
 
 
-def _inventory_panel(title, names, theme=_DEFAULT_THEME, *, actions=None, hosts=None, report=None) -> LayoutNode:
-    previews = []
+def _inventory_panel(title, names, theme=_DEFAULT_THEME, *, actions=None, hosts=None, report=None,
+                     footer=None) -> LayoutNode:
+    cards = []
     for name in names:
-        previews.append(
-            LayoutNode.column(
-                _text(name, role="label", theme=theme),
-                LayoutNode.row(
-                    studio.preview(name, theme, hosts=hosts, report=report)[0],
-                    clip_children=True,
-                    width=212,
-                    height=112,
-                    main_align=MainAxisAlignment.CENTER,
-                    cross_align=Alignment.CENTER,
-                ),
-                *([actions(name)] if actions else []),
-                spacing=7,
-                padding=Insets.all(10),
-                width=232,
-                background=theme.surface_container_low,
-                border_color=theme.outline_variant,
-                border_width=1,
-                radius=12,
-            )
+        preview, _ = studio.preview(name, theme, hosts=hosts, report=report)
+        stage = LayoutNode.row(
+            preview, clip_children=True, height=136, padding=Insets.all(16),
+            background=theme.background, radius=theme.radius_large,
+            main_align=MainAxisAlignment.CENTER, cross_align=Alignment.CENTER,
+            accessibility_label=f"{name} preview",
         )
-    return LayoutNode.column(
-        _text(title, role="title", theme=theme),
-        LayoutNode.row(
-            *previews,
-            spacing=10,
-            flex_wrap=True,
-            wrap_spacing=10,
-            cross_align=Alignment.STRETCH,
-        ),
-        spacing=12,
-        padding=Insets.all(16),
-        background=theme.surface,
-        border_color=theme.outline_variant,
-        border_width=1,
-        radius=16,
-        accessibility_role="group",
-        accessibility_label=title,
-    )
+        if footer:
+            details = [stage, footer(name)]
+        else:
+            details = [_text(name, weight="semibold", theme=theme), stage]
+            if actions:
+                details.append(actions(name))
+        card = LayoutNode.column(
+            *details, spacing=theme.space_2, padding=Insets.all(theme.space_2),
+            background=theme.surface, shadow_elevation=1,
+            radius=theme.radius_large + theme.space_2, accessibility_role="group", accessibility_label=name,
+        )
+        cards.append(card)
+    grid = LayoutNode("grid", cards, grid_columns=6, grid_min_column_width=256,
+                      grid_column_gap=16, grid_row_gap=16, accessibility_role="group",
+                      accessibility_label=title)
+    if footer:
+        return grid
+    return LayoutNode.column(_text(title, role="title", weight="semibold", theme=theme),
+                             grid, spacing=12)
 
 
 class ComponentGallery:
@@ -466,6 +482,7 @@ class ComponentGallery:
         self.recent = list(dict.fromkeys(n for n, action, _ in workspace.history
                                         if action == "Viewed" and n in FAMILY))[:8]
         self.inspecting = mutable_state_of(False)
+        self.list_view = mutable_state_of(False)
         self.drawer = mutable_state_of(False)
         self.edits = {}
         self.preview_hosts = {"window": window, "services": services}
@@ -680,7 +697,7 @@ class ComponentGallery:
         return (public_ui.FilledTonalButton if pinned else public_ui.OutlinedButton)(
             lambda: self.toggle_pin(name),
             'Unpin' if pinned else 'Pin',
-            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
             theme=self.theme,
         )
 
@@ -689,7 +706,7 @@ class ComponentGallery:
         return public_ui.Button(
             lambda: self.review(name),
             label,
-            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
             theme=self.theme,
         )
 
@@ -700,7 +717,7 @@ class ComponentGallery:
 
     def _create_controls(self, theme):
         self.feedback = _text(
-            self.storage_error or "Try a preview or select Inspect. Ctrl + arrows moves between examples.",
+            self.storage_error or "Select a component name to inspect it.",
             role="caption",
             color=theme.muted,
             theme=theme,
@@ -712,7 +729,7 @@ class ComponentGallery:
             value=value,
             label=None,
             modifier=Modifier().width(dp(224)),
-            placeholder="Name or property",
+            placeholder="Search components",
             on_change=self._filter,
             theme=theme,
         ).build()
@@ -737,7 +754,7 @@ class ComponentGallery:
             else "Viewing All Components"
         )
         self.location.value = Location(
-            "All Components", query, self.location.value.family
+            "All Components" if query.strip() else "Overview", query, self.location.value.family
         )
 
     def switch_theme(self, mode):
@@ -924,13 +941,13 @@ class ComponentGallery:
         return (public_ui.Button if active else public_ui.OutlinedButton)(
             lambda: action(),
             label,
-            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
             theme=self.theme,
         )
 
     def _links(self, names):
         return LayoutNode.row(*(self._button(n, lambda n=n: self.show(n)) for n in names),
-                              flex_wrap=True, spacing=6, wrap_spacing=6)
+                              flex_wrap=True, spacing=8, wrap_spacing=8)
 
     def show(self, name):
         self.selected.value = name
@@ -953,44 +970,86 @@ class ComponentGallery:
                     "Dropdown", "Stepper", "Tabs", "Badge", "AvatarGroup", "BarChart")
         return [*featured, *sorted(studio.WIDGETS.difference(featured))]
 
+    def _card_footer(self, name, *, summary=False):
+        t = self.theme
+        pinned = name in self.workspace.value.pins
+        label = ui.Text(name, weight="semibold", truncate=True, wrap=False, theme=t).build()
+        if summary:
+            category = ui.Text(FAMILY[name], role="caption", color=t.muted, theme=t,
+                               truncate=True, wrap=False).build()
+            label = LayoutNode.column(label, category, spacing=4)
+        label.weight = 1
+        inspect = _action(t, f"Inspect {name}", lambda: self.show(name), label,
+                          _icon("chevron-right", t, size=16), weight=1, height=60 if summary else 40,
+                          padding=Insets.symmetric(horizontal=8), radius=t.radius_medium, background=t.surface)
+        favorite = _icon_action(t, f"{'Unpin' if pinned else 'Pin'} {name}", "star",
+                                lambda: self.toggle_pin(name), active=pinned)
+        return LayoutNode.row(inspect, favorite, spacing=4, cross_align=Alignment.CENTER)
+
+    def _view_switch(self):
+        t = self.theme
+        return LayoutNode.row(
+            _icon_action(t, "Grid view", "layout-grid", lambda: setattr(self.list_view, "value", False),
+                         active=not self.list_view.value),
+            _icon_action(t, "List view", "menu", lambda: setattr(self.list_view, "value", True),
+                         active=self.list_view.value),
+            radius=t.radius_medium + 2, padding=Insets.all(2), background=t.surface,
+            shadow_elevation=1, accessibility_label="View options",
+        )
+
+    def _pager(self, page, total):
+        t = self.theme
+        return LayoutNode.row(
+            _icon_action(t, "Previous page", "chevron-left", lambda: self._set_page_number(page-1),
+                         enabled=page > 1),
+            _text(f"{page} / {total}", role="body-small", weight="semibold", theme=t),
+            _icon_action(t, "Next page", "chevron-right", lambda: self._set_page_number(page+1),
+                         enabled=page < total),
+            cross_align=Alignment.CENTER, spacing=8, radius=t.radius_medium, background=t.surface,
+            shadow_elevation=1, padding=Insets.all(2),
+        )
+
     def _gallery(self):
-        loc = self.location.value
+        loc, t = self.location.value, self.theme
         names = self._matches(loc)
-        title = "Components" if loc.page == "Overview" else PAGES[loc.family]
+        title = "Component gallery" if loc.page == "Overview" else PAGES[loc.family]
         if loc.query.strip():
             title = "Search results"
-        start = (loc.number-1)*PAGE_SIZE
-        total = (len(names)+PAGE_SIZE-1)//PAGE_SIZE
-        panels = [LayoutNode.row(_text(f"{title}  ·  {len(names)}", role="title", theme=self.theme),
-                                 flex_wrap=True, spacing=10)]
-        if loc.page == "Overview":
-            pins = [n for n in self.workspace.value.pins if n in FAMILY]
-            if pins or self.recent:
-                panels.append(_panel("Favorites and recent views",
-                                     self._links(tuple(dict.fromkeys(pins+self.recent))[:8]), theme=self.theme))
-            host_count = sum(bool(studio.ADAPTERS[n].hosts) for n in studio.WIDGETS)
-            panels.append(ui.Text(
-                f"{len(studio.WIDGETS)} widgets  ·  {host_count} use host services  ·  "
-                f"{len(FAMILY)-len(studio.WIDGETS)} supporting exports",
-                role="caption", color=self.theme.muted, theme=self.theme).build())
-            panels.append(_panel("Recently updated", self._links(
-                ("Spreadsheet", "OfficeRibbon", "RichTextEditor", "TreeTable")), theme=self.theme))
-        if total > 1:
-            pager = ui.Pagination(current=loc.number, total=total, theme=self.theme,
-                                  on_change=self._set_page_number).build()
-            pager.flex_wrap = True
-            pager.wrap_spacing = 4
-            panels.append(pager)
+        start = (loc.number - 1) * PAGE_SIZE
+        total = (len(names) + PAGE_SIZE - 1) // PAGE_SIZE
+        heading = LayoutNode.column(
+            ui.Text(title, role="headline-medium", weight="bold", theme=t).build(),
+            _caption(t, f"{len(names)} components" if len(names) != 1 else "1 component"),
+            spacing=4,
+        )
+        panels = [LayoutNode.row(
+            heading, LayoutNode.row(self._view_switch(),
+                *([self._pager(loc.number, total)] if total > 1 else []), spacing=12),
+            main_align=MainAxisAlignment.SPACE_BETWEEN, cross_align=Alignment.CENTER,
+            flex_wrap=True, spacing=12, wrap_spacing=12,
+        )]
         if not names:
-            panels.append(_text("No matches. Try loading, Button or Slider.", theme=self.theme))
+            panels.append(LayoutNode.column(
+                _icon("search", t, size=26), _text("No components found", weight="bold", theme=t),
+                self._button("Clear search", lambda: self.navigate("Overview")),
+                cross_align=Alignment.CENTER, spacing=16, padding=Insets.all(32),
+                background=t.surface, radius=t.radius_large))
         else:
-            def actions(name):
-                return LayoutNode.row(self._button("Inspect", lambda: self.show(name), active=True),
-                                      self._pin_button(name), spacing=6)
-            panels.append(_inventory_panel("Live examples", names[start:start+PAGE_SIZE],
-                                           theme=self.theme, actions=actions, hosts=self.preview_hosts,
-                                           report=self.report))
+            visible = names[start:start+PAGE_SIZE]
+            if self.list_view.value:
+                panels.append(LayoutNode.column(
+                    *(self._card_footer(n, summary=True) for n in visible),
+                    background=t.surface, padding=Insets.all(10), radius=t.radius_large,
+                    shadow_elevation=1, accessibility_label="Component list",
+                ))
+            else:
+                panels.append(_inventory_panel("Live examples", visible, theme=t, footer=self._card_footer,
+                                               hosts=self.preview_hosts, report=self.report))
+            if total > 1:
+                panels.append(LayoutNode.row(self._pager(loc.number, total),
+                                             main_align=MainAxisAlignment.CENTER))
         return panels
+
 
     def overview(self):
         return self._gallery()
@@ -1006,8 +1065,9 @@ class ComponentGallery:
         meta = studio.metadata(name)
         adapter = studio.ADAPTERS[name]
         values = self.edits.setdefault(name, {})
-        stage = LayoutNode.column(padding=Insets.all(16), min_height=110, clip_children=True,
-                                  background=t.surface_container_low, radius=t.radius_medium,
+        stage = LayoutNode.column(padding=Insets.all(20), min_height=180, clip_children=True,
+                                  main_align=MainAxisAlignment.CENTER, cross_align=Alignment.CENTER,
+                                  background=t.background, radius=max(0, t.radius_extra_large - t.space_4),
                                   accessibility_label="Live preview")
         import textwrap
         def lines(text):
@@ -1050,29 +1110,46 @@ class ComponentGallery:
             refresh()
         controls.children[:] = self._editors(name, values, edit)
         refresh()
+        def command(label, action, icon=None):
+            children = [_icon(icon, t, color=t.primary, size=16)] if icon else []
+            children.append(_text(label, role="body-small", weight="semibold", color=t.primary, theme=t))
+            return _action(t, label, action, *children, height=40, spacing=8, radius=t.radius_medium,
+                           background=t.surface, padding=Insets.symmetric(horizontal=12))
+
         inspector = LayoutNode.column(
-            LayoutNode.row(_text("Properties", role="title", theme=t), self._button("Reset", reset),
-                           spacing=12, cross_align=Alignment.CENTER), controls, spacing=16,
-            padding=Insets.all(14), background=t.surface, radius=t.radius_large,
-            border_width=1, border_color=t.outline_variant, accessibility_label="Property inspector")
-        def section(title, *nodes):
-            return LayoutNode.column(_text(title, role="label", weight="semibold", theme=t), *nodes,
-                                     spacing=10, padding=Insets.all(16), background=t.surface,
-                                     border_width=1, border_color=t.outline_variant, radius=t.radius_large)
+            LayoutNode.row(_text("Properties", role="title", weight="bold", theme=t),
+                           command("Reset", reset, "refresh-cw"),
+                           main_align=MainAxisAlignment.SPACE_BETWEEN, cross_align=Alignment.CENTER),
+            controls, spacing=20, padding=Insets.all(16), background=t.surface,
+            radius=0, accessibility_label="Property inspector")
+
+        def section(title, *nodes, action=None):
+            header = LayoutNode.row(_text(title, weight="semibold", theme=t),
+                                    *([action] if action else []),
+                                    main_align=MainAxisAlignment.SPACE_BETWEEN,
+                                    cross_align=Alignment.CENTER, flex_wrap=True)
+            return LayoutNode.column(header, *nodes, spacing=12, padding=Insets.all(t.space_4),
+                                     background=t.surface, shadow_elevation=1, radius=t.radius_extra_large)
+
+
         def copy(label, get):
-            return self._button(label, lambda: self._copy(get()))
+            return command(label, lambda: self._copy(get()))
         imports = f"from {'yuktara.ui' if name in public_ui.WIDGETS else 'components'} import {name}"
         docs = [ui.Text(f"{k}  ·  {studio.parameter_help(k, p)}", theme=t, role="body-small").build()
                 for k,p in meta.properties]
         content = [
-            LayoutNode.row(self._button("Back", self._browse), self._actions(name),
-                           flex_wrap=True, spacing=8, wrap_spacing=6),
-            ui.Text(name, role="headline", weight="bold", theme=t).build(), status,
-            ui.Text(meta.description, theme=t).build(),
+            LayoutNode.row(command("Back", self._browse, "arrow-left"), self._actions(name),
+                           main_align=MainAxisAlignment.SPACE_BETWEEN, cross_align=Alignment.CENTER,
+                           flex_wrap=True, spacing=8, wrap_spacing=8),
+            LayoutNode.column(
+                LayoutNode.row(ui.Text(name, role="headline-medium", weight="bold", theme=t).build(), status,
+                               spacing=12, cross_align=Alignment.CENTER, flex_wrap=True),
+                ui.Text(meta.description, theme=t, color=t.muted).build(), spacing=8),
             section("Live preview" if name in studio.WIDGETS else "Reference", stage, message,
-                    self._button("Replay", refresh)),
+                    action=command("Replay", refresh, "refresh-cw")),
+
             section("Python", code, LayoutNode.row(copy("Copy example", lambda: adapter.example(values)),
-                    copy("Copy import", lambda: imports), flex_wrap=True, spacing=8, wrap_spacing=6)),
+                    copy("Copy import", lambda: imports), flex_wrap=True, spacing=8, wrap_spacing=8)),
             section("API", LayoutNode.column(*lines(meta.signature), spacing=2),
                     copy("Copy signature", lambda: meta.signature),
                     ui.Text("Variants  ·  " + (", ".join(meta.variants) or "No declared variants"),
@@ -1187,16 +1264,16 @@ class ComponentGallery:
                 return (public_ui.Button if selected else public_ui.OutlinedButton)(
                     lambda: self.preview_appearance(replace(settings, **{key: mode})),
                     mode.value.replace('_', ' ').title(),
-                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
                     theme=t,
                 )
 
             return LayoutNode.row(
                 _text(label, role="label", theme=t),
                 *(option(mode) for mode in options),
-                spacing=6,
+                spacing=8,
                 flex_wrap=True,
-                wrap_spacing=6,
+                wrap_spacing=8,
                 cross_align=Alignment.CENTER,
             )
 
@@ -1204,20 +1281,20 @@ class ComponentGallery:
             public_ui.Button(
                 lambda: self.save_appearance(),
                 'Save appearance',
-                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
                 theme=t,
             ),
             public_ui.OutlinedButton(
                 lambda: self.revert_appearance(),
                 'Revert',
-                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
                 enabled=not (settings == saved and self.appearance_base == self.workspace.value.appearance),
                 theme=t,
             ),
             public_ui.OutlinedButton(
                 lambda: self.preview_appearance(Appearance()),
                 'Reset defaults',
-                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
                 theme=t,
             ),
         ]
@@ -1226,7 +1303,7 @@ class ComponentGallery:
                 public_ui.FilledTonalButton(
                     lambda: self.services.copy_text(settings.snippet(), self._completed('Window setup copied')),
                     'Copy code',
-                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
                     theme=t,
                 )
             )
@@ -1497,7 +1574,7 @@ class ComponentGallery:
                 return (public_ui.Button if selected else public_ui.FilledTonalButton)(
                     lambda: self._select_family(index),
                     label,
-                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(8)),
                     theme=t,
                 )
 
@@ -1540,25 +1617,26 @@ class ComponentGallery:
 
     def _sidebar(self, location):
         t = self.theme
-        def link(label, action, selected=False):
-            node = ui.Text(label, weight="semibold" if selected else "normal", role="body-small",
-                           color=t.primary if selected else t.foreground, theme=t).build()
-            node.padding = Insets.symmetric(horizontal=10, vertical=8)
-            node.radius = t.radius_medium
-            node.background = t.primary_soft if selected else None
-            resting = node.background
-            node.on_pointer_enter = lambda e: setattr(node, "background", t.surface_container_high)
-            node.on_pointer_leave = lambda e: setattr(node, "background", resting)
-            node.on_click = lambda e=None: action()
-            node.accessibility_role = "button"
-            node.accessibility_label = label
-            node.accessibility_selected = selected
-            node.focus_ring_color = t.focus
-            return node
+
+        def link(label, action, selected=False, icon=None, count=None):
+            ink = t.primary if selected else t.foreground
+            text = ui.Text(label, weight="semibold" if selected else "normal",
+                           role="body-small", color=ink, truncate=True, wrap=False, theme=t).build()
+            text.weight = 1
+            children = [_icon(icon, t, color=t.primary if selected else t.muted)] if icon else []
+            children.append(text)
+            if count is not None:
+                children.append(_caption(t, str(count)))
+            return _action(t, label, action, *children, active=selected, height=40, spacing=12,
+                           padding=Insets.symmetric(horizontal=12), radius=t.radius_medium,
+                           background=t.primary_soft if selected else t.surface)
+
         def heading(label):
-            return _text(label, role="caption", color=t.muted, weight="bold", theme=t)
-        rows = [link("All widgets", lambda: self.navigate("Overview"),
-                     location.page == "Overview" and not location.detail)]
+            return LayoutNode.row(_text(label, role="label", weight="semibold", color=t.muted, theme=t), padding=Insets(16, 8, 4, 12))
+
+        rows = [link("All components", lambda: self.navigate("Overview"),
+                     location.page == "Overview" and not location.detail,
+                     "layout-grid", len(studio.WIDGETS))]
         if location.query.strip():
             matches = self._matches(location)
             rows.append(heading(f"{len(matches)} matches"))
@@ -1569,53 +1647,52 @@ class ComponentGallery:
             if names:
                 rows.append(heading(title))
                 rows.extend(link(n, lambda n=n: self.show(n), location.detail == n) for n in names)
-        rows.append(heading("Browse by category"))
-        for i, (title, names) in enumerate(CATEGORIES):
+        rows.append(heading("Categories"))
+        for i, (_, names) in enumerate(CATEGORIES):
+            label, icon = _NAV_ITEMS[i]
             selected = location.page == "All Components" and not location.query and location.family == i
-            rows.append(link(f"{title}  ·  {len(names)}", lambda i=i: self._select_family(i), selected))
+            rows.append(link(label, lambda i=i: self._select_family(i), selected, icon, len(names)))
             if selected:
-                rows.extend(link("   "+n, lambda n=n: self.show(n), location.detail == n) for n in names)
+                rows.extend(link(n, lambda n=n: self.show(n), location.detail == n) for n in names)
+        rows.append(heading("Recently updated"))
+        for name in ("Spreadsheet", "OfficeRibbon", "RichTextEditor", "TreeTable"):
+            rows.append(link(name, lambda name=name: self.show(name), location.detail == name))
         rows.append(heading("Workspace"))
-        rows.extend(link(p.title, lambda page=p.title: self.navigate(page)) for p in _SECTIONS[1:-1])
+        rows.extend(link(p.title, lambda page=p.title: self.navigate(page),
+                         location.page == p.title, p.icon) for p in _SECTIONS[1:-1])
         rows.append(self._export_button())
-        body = LayoutNode.column(*rows, spacing=4)
+        body = LayoutNode.column(*rows, spacing=2, padding=Insets(right=6))
         return LayoutNode.column(self.search, LayoutNode.scroll(body, scroll_axis="vertical", weight=1,
-                                 key="studio-navigation"), width=254, padding=Insets.all(12),
-                                 background=t.surface, spacing=10, accessibility_role="navigation")
+                                 key="studio-navigation"), width=256, padding=Insets.all(16),
+                                 background=t.surface, radius=0, spacing=16, accessibility_role="navigation")
 
+    def _theme_toggle(self):
+        t = self.theme
+        mode = "light" if t.is_dark else "dark"
+        return _icon_action(t, f"Switch to {mode} mode", "sun" if t.is_dark else "moon",
+                            lambda: self.switch_theme(mode))
 
     def _header(self):
         t = self.theme
-        return ui.AppBar(
-            "Component Studio",
-            leading=_company_brand(t),
-            actions=(
-                public_ui.Button(
-                    lambda: self.open_spotlight(),
-                    content=lambda: (public_ui.Icon('search', size=dp(18)), public_ui.Text('Commands · Ctrl+K')),
-                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
-                    theme=t,
-                ),
-                public_ui.SegmentedButton(
-                    'Dark' if t.is_dark else 'Light',
-                    lambda value: self.switch_theme(value.lower()),
-                    options=('Light', 'Dark'),
-                    theme=t,
-                ),
-                ui.Badge(
-                    f"{len(_API_COMPONENT_NAMES)} exports", variant="primary", theme=t
-                ),
-            ),
-            prominent=True,
-            glass=False,
-            theme=t,
-        ).build()
+        shortcut = LayoutNode.box(_caption(t, "Ctrl K"), padding=Insets.symmetric(horizontal=8, vertical=2),
+                                  background=t.surface_container_high, radius=t.radius_small)
+        commands = _action(t, "Commands", self.open_spotlight, _icon("search", t),
+                           _text("Commands", role="body-small", theme=t), shortcut,
+                           padding=Insets.symmetric(horizontal=12), height=40,
+                           spacing=12, radius=t.radius_medium, background=t.surface_container_low,
+                           border_width=0)
+        return LayoutNode.row(_company_brand(t), LayoutNode.box(weight=1), commands, self._theme_toggle(),
+                              height=64, padding=Insets.symmetric(horizontal=16), spacing=12,
+                              radius=0, cross_align=Alignment.CENTER, background=t.surface)
+
 
     def _status_bar(self):
         t = self.theme
         mode = "Dark" if t.is_dark else "Light"
         self.feedback.weight = 1
         self.feedback.text_clip = True
+        self.feedback.text_max_lines = 1
+        self.feedback.text_wrap = False
         bar = LayoutNode.row(
             self.feedback,
             _text(
@@ -1625,17 +1702,9 @@ class ComponentGallery:
                 theme=t,
             ),
             padding=Insets.symmetric(horizontal=16, vertical=6),
-            min_height=30,
+            min_height=30, radius=0,
             background=t.surface,
             cross_align=Alignment.CENTER,
-        )
-        bar.paint_callback = lambda r, node: r.draw_line(
-            node.bounds.x,
-            node.bounds.y,
-            node.bounds.right,
-            node.bounds.y,
-            t.outline_variant,
-            stroke_width=1,
         )
         return bar
 
@@ -1670,15 +1739,15 @@ class ComponentGallery:
             panels = getattr(self, _SECTIONS_BY_TITLE[location.page].builder)()
         if self.storage_error:
             panels.insert(0, ui.Text(self.storage_error, theme=self.theme).build())
-        content = LayoutNode.column(*panels, spacing=14, padding=Insets.all(16))
+        content = LayoutNode.column(*panels, spacing=20, padding=Insets.all(24))
         viewport = LayoutNode.scroll(content, weight=1, scroll_axis="vertical",
-            key=f"studio:{location.detail or location.page}:{location.family}:{location.number}",
+            key=f"studio:{location.detail or location.page}:{location.family}:{location.number}:{self.list_view.value}",
             accessibility_role="region", accessibility_label=location.detail or location.page)
         sidebar = self._sidebar(location)
         wide = [sidebar, viewport]
         compact = viewport
         if inspector:
-            side = LayoutNode.scroll(inspector, width=268, scroll_axis="vertical",
+            side = LayoutNode.scroll(inspector, width=284, scroll_axis="vertical",
                                      accessibility_label="Inspector")
             wide.append(side)
             tabs = public_ui.SegmentedButton(
@@ -1693,12 +1762,15 @@ class ComponentGallery:
         medium = LayoutNode.row(sidebar, compact, weight=1, cross_align=Alignment.STRETCH)
         def drawer():
             self.drawer.value = not self.drawer.value
-        small_header = LayoutNode.row(self._button("Browse", drawer),
-            self._button("Light" if self.theme.is_dark else "Dark",
-                         lambda: self.switch_theme("light" if self.theme.is_dark else "dark")),
-            self._button("Commands", self.open_spotlight), spacing=6, flex_wrap=True, wrap_spacing=4)
-        small = LayoutNode.column(small_header, sidebar if self.drawer.value else compact, spacing=8)
-        sidebar.weight = 0
+        t = self.theme
+        small_header = LayoutNode.row(
+            _icon_action(t, "Browse", "x" if self.drawer.value else "menu", drawer),
+            _text("Studio", role="title", weight="bold", theme=t), LayoutNode.box(weight=1),
+            _icon_action(t, "Commands", "search", self.open_spotlight), self._theme_toggle(),
+            cross_align=Alignment.CENTER, padding=Insets.symmetric(horizontal=12),
+            spacing=8, height=60, background=t.surface, radius=0)
+
+        small = LayoutNode.column(small_header, compact, spacing=8)
         if self.drawer.value:
             small.children[-1] = LayoutNode.row(sidebar, weight=1, cross_align=Alignment.STRETCH)
         normal = LayoutNode.column(self._header(), desktop)

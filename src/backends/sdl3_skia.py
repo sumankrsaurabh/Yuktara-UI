@@ -123,9 +123,9 @@ def launch(self, root_builder, max_frames, on_lifecycle):
         )
     if android and renderer_selection == "rust-skia":
         raise ValueError("The Rust Skia renderer currently requires desktop SDL.")
-    if not android and self.renderer_backend not in ("cpu", "opengl"):
-        raise ValueError("The Rust renderer requires desktop SDL CPU or OpenGL rendering.")
-    if android and self.renderer_backend != "cpu":
+    if not android and self.renderer_backend not in ("auto", "cpu", "opengl"):
+        raise ValueError("The Rust renderer requires desktop SDL auto, CPU or OpenGL rendering.")
+    if android and self.renderer_backend not in ("auto", "cpu"):
         raise ValueError("The Android SDL host currently supports Skia raster presentation only")
     requested_backend = resolve_renderer_backend(self.renderer_backend, android=android)
     active_backend = requested_backend

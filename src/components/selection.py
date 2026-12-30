@@ -6,7 +6,7 @@ from dataclasses import KW_ONLY, dataclass
 from typing import Any, Callable, Sequence
 
 from layout import Insets, LayoutNode
-from ._base import WidgetComponent, _animate_node_bg, _animate_node_border, _animate_spring, _interactive, _row, _text_node
+from ._base import _PRESS, WidgetComponent, _animate_node_bg, _animate_node_border, _animate_spring, _interactive, _row, _text_node
 from ._lucide import paint_lucide_icon
 from .display import Text, _as_node
 from ._catalog import component_type
@@ -53,7 +53,7 @@ class Checkbox(WidgetComponent):
         if hasattr(self, "_built_box"):
             box = self._built_box
             box.accessibility_checked = None if self.indeterminate else bool(self.checked)
-            _animate_node_bg(box, self.theme.primary if active else self.theme.surface, 0.14)
+            _animate_node_bg(box, self.theme.primary if active else self.theme.surface)
             box.border_color = self.theme.primary if active else self.theme.outline
             box.border_width = 0 if active else 1
         if hasattr(self, "_built_root"):
@@ -208,7 +208,7 @@ class Switch(WidgetComponent):
                 return
             self.checked = not self.checked
             root.accessibility_checked = self.checked
-            _animate_node_bg(visual, t.primary if self.checked else t.surface_container_highest, 0.18)
+            _animate_node_bg(visual, t.primary if self.checked else t.surface_container_highest)
             visual.border_color = None if self.checked else t.outline_variant
             visual.border_width = 0 if self.checked else 1
             target = 1.0 if self.checked else 0.0
@@ -443,7 +443,7 @@ class Slider(WidgetComponent):
             def _on_down(event=None):
                 self._dragging = True
                 thumb.shadow_elevation = 3
-                _animate_node_border(thumb, t.primary, 0.08)
+                _animate_node_border(thumb, t.primary, _PRESS)
                 self._pointer(event, animate=True)
 
             def _on_move(event=None):
@@ -456,11 +456,11 @@ class Slider(WidgetComponent):
             def _on_up(_event=None):
                 self._dragging = False
                 thumb.shadow_elevation = 2
-                _animate_node_border(thumb, t.outline_variant, 0.14)
+                _animate_node_border(thumb, t.outline_variant)
 
             def _on_enter(_event=None):
                 thumb.shadow_elevation = 3
-                _animate_node_border(thumb, t.outline, 0.12)
+                _animate_node_border(thumb, t.outline)
 
             def _on_leave(event=None):
                 pointer = getattr(event, "pointer", None)
@@ -468,7 +468,7 @@ class Slider(WidgetComponent):
                 if not buttons:
                     self._dragging = False
                     thumb.shadow_elevation = 2
-                    _animate_node_border(thumb, t.outline_variant, 0.14)
+                    _animate_node_border(thumb, t.outline_variant)
 
             track.on_pointer_down = _on_down
             track.on_pointer_move = _on_move

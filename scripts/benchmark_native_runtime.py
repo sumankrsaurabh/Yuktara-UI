@@ -5,8 +5,9 @@ Run from the repository root:
     python scripts/benchmark_native_runtime.py --sizes 25,100 --iterations 20 --warmup 3
     python scripts/benchmark_native_runtime.py --output benchmark-results/runtime.json
 
-This uses a no-op renderer: it measures runtime orchestration, layout and paint
-traversal overhead, not Skia rasterization, SDL presentation, or GPU execution.
+The default no-op renderer measures runtime, layout and paint traversal.
+Pass --renderer rust-skia-cpu to include offscreen rasterization. Neither
+mode opens a window or measures SDL presentation or GPU execution.
 """
 from __future__ import annotations
 
@@ -86,7 +87,7 @@ def summarize(samples: list[int]) -> dict:
 
 
 def benchmark_case(
-    rows: int, iterations: int, warmup: int, *, scope_rows: bool
+    rows: int, iterations: int, warmup: int, *, scope_rows: bool, renderer: str = "null"
 ) -> dict:
     revision = mutable_state_of(0)
 
@@ -94,12 +95,20 @@ def benchmark_case(
     def screen():
         return build_screen(rows, revision, scope_rows=scope_rows)
 
-    runtime = NativeRuntime(screen, NullRenderer(), 1280, 900)
+    if renderer == "rust-skia-cpu":
+        from backends.renderer import RenderSize
+        from backends.rust_renderer import RustSkiaRenderer
+        backend = RustSkiaRenderer(RenderSize(1280, 900))
+    elif renderer == "null":
+        backend = NullRenderer()
+    else:
+        raise ValueError(f"Unknown renderer: {renderer}")
+    runtime = NativeRuntime(screen, backend, 1280, 900)
     runtime.start()
     samples = {"static_render_wall_ns": [], "state_recompose_wall_ns": [], "resize_wall_ns": []}
     diagnostics = {"layout_ns": [], "paint_ns": [], "frame_ns": [], "measure_calls": [], "arrange_calls": []}
 
-    def record(operation: str):
+    def record(operation):
         started = time.perf_counter_ns()
         operation()
         elapsed = time.perf_counter_ns() - started
@@ -153,6 +162,7 @@ def benchmark_case(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--renderer", choices=("null", "rust-skia-cpu"), default="null")
     parser.add_argument("--sizes", default="25,100,500",
                         help="comma-separated row counts (default: 25,100,500)")
     parser.add_argument("--iterations", type=int, default=20,
@@ -177,6 +187,7 @@ def main() -> int:
     result = {
         "benchmark": "yuktara-ui-native-runtime",
         "schema_version": 1,
+        "renderer": args.renderer,
         "environment": {
             "python": sys.version,
             "implementation": platform.python_implementation(),
@@ -186,13 +197,15 @@ def main() -> int:
             "cpu_count": os.cpu_count(),
         },
         "cases": [
-            benchmark_case(rows, args.iterations, args.warmup, scope_rows=scoped)
+            benchmark_case(rows, args.iterations, args.warmup, scope_rows=scoped, renderer=args.renderer)
             for rows in args.sizes
             for scoped in (False, True)
         ],
         "notes": [
             "Uses the real NativeRuntime, component reconciliation, layout engine and tree painter.",
-            "The renderer is a no-op; Skia rasterization, SDL presentation and GPU execution are excluded.",
+            "Rust Skia CPU includes rasterization." if args.renderer == "rust-skia-cpu"
+            else "The no-op renderer excludes rasterization.",
+            "SDL presentation and GPU execution are excluded.",
             "Resize alternates viewport width by one logical pixel to exercise resize/layout work.",
             (
                 "Recomposition totals count RecomposeScope flushes; "
