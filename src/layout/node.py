@@ -5,7 +5,9 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Callable, Optional
 
+from core.shapes import Shape
 from core.typography import DEFAULT_FONT_FAMILY
+from core.units import Dp, Duration, Percent, TextUnit
 from themes._generated_design_tokens import (
     TOKEN_COLOR_LIGHT_FOCUS,
     TOKEN_COLOR_LIGHT_FOREGROUND,
@@ -137,6 +139,50 @@ _LAYOUT_CONFIG_FIELDS = frozenset({
 _OBJECT_SETATTR = object.__setattr__
 _OBJECT_GETATTR = object.__getattribute__
 
+_LAYOUT_LENGTH_FIELDS = frozenset({
+    "width", "height", "min_width", "max_width", "min_height", "max_height",
+    "left", "right", "top", "bottom", "flex_basis", "grid_min_column_width",
+})
+_LAYOUT_DP_FIELDS = frozenset({
+    "spacing", "wrap_spacing", "grid_column_gap", "grid_row_gap", "radius",
+    "border_width", "focus_ring_width", "backdrop_blur", "background_min_height",
+    "text_line_height", "text_letter_spacing", "text_caret_width", "baseline",
+})
+
+
+def _coerce_layout_unit(name, value):
+    if name == "padding":
+        if isinstance(value, Dp):
+            return Insets.all(value.value)
+        if isinstance(value, (TextUnit, Percent, Duration)):
+            raise TypeError("padding requires Dp, Insets, or a numeric dimension")
+    elif name in _LAYOUT_LENGTH_FIELDS:
+        if isinstance(value, Dp):
+            return value.value
+        if isinstance(value, Percent):
+            return f"{value.value:g}%"
+        if isinstance(value, (TextUnit, Duration)):
+            raise TypeError(f"{name} requires Dp or Percent, not {type(value).__name__}")
+    elif name in _LAYOUT_DP_FIELDS:
+        if isinstance(value, Dp):
+            return value.value
+        if isinstance(value, (TextUnit, Percent, Duration)):
+            raise TypeError(f"{name} requires Dp, not {type(value).__name__}")
+    elif name == "font_size":
+        if isinstance(value, TextUnit):
+            return value.value
+        if isinstance(value, (Dp, Percent, Duration)):
+            raise TypeError("font_size requires TextUnit")
+    elif name == "corner_radii" and value is not None:
+        if not isinstance(value, (tuple, list)) or len(value) != 4:
+            return value
+        if any(isinstance(item, (TextUnit, Percent, Duration)) for item in value):
+            raise TypeError("corner_radii values require Dp")
+        return tuple(item.value if isinstance(item, Dp) else item for item in value)
+    elif isinstance(value, (Dp, TextUnit, Percent, Duration)):
+        raise TypeError(f"{name} does not accept a unit value")
+    return value
+
 
 @dataclass(slots=True)
 class LayoutNode:
@@ -172,6 +218,7 @@ class LayoutNode:
     background: Optional[object] = None
     radius: float = TOKEN_SHAPE_MD
     corner_radii: tuple[float, float, float, float] | None = None
+    outline: Shape | None = field(default=None, kw_only=True)
     opacity: float = 1.0
     paint_transform: tuple[float, float, float, float] | None = None
     focus_ring_color: object = TOKEN_COLOR_LIGHT_FOCUS
@@ -288,6 +335,7 @@ class LayoutNode:
 
     def __setattr__(self, name: str, value) -> None:
         global _GLOBAL_NODE_MUTATION_ID
+        value = _coerce_layout_unit(name, value)
         if name in _RUNTIME_FIELD_MAP:
             runtime = _OBJECT_GETATTR(self, "runtime")
             setattr(runtime, _RUNTIME_FIELD_MAP[name], value)
@@ -479,6 +527,19 @@ class LayoutNode:
         _s(self, "_layout_revision", 0)
         _s(self, "_cached_node_spec", None)
         _s(self, "_extras", None)
+        for name in (
+            "width", "height", "min_width", "max_width", "min_height",
+            "max_height", "left", "right", "top", "bottom", "flex_basis",
+            "grid_min_column_width", "spacing", "wrap_spacing", "grid_column_gap",
+            "grid_row_gap", "radius", "border_width", "focus_ring_width",
+            "backdrop_blur", "background_min_height", "text_line_height",
+            "text_letter_spacing", "text_caret_width", "baseline", "padding",
+            "font_size", "corner_radii",
+        ):
+            value = _OBJECT_GETATTR(self, name)
+            normalized = _coerce_layout_unit(name, value)
+            if normalized is not value:
+                _s(self, name, normalized)
         if _OBJECT_GETATTR(self, "runtime") is None:
             _s(self, "runtime", LayoutRuntimeState())
 

@@ -1,12 +1,12 @@
 """Selection controls with shared touch targets, focus, and state colors."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._component_base import LayoutDimension
+from dataclasses import KW_ONLY, dataclass
 from typing import Any, Callable, Sequence
 
-from core.design_rules import inner_radius
-from layout import Alignment, Insets, LayoutNode, Size
-from ._base import WidgetComponent, _animate_node_bg, _animate_node_border, _animate_spring, _blend_colors, _interactive, _row, _text_node
+from layout import Insets, LayoutNode
+from ._base import WidgetComponent, _animate_node_bg, _animate_node_border, _animate_spring, _interactive, _row, _text_node
 from ._lucide import paint_lucide_icon
 from .display import Text, _as_node
 from ._catalog import component_type
@@ -15,6 +15,7 @@ from ._catalog import component_type
 @dataclass
 class Checkbox(WidgetComponent):
     label: str
+    _: KW_ONLY
     checked: bool | None = False
     on_change: Callable[[bool], None] | None = None
     disabled: bool = False
@@ -37,17 +38,17 @@ class Checkbox(WidgetComponent):
     def _is_active(self) -> bool:
         return bool(self.checked) or self.indeterminate
 
-    def _advance(self):
-        if self.indeterminate:
-            self.indeterminate = False
-            self.checked = True
-        else:
-            self.checked = not bool(self.checked)
+    def _next_checked(self):
+        return True if self.indeterminate else not bool(self.checked)
 
     def _toggle(self):
         if self.disabled:
             return False
-        self._advance()
+        checked = self._next_checked()
+        if self._request_change(checked):
+            return True
+        self.checked = checked
+        self.indeterminate = checked is None
         active = self._is_active()
         if hasattr(self, "_built_box"):
             box = self._built_box
@@ -120,12 +121,13 @@ class Checkbox(WidgetComponent):
         _interactive(root, t, disabled=self.disabled, on_click=toggle)
         root.accessibility_checked = None if self.indeterminate else bool(self.checked)
         self._built_root = root
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
 class Switch(WidgetComponent):
     label: str
+    _: KW_ONLY
     checked: bool = False
     on_change: Callable[[bool], None] | None = None
     disabled: bool = False
@@ -202,6 +204,8 @@ class Switch(WidgetComponent):
         def toggle(_event=None):
             if self.disabled:
                 return
+            if self._request_change(not self.checked):
+                return
             self.checked = not self.checked
             root.accessibility_checked = self.checked
             _animate_node_bg(visual, t.primary if self.checked else t.surface_container_highest, 0.18)
@@ -233,102 +237,7 @@ class Switch(WidgetComponent):
             root.on_pointer_leave = lambda _event=None: setattr(knob, "shadow_elevation", 1)
             root.on_pointer_down = lambda _event=None: setattr(knob, "shadow_elevation", 1)
             root.on_pointer_up = lambda _event=None: setattr(knob, "shadow_elevation", 2)
-        return self.apply_modifier(root)
-
-
-@dataclass
-class SegmentedControl(WidgetComponent):
-    options: Sequence[str]
-    value: str | None = None
-    on_change: Callable[[str], None] | None = None
-    disabled: bool = False
-    size: str = "medium"
-    expand: bool = False
-
-    def build(self):
-        t = self.theme
-        if self.size not in {"small", "medium"}:
-            raise ValueError("SegmentedControl size must be 'small' or 'medium'")
-        options = tuple(self.options)
-        if not options or any(not isinstance(o, str) or not o for o in options):
-            raise ValueError("SegmentedControl requires non-empty options")
-        if len(set(options)) != len(options):
-            raise ValueError("SegmentedControl options must be unique")
-        value = self.value or options[0]
-        if value not in options:
-            raise ValueError("value must be one of options")
-        is_small = self.size == "small"
-        seg_h = 28 if is_small else 36
-        font_sz = t.type_label_medium if is_small else t.type_label_large
-        h_pad = t.space_2 if is_small else t.space_3
-        segment_width = None if self.expand else max(
-            44.0 if is_small else 48.0,
-            round(max(len(option) for option in options) * font_sz * 0.58 + (16.0 if is_small else 24.0)),
-        )
-        children = []
-        outer_r = t.radius_medium
-        track_pad = 3.0
-        seg_r = inner_radius(outer_r, track_pad, minimum=4.0)
-        for i, option in enumerate(options):
-            selected = value == option
-            text = _text_node(option, color=t.foreground if selected else t.muted,
-                              size=font_sz, weight="semibold" if selected else "medium",
-                              font=t.font, align="center", wrap=False)
-            segment = LayoutNode.box(text, width=segment_width, height=seg_h,
-                                     min_height=seg_h,
-                                     weight=1 if self.expand else 0,
-                                     align=Alignment.CENTER,
-                                     padding=Insets.symmetric(horizontal=h_pad),
-                                     background=t.surface if selected else None,
-                                     radius=seg_r,
-                                     accessibility_role="radio", accessibility_label=option,
-                                     accessibility_selected=selected,
-                                     accessibility_disabled=self.disabled,
-                                     focus_ring_color=None if self.disabled else t.focus,
-                                     focus_ring_width=2,
-                                     on_click=None if self.disabled else lambda _e=None, v=option: self._choose(v))
-            if not self.disabled:
-                def seg_key(event=None, idx=i):
-                    from ._keys import _KEY_LEFT, _KEY_RIGHT
-                    code = getattr(getattr(event, "key", None), "keycode", None)
-                    if code in (_KEY_LEFT, _KEY_RIGHT):
-                        nxt = (idx - 1 if code == _KEY_LEFT else idx + 1) % len(options)
-                        self._choose(options[nxt])
-                        return True
-                    return False
-                segment.on_key_down = seg_key
-            if selected:
-                segment.shadow_elevation = 1
-            children.append(segment)
-        root = LayoutNode.row(*children, spacing=2,
-                              padding=Insets.all(3),
-                              cross_align=Alignment.CENTER,
-                              background=t.surface_container,
-                              border_color=t.outline_variant,
-                              border_width=1,
-                              radius=t.radius_medium,
-                              key=self.key, accessibility_role="radiogroup",
-                              accessibility_label="Options", accessibility_value=value,
-                              accessibility_disabled=self.disabled)
-        root.min_height = seg_h + 6
-        root._segment_nodes = {o: n for o, n in zip(options, children)}
-        self._active_value = value
-        self._built_root = root
-        return self.apply_modifier(root)
-
-    def _choose(self, value):
-        self.value = value
-        if hasattr(self, "_built_root"):
-            self._built_root.accessibility_value = value
-            for option, node in self._built_root._segment_nodes.items():
-                selected = option == value
-                _animate_node_bg(node, self.theme.surface if selected else None, 0.14)
-                node.shadow_elevation = 1 if selected else 0
-                node.children[0].text_color = self.theme.foreground if selected else self.theme.muted
-                node.children[0].font_weight = "semibold" if selected else "medium"
-                node.accessibility_selected = selected
-        if self.on_change:
-            self.on_change(value)
+        return root
 
 
 @dataclass
@@ -473,10 +382,11 @@ class RadioGroup(WidgetComponent):
 @dataclass
 class Slider(WidgetComponent):
     value: float = 0
+    _: KW_ONLY
     minimum: float = 0
     maximum: float = 100
     step: float | None = None
-    width: float = 240
+    width = LayoutDimension(240)
     on_change: Callable[[float], None] | None = None
     disabled: bool = False
 
@@ -567,7 +477,7 @@ class Slider(WidgetComponent):
             track.on_pointer_enter = _on_enter
             track.on_pointer_leave = _on_leave
             track.on_key_down = self._key_down
-        return self.apply_modifier(track)
+        return track
 
     def _set_value(self, value, *, animate: bool = False):
         if self.disabled:
@@ -577,6 +487,8 @@ class Slider(WidgetComponent):
         if self.step:
             value = self.minimum + round((value - self.minimum) / self.step) * self.step
             value = min(self.maximum, max(self.minimum, value))
+        if self._request_change(value):
+            return
         self.value = value
         if hasattr(self, "_track"):
             old_frac = (old_value - self.minimum) / (self.maximum - self.minimum)
@@ -640,6 +552,7 @@ class Slider(WidgetComponent):
 @dataclass
 class Chip(WidgetComponent):
     title: str = ""
+    _: KW_ONLY
     variant: str = "outlined"
     selected: bool = False
     disabled: bool = False
@@ -729,7 +642,7 @@ class Chip(WidgetComponent):
         if self.elevated and not self.disabled:
             pill.shadow_elevation = 1
         _interactive(pill, t, disabled=self.disabled, on_click=self.on_click, tint=fg)
-        return self.apply_modifier(pill)
+        return pill
 
 
 @dataclass
@@ -737,17 +650,17 @@ class ChoiceChip(Chip):
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FilterChip(Chip):
     show_checkmark: bool = True
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InputChip(Chip):
     variant: str = "outlined"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SuggestionChip(Chip):
     variant: str = "outlined"
     show_checkmark: bool = False
@@ -756,6 +669,7 @@ class SuggestionChip(Chip):
 @dataclass
 class RadioButton(WidgetComponent):
     label: str = ""
+    _: KW_ONLY
     selected: bool = False
     on_select: Callable[[], None] | None = None
     on_click: Callable | None = None
@@ -782,6 +696,8 @@ class RadioButton(WidgetComponent):
         def activate(_e=None):
             if self.disabled:
                 return
+            if self._controlled:
+                return self.on_click(_e)
             self.selected = True
             dot.border_color = t.primary
             dot.border_width = 6
@@ -803,7 +719,7 @@ class RadioButton(WidgetComponent):
             radius=t.radius_small,
         )
         _interactive(root, t, disabled=self.disabled, on_click=activate)
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -853,7 +769,7 @@ class RatingBar(WidgetComponent):
             accessibility_range_max=self.maximum,
             accessibility_range_value=self.value,
         )
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -890,7 +806,7 @@ class SelectionGroup(WidgetComponent):
     title: str | None = None
 
     def build(self):
-        return self.apply_modifier(
+        return (
             _row(*[_as_node(c) for c in self.children], spacing=self.theme.space_2,
                  flex_wrap=True, wrap_spacing=self.theme.space_2, key=self.key,
                  accessibility_role="group", accessibility_label=self.title or "Selection group")
@@ -909,14 +825,13 @@ class RatingIndicator(RatingBar):
         return node
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TriStateCheckbox(Checkbox):
     """Cycle unchecked, checked and mixed, emitting False, True and None."""
     on_change: Callable[[bool | None], None] | None = None
 
-    def _advance(self):
-        self.checked = False if self.indeterminate else None if self.checked else True
-        self.indeterminate = self.checked is None
+    def _next_checked(self):
+        return False if self.indeterminate else None if self.checked else True
 
 
 Toggle = Switch
@@ -936,14 +851,14 @@ class MultiSelect(WidgetComponent):
             self.selected = tuple(x for x in self.items if x in values)
             if self.on_change:
                 self.on_change(self.selected)
-        return LayoutNode.column(*(Checkbox(item, item in self.selected,
-            lambda checked, item=item: toggle(item, checked), disabled=self.disabled,
+        return LayoutNode.column(*(Checkbox(item, checked=item in self.selected,
+            on_change=lambda checked, item=item: toggle(item, checked), disabled=self.disabled,
             theme=self.theme).build() for item in self.items), key=self.key, accessibility_role="group")
 
 
 @dataclass
 class VerticalSlider(Slider):
-    height: float = 240
+    height = LayoutDimension(240)
 
     def build(self):
         from ._keys import _KEY_UP, _KEY_DOWN
@@ -984,7 +899,7 @@ class VerticalSlider(Slider):
 __all__ = [
     "BrightnessSlider", "Checkbox", "Chip", "ChoiceChip", "FilterChip",
     "InputChip", "MultiSelect", "RadioButton", "RadioGroup", "RatingBar",
-    "RatingIndicator", "SegmentedControl", "SelectableCard", "SelectionGroup",
+    "RatingIndicator", "SelectableCard", "SelectionGroup",
     "Slider", "SuggestionChip", "Switch", "Toggle", "TriStateCheckbox",
     "VerticalSlider", "VolumeSlider",
 ]

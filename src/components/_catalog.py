@@ -1,5 +1,8 @@
 """Compositional shells used for the long tail of the component catalog."""
 from __future__ import annotations
+from core.units import dp
+from compose.modifier import Modifier
+from . import button as _buttons
 
 from inspect import currentframe
 from typing import Any
@@ -18,10 +21,10 @@ class CatalogComponent(WidgetComponent):
     role = "surface"
     positional_fields = ("title",)
 
-    def __init__(self, *args, theme=None, key=None, **kwargs):
+    def __init__(self, *args, modifier: Modifier | None = None, key=None, theme=None, **kwargs):
         if len(args) > len(self.positional_fields):
             raise TypeError(f"{type(self).__name__} accepts at most {len(self.positional_fields)} positional values")
-        WidgetComponent.__init__(self, theme=theme or LocalTheme.current, key=key)
+        WidgetComponent.__init__(self, modifier=modifier, key=key, theme=theme or LocalTheme.current)
         for name, value in zip(self.positional_fields, args):
             kwargs.setdefault(name, value)
         self.__dict__.update(kwargs)
@@ -54,7 +57,7 @@ class CatalogComponent(WidgetComponent):
                 placeholder=str(getattr(self, "placeholder", "Enter value")),
                 disabled=disabled,
                 error=getattr(self, "error", None),
-                width=getattr(self, "width", 280),
+                modifier=Modifier().width(dp(getattr(self, "width", 280))),
                 on_change=getattr(self, "on_change", None),
                 theme=t,
                 key=self.key,
@@ -77,24 +80,11 @@ class CatalogComponent(WidgetComponent):
                 key=self.key,
             ).build()
 
-        if self.role == "icon_button":
-            from .button import IconButton
-            return IconButton(
-                icon=icon_name or "check",
-                label=str(title or type(self).__name__),
-                on_click=callback,
-                variant=variant if variant in {"standard", "ghost", "filled", "tonal", "outlined"} else "outlined",
-                disabled=disabled,
-                theme=t,
-                key=self.key,
-            ).build()
-
         if self.role == "image":
             from .display import Image
             return Image(
                 source=getattr(self, "source", None),
-                width=getattr(self, "width", 220),
-                height=getattr(self, "height", 128),
+                modifier=Modifier().size(dp(getattr(self, "width", 220)), dp(getattr(self, "height", 128))),
                 alt=str(getattr(self, "alt", title or type(self).__name__)),
                 radius=getattr(self, "radius", t.radius_large),
                 theme=t,
@@ -141,7 +131,6 @@ class CatalogComponent(WidgetComponent):
             return chart_node
 
         if self.role == "media":
-            from .button import IconButton
             preview = LayoutNode.box(
                 width=getattr(self, "width", 260),
                 height=getattr(self, "height", 144),
@@ -150,8 +139,13 @@ class CatalogComponent(WidgetComponent):
                 accessibility_role="group",
                 accessibility_label=str(title or type(self).__name__),
             )
-            play = IconButton("circle", "Play", on_click=callback,
-                              variant="filled", theme=t).build()
+            play = _buttons.IconButton(
+                lambda action=callback: action(None) if action else None,
+                'circle',
+                content_description='Play',
+                colors=_buttons.IconButtonColors(t.primary, t.on_primary),
+                theme=t,
+            )
             preview.children.append(LayoutNode.box(play, align=Alignment.CENTER))
             caption = _text_node(str(title or type(self).__name__), color=t.foreground,
                                  size=t.type_body_small, font=t.font, wrap=False)
@@ -185,7 +179,7 @@ class CatalogComponent(WidgetComponent):
         body = []
         if icon_name:
             from .display import Icon
-            body.append(Icon(icon_name, size=20, color=t.primary, theme=t).build())
+            body.append(Icon(icon_name, size=dp(20), color=t.primary, theme=t).build())
         if title is not None:
             color = t.danger if variant in {"danger", "error"} else t.foreground
             body.append(_text_node(str(title), color=color, size=t.type_title_medium,
@@ -230,12 +224,6 @@ class CatalogComponent(WidgetComponent):
                             accessibility_role="button" if callback else "text",
                             accessibility_label=label, key=self.key)
             return _interactive(node, t, disabled=disabled, on_click=callback)
-
-        if self.role in {"button", "link"}:
-            from .button import Button
-            return Button(str(title or "Action"), on_click=callback,
-                          variant="primary" if variant == "primary" else "outline",
-                          disabled=disabled, icon=icon_name, theme=t, key=self.key).build()
 
         horizontal = self.role in {"row", "toolbar", "navigation", "list_item"}
         factory = LayoutNode.row if horizontal else LayoutNode.column

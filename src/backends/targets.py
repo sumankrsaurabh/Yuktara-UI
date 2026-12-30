@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import runpy
 import shutil
 import sys
 from functools import partial
@@ -12,7 +11,10 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-PACKAGES = ("assets", "backends", "component", "components", "compose", "core", "dependencies", "integrations",
+from dependencies.entry import bundle_source, run_entry
+
+
+PACKAGES = ("yuktara", "assets", "backends", "component", "components", "compose", "core", "dependencies", "integrations",
             "layout", "reactivity", "rendering", "text", "themes")
 PYODIDE_FILES = ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm",
                  "python_stdlib.zip", "pyodide-lock.json")
@@ -27,9 +29,10 @@ def package_root(package):
 
 def bundle(entry, destination):
     """Ship only the explicit application file and framework resources."""
-    compile(entry.read_bytes(), str(entry), "exec")
+    source = bundle_source(entry)
+    compile(source, str(entry), "exec", dont_inherit=True)
     with ZipFile(destination, "w", compression=ZIP_DEFLATED) as archive:
-        archive.write(entry, "main.py")
+        archive.writestr("main.py", source)
         for package in PACKAGES:
             root = package_root(package)
             for path in sorted(root.rglob("*")):
@@ -78,7 +81,7 @@ def launch(args):
             raise SystemExit("A desktop target must run on its own operating system.")
         sys.path.insert(0, str(entry.parent))
         sys.argv = [str(entry)]
-        runpy.run_path(str(entry), run_name="__main__")
+        run_entry(entry)
         return 0
     output, tools = Path(args.output).resolve(), Path(args.tools).resolve()
     if args.target in ("android", "ios"):

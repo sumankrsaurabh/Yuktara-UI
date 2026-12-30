@@ -3,7 +3,7 @@
 **Status:** Current experimental API contract.  
 **Pre-publication policy:** redundant compatibility aliases and facades are removed.
 
-See the [public API plan](PUBLIC_API_PLAN.md) for the complete ownership map,
+See the [combined upgrade plan](UI_UPGRADE_PLAN.md) for the complete ownership map,
 Compose-inspired contracts, migration phases, and stability acceptance criteria.
 
 The app-facing widget API is the curated Material 3 catalog exported by
@@ -16,23 +16,23 @@ DSL, implicit global theme, or call-site magic.
 
 `AppWindow` and `set_content` provide the canonical high-level entry point. The root builder is a
 zero-argument callable returning a built widget tree. Applications create the
-tree through component instances and do not construct or manipulate the
+tree through composable functions and do not construct or manipulate the
 internal `LayoutNode` directly:
 
 ```python
 from yuktara import NativeTheme
-from yuktara.ui import Button, Column, Text
+from yuktara.ui import Arrangement, Button, Column, Text
 from yuktara.ui.window import AppWindow, set_content
 
 
 def App():
     return Column(
-        children=(
+        content=(
             Text("Hello Yuktara", role="title"),
-            Button("Continue", on_click=handle_continue),
+            Button(lambda: print("Continue"), "Continue"),
         ),
-        spacing=12,
-    ).build()
+        verticalArrangement=Arrangement.spacedBy("12dp"),
+    )
 
 
 window = AppWindow(title="Example", theme=NativeTheme.light())
@@ -67,11 +67,11 @@ from yuktara.ui.window import AppWindow, set_content
 def Counter():
     count = remember_state(0)
     return Column(
-        children=(
+        content=(
             Text(f"Count: {count.value}"),
-            Button("Increment", on_click=lambda _event: count.update(count.value + 1)),
+            Button(lambda: count.update(lambda n: n + 1), "Increment"),
         ),
-    ).build()
+    )
 
 
 window = AppWindow(title="Counter")
@@ -84,43 +84,23 @@ key. Unkeyed siblings at one call site retain by call order. These semantics
 are implemented, but remain experimental until the focused compatibility
 coverage described in the public API plan is complete.
 
-Use the `Column`, `Row`, and other supported component classes for layout;
-state retention and recomposition are provided by `compose.state.composable`.
+## Composition, slots and modifiers
 
-## Component composition and content slots
+The public catalog is defined in yuktara.ui.compose. All public widget
+names resolve to these functions. Direct calls return content that a parent
+can adopt. A scoped container collects emitted children in order. A callable
+slot runs during the parent composition and may return content or emit it.
+An explicit result wins. An exception restores the previous collector.
+Lazy item builders remain deferred until layout requests a visible item.
 
-- A component instance owns parameters and `build()` returns the framework's
-  internal tree representation. Applications should pass component instances
-  through documented content slots and should not inspect or mutate that tree.
-- `Row`, `Column`, `Box`, `Spacer`, and the lazy layouts are the supported
-  application layout components.
-- For new components, use one `content` slot for singular content and
-  `children` for plural content. Named regions such as `header`, `footer`, or
-  `actions` should be explicit rather than encoded in positional conventions.
-- Use a Yuktara widget component for content. Arbitrary values should not be
-  silently stringified; use `Text`.
-- Deferred content callables remain unsupported until their slot identity,
-  invocation timing, and disposal behavior are specified and covered. Use
-  eager nodes and widget instances in component content parameters.
+Button accepts exactly one of text or content, and activation receives no
+event argument. Toggle callbacks receive the requested next value. Fields
+accept value and on_value_change. See the [signature inventory](DECLARATIVE_WIDGET_INVENTORY.md)
+for per-family options.
 
-Use `content` for singular content, `children` for plural content, and named
-regions for semantic slots. Component-specific constructors should follow this
-contract directly.
-
-## Modifier integration
-
-New or migrated component constructors accept a keyword-only
-`modifier: Modifier | None = None`. Apply the chain to the component's outer
-node after its default style is built. Keep modifier operations immutable and
-order-sensitive; the existing chain applies operations in order, and padding
-creates a layout wrapper.
-
-Every component subclass's `build()` now applies its configured modifier to
-the returned outer node. Existing explicit `apply_modifier()` calls are
-recognized to avoid applying the same chain twice. `Modifier.align()` sets the
-child cross-axis alignment supported by the layout engine. Modifier behavior
-still needs component-level conformance coverage. Operations such as `offset`
-and graphics transforms remain planned.
+The immutable modifier chain applies once after the component is built.
+Padding and scrolling create new layers, so parents and content may have
+different dimensions. See the [modifier guide](../guides/modifiers.md).
 
 ## Theme access
 
@@ -139,7 +119,7 @@ thread-safe, while recomposition is constrained to the scope's owner thread.
 `derived_state_of(calculation)` and `DerivedState` track observable inputs and
 recompute when those inputs change. A derived value created in composition is
 remembered and closed with its scope; callers creating one outside composition
-must call `close()`. Transaction/snapshot semantics are not current APIs.
+must call `close()`. Use snapshot_transaction for grouped updates and rollback.
 `side_effect()` and `disposable_effect()` are available through `compose.state`;
 they run after successful composition and dispose by slot/key.
 `launched_effect(*keys, effect=..., on_error=...)` starts its awaitable after
@@ -164,8 +144,8 @@ composable screen pattern.
 
 ## Component and runtime lifecycle
 
-- A widget's `build()` creates/updates declarative content; it does not mount
-  resources or own subscriptions.
+- A public composable describes content. Retained widgets handle internal
+  construction. Composition scopes own subscriptions and effects.
 - The runtime lifecycle wrapper owns mount, reconciliation, state bindings,
   and unmount cleanup. Its canonical import is `reactivity.ComponentInstance`;
   `ComponentInstance` is the lifecycle type.

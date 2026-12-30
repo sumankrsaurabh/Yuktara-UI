@@ -110,6 +110,22 @@ class AndroidSkiaRenderer:
                           [float(r) for r in radii for _ in range(2)], Path.Direction.CW)
         return path
 
+    @staticmethod
+    def _polygon(points):
+        from android.graphics import Path
+        path = Path()
+        path.moveTo(*points[0])
+        for point in points[1:]:
+            path.lineTo(*point)
+        path.close()
+        return path
+
+    def clip_polygon(self, points):
+        self.canvas.clipPath(self._polygon(points))
+
+    def draw_polygon(self, points, color, *, stroke_width=0.0, blur=0.0):
+        self.canvas.drawPath(self._polygon(points), self._paint(color, stroke_width or None))
+
     def clip_rect(self, x, y, width, height, radius=0):
         if radius:
             self.canvas.clipPath(self._path(x, y, width, height, radius))

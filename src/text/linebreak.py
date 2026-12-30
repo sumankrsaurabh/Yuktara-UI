@@ -85,9 +85,6 @@ def can_break_between(left: str, right: str) -> bool:
     if left_base in _OPENING or right_base in _CLOSING:
         return False
     if left_base in _HYPHENS:
-        # Avoid splitting negative numbers like "-5" when '-' follows whitespace/opening.
-        if left_base == "-" and _is_numeric(right):
-            return False
         return True
     if _is_ideographic(left) or _is_ideographic(right):
         # Keep punctuation attached to its conventional side while allowing
@@ -95,6 +92,9 @@ def can_break_between(left: str, right: str) -> bool:
         return True
     # Avoid splitting alphabetic and numeric sequences at arbitrary points.
     if _is_alphanumeric(left) and _is_alphanumeric(right):
+        return False
+    # Keep decimals (3.14), IPs (127.0.0.1), and formatted numbers (1,000) intact.
+    if left_base in {".", ",", ":", "/"} and _is_numeric(right):
         return False
     # Break after closing/sentence punctuation when followed by non-closing text.
     if left_base in _CLOSING:

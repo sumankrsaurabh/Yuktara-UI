@@ -1,6 +1,8 @@
 """Motion components that expose stable, theme-aware transition surfaces."""
 from __future__ import annotations
 
+from . import button as _buttons
+from ._component_base import LayoutDimension
 from dataclasses import dataclass
 
 from layout import LayoutNode
@@ -11,8 +13,8 @@ from .display import _as_node
 
 @dataclass
 class Shimmer(WidgetComponent):
-    width: float | str = 200
-    height: float = 20
+    width = LayoutDimension(200)
+    height = LayoutDimension(20)
     radius: float | None = None
     title: str | None = None
 
@@ -30,12 +32,18 @@ class Shimmer(WidgetComponent):
         )
         phase = [0.0]
         try:
+            import weakref
             from compose.animations import LocalAnimationClock
             clock = LocalAnimationClock.current
             if not clock.reduced_motion:
+                node_ref = weakref.ref(node)
+
                 def _tick(dt):
+                    if node_ref() is None:
+                        return False
                     phase[0] = (phase[0] + dt * 0.8) % 1.0
                     return True
+
                 clock.register(_tick)
         except Exception:
             pass
@@ -51,7 +59,7 @@ class Shimmer(WidgetComponent):
             draw_lg(b.x, b.y, b.width, b.height, colors, radius=target.radius)
 
         node.paint_callback = _paint
-        return self.apply_modifier(node)
+        return node
 
 
 class _Transition(CatalogComponent):
@@ -187,9 +195,12 @@ class SpringAnimation(ScaleTransition):
 
 class AnimatedIcon(RotationTransition):
     def build(self):
-        from .button import IconButton
-        self.child = IconButton(getattr(self, "icon", "check"), getattr(self, "title", "Icon"),
-                                on_click=getattr(self, "on_click", None), theme=self.theme)
+        self.child = _buttons.IconButton(
+            lambda action=getattr(self, 'on_click', None): action(None) if action else None,
+            getattr(self, 'icon', 'check'),
+            content_description=getattr(self, 'title', 'Icon'),
+            theme=self.theme,
+        )
         return super().build()
 
 

@@ -1,7 +1,8 @@
 """Data display primitives built from the shared surface and text system."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._component_base import LayoutDimension
+from dataclasses import KW_ONLY, dataclass
 from typing import Any, Sequence
 
 from layout import Alignment, Insets, LayoutNode
@@ -28,6 +29,7 @@ def _semantic_pair(t, variant: str):
 @dataclass
 class Badge(WidgetComponent):
     title: str = ""
+    _: KW_ONLY
     variant: str = "primary"
     dot: bool = False
     label: str | None = None
@@ -37,7 +39,7 @@ class Badge(WidgetComponent):
         text = self.label if self.label is not None else self.title
         fg, bg = _semantic_pair(t, self.variant)
         if not text:
-            return self.apply_modifier(
+            return (
                 LayoutNode.box(
                     width=8, height=8, background=fg, radius=4,
                     key=self.key, accessibility_role="status", accessibility_label="Badge",
@@ -58,7 +60,7 @@ class Badge(WidgetComponent):
             background=bg, radius=t.radius_pill, key=self.key,
             accessibility_role="status", accessibility_label=str(text),
         )
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -98,7 +100,7 @@ class StepProgress(WidgetComponent):
                        color=t.foreground if (done or active) else t.muted,
                        weight="semibold" if active else "normal", wrap=False, theme=t).build()
             items.append(_row(circle, lbl, spacing=6))
-        return self.apply_modifier(
+        return (
             _row(*items, spacing=8, key=self.key, accessibility_role="progressbar",
                  accessibility_label=self.title or "Progress steps",
                  accessibility_range_min=0, accessibility_range_max=len(self.steps),
@@ -135,7 +137,7 @@ class DownloadProgress(WidgetComponent):
             accessibility_value=f"{pct}%",
         )
         node.shadow_elevation = 1
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -159,7 +161,7 @@ class DotBadge(WidgetComponent):
             radius=self.size / 2, key=self.key,
             accessibility_role="status", accessibility_label=self.title or "Notification",
         )
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -210,6 +212,7 @@ from .selection import Chip  # noqa: E402, F401
 @dataclass
 class CircularProgressIndicator(WidgetComponent):
     value: float | None = None
+    _: KW_ONLY
     maximum: float = 100.0
     size: float = 36.0
     stroke_width: float = 3.5
@@ -227,17 +230,7 @@ class CircularProgressIndicator(WidgetComponent):
             accessibility_label=self.label or "Loading",
             accessibility_value=f"{round(fraction * 100)}%" if fraction is not None else "Indeterminate",
         )
-        if fraction is None:
-            try:
-                from compose.animations import LocalAnimationClock
-                clock = LocalAnimationClock.current
-                if not clock.reduced_motion:
-                    def _spin(dt, target=node):
-                        target._spinner_phase = (target._spinner_phase + dt * 1.1) % 1.0
-                        return True
-                    clock.register(_spin)
-            except Exception:
-                pass
+        # Indeterminate spinner phase is driven centrally by NativeRuntime._advance_indeterminate_indicators.
         def paint(r, target):
             b = target.bounds
             cx, cy = b.x + b.width / 2, b.y + b.height / 2
@@ -247,13 +240,13 @@ class CircularProgressIndicator(WidgetComponent):
             start = -90.0 if fraction is not None else (-90.0 + target._spinner_phase * 360.0)
             r.draw_arc(cx, cy, rad, start, sweep, fg, stroke_width=self.stroke_width)
         node.paint_callback = paint
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
 class Skeleton(WidgetComponent):
-    width: float | str = 200
-    height: float = 16
+    width = LayoutDimension(200)
+    height = LayoutDimension(16)
     radius: float | None = None
     title: str | None = None
 
@@ -265,12 +258,13 @@ class Skeleton(WidgetComponent):
             radius=t.radius_small if self.radius is None else self.radius,
             key=self.key, accessibility_hidden=True,
         )
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
 class ProgressBar(WidgetComponent):
     value: float = 0
+    _: KW_ONLY
     maximum: float = 100
     label: str | None = None
     color: int | None = None
@@ -309,14 +303,14 @@ class ProgressBar(WidgetComponent):
             accessibility_range_max=self.maximum,
             accessibility_range_value=self.value,
         )
-        return self.apply_modifier(track)
+        return track
 
 
 @dataclass
 class ScrollView(WidgetComponent):
     child: Any = None
     axis: str = "vertical"
-    height: float | None = None
+    height = LayoutDimension(None)
 
     def __post_init__(self):
         super().__post_init__()
@@ -366,7 +360,7 @@ class AccordionItem(WidgetComponent):
             LayoutNode.column(_as_node(self.content), spacing=0, padding=Insets.all(t.space_3))
             if self.expanded else LayoutNode.column()
         )
-        return self.apply_modifier(LayoutNode.column(header, body, spacing=t.space_1, key=self.key))
+        return (LayoutNode.column(header, body, spacing=t.space_1, key=self.key))
 
 @dataclass
 class Accordion(WidgetComponent):

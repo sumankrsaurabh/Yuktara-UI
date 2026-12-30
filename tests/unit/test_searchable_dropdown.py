@@ -1,5 +1,5 @@
-from component.dropdown import Dropdown
-from component.overlay_manager import OverlayManager
+from components.dropdown import Dropdown
+from components.overlay_manager import OverlayManager
 from compose.composition_local import LocalOverlayManager
 from integrations.dispatcher import InputDispatcher, SDLK_DOWN, SDLK_ESCAPE, SDLK_RETURN, SDLK_TAB, SDLK_UP
 from integrations.events import EventType, InputEvent, KeyEvent, PointerEvent

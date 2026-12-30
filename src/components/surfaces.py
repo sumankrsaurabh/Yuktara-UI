@@ -1,35 +1,55 @@
 """Surface family: quiet cards, list rows, and app bars with shared geometry."""
 from __future__ import annotations
+from core.units import dp
+from compose.modifier import Modifier
+from . import button as _buttons
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Any, Callable
 
 from core.design_rules import inner_radius
+from core.shapes import Shape, resolve_shape
 from layout import Alignment, Insets, LayoutNode
-from ._base import WidgetComponent, _animate_node_bg, _animate_node_border, _interactive, _row, _text_node
+from ._base import (
+    WidgetComponent,
+    _animate_node_bg,
+    _animate_node_border,
+    _blend_colors,
+    _interactive,
+    _row,
+    _state_colors,
+    _text_node,
+)
 from .display import Label, Text, _as_node
 
 
 @dataclass
 class Surface(WidgetComponent):
     child: Any = None
-    padding: Insets = Insets.all(16)
+    _: KW_ONLY
+    shape: Shape | None = None
+    content_padding: Insets = Insets.all(16)
     color: int | None = None
     radius: float | None = None
     outlined: bool = False
     elevation: int = 0
     glass: bool = False
 
+    def _surface_shape(self) -> Shape:
+        default = self.theme.radius_extra_large if self.glass else self.theme.radius_large
+        return resolve_shape(self.shape, self.radius, default)
+
     def build(self):
         t = self.theme
+        shape = self._surface_shape()
         bg = (t.glass_surface if self.glass else t.surface) if self.color is None else self.color
         border_c = t.glass_border if self.glass else (t.outline_variant if self.outlined else None)
         border_w = 1 if (self.outlined or self.glass) else 0
         node = LayoutNode.box(
             _as_node(self.child),
-            padding=self.padding,
+            padding=self.content_padding,
             background=bg,
-            radius=(t.radius_extra_large if self.glass else t.radius_large) if self.radius is None else self.radius,
+            radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             border_color=border_c,
             border_width=border_w,
             key=self.key,
@@ -38,10 +58,10 @@ class Surface(WidgetComponent):
         if self.glass:
             node.backdrop_blur = 18.0
             node.backdrop_refraction = True
-        return self.apply_modifier(node)
+        return node
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Card(Surface):
     title: str | None = None
     subtitle: str | None = None
@@ -74,13 +94,13 @@ class Card(Surface):
                 children.append(_as_node(self.child))
         bg = (t.glass_surface if self.glass else t.surface) if self.color is None else self.color
         border_c = t.glass_border if self.glass else t.outline_variant
-        radius = (t.radius_extra_large if self.glass else t.radius_large) if self.radius is None else self.radius
+        shape = self._surface_shape()
         node = super().build() if not children else LayoutNode.column(
             *children,
             spacing=t.space_2,
-            padding=self.padding,
+            padding=self.content_padding,
             background=bg,
-            radius=radius,
+            radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             border_color=border_c,
             border_width=1,
             key=self.key,
@@ -115,13 +135,20 @@ class Card(Surface):
             resting_border = node.border_color
             resting_bg = node.background
             resting_elev = node.shadow_elevation
+            hover_bg, pressed_bg = _state_colors(resting_bg, t, tint=t.primary)
+            hover_border = _blend_colors(
+                resting_border if resting_border is not None else t.outline_variant,
+                t.primary,
+                0.45,
+            )
             if self.disabled:
                 node.on_pointer_enter = None
                 node.on_pointer_leave = None
                 node.on_pointer_down = None
             else:
                 node.on_pointer_enter = lambda _e=None: (
-                    _animate_node_border(node, t.primary, 0.14),
+                    _animate_node_border(node, hover_border, 0.14),
+                    _animate_node_bg(node, hover_bg, 0.15),
                     setattr(node, "shadow_elevation", min(5, resting_elev + 1)),
                 )
                 node.on_pointer_leave = lambda _e=None: (
@@ -130,24 +157,37 @@ class Card(Surface):
                     setattr(node, "shadow_elevation", resting_elev),
                 )
                 node.on_pointer_down = lambda _e=None: (
-                    _animate_node_bg(node, t.surface_container_high, 0.08),
+                    _animate_node_bg(node, pressed_bg, 0.10),
                     setattr(node, "shadow_elevation", max(0, resting_elev - 1)),
                 )
-                node.on_pointer_up = lambda _e=None: (
-                    _animate_node_bg(node, resting_bg, 0.14),
-                    setattr(node, "shadow_elevation", min(5, resting_elev + 1)),
-                )
+
+                def pointer_up(event=None):
+                    pointer = getattr(event, "pointer", None)
+                    is_touch = (
+                        pointer is None
+                        or getattr(pointer, "source", "mouse") == "touch"
+                    )
+                    _animate_node_bg(
+                        node, resting_bg if is_touch else hover_bg, 0.15,
+                    )
+                    node.shadow_elevation = (
+                        resting_elev if is_touch
+                        else min(5, resting_elev + 1)
+                    )
+
+                node.on_pointer_up = pointer_up
                 for child in getattr(node, "children", ()):
                     if getattr(child, "accessibility_hidden", False):
                         continue
                     child.on_click = self.on_click
                     child._card_action_parent = node
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
 class ListTile(WidgetComponent):
     title: str
+    _: KW_ONLY
     subtitle: str | None = None
     leading: Any = None
     trailing: Any = None
@@ -176,12 +216,13 @@ class ListTile(WidgetComponent):
                     min_height=48, background=t.primary_soft if self.selected else None,
                     radius=t.radius_medium, key=self.key, accessibility_role="listitem",
                     accessibility_label=self.title, accessibility_selected=self.selected)
-        return self.apply_modifier(_interactive(node, t, disabled=self.disabled, on_click=self.on_click))
+        return (_interactive(node, t, disabled=self.disabled, on_click=self.on_click))
 
 
 @dataclass
 class AppBar(WidgetComponent):
     title: str
+    _: KW_ONLY
     leading: Any = None
     actions: tuple[Any, ...] = ()
     prominent: bool = False
@@ -224,15 +265,15 @@ class AppBar(WidgetComponent):
             target.bounds.right, target.bounds.bottom - 1,
             t.outline_variant, stroke_width=1,
         )
-        return self.apply_modifier(node)
+        return node
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ElevatedCard(Card):
     elevation: int = 2
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OutlinedCard(Card):
     elevation: int = 0
 
@@ -268,7 +309,7 @@ class GroupBox(WidgetComponent):
         items = [Text(self.title, role="overline", color=t.muted, weight="semibold", theme=t).build(), box]
         if self.footer:
             items.append(Text(self.footer, role="caption", color=t.muted, theme=t).build())
-        return self.apply_modifier(
+        return (
             LayoutNode.column(*items, spacing=t.space_1 + 2, key=self.key, accessibility_role="group", accessibility_label=self.title)
         )
 
@@ -285,7 +326,6 @@ class ProfileCard(WidgetComponent):
 
     def build(self):
         t = self.theme
-        from .button import Button
         from .display import Avatar
         display_name = self.title or self.name
         top = _row(
@@ -295,13 +335,18 @@ class ProfileCard(WidgetComponent):
                 Text(self.role, role="caption", color=t.muted, wrap=False, theme=t).build(),
                 spacing=2, weight=1,
             ),
-            *([Button(self.action_label, variant="secondary", size="small", on_click=self.on_action, theme=t).build()] if self.action_label else []),
+            *([_buttons.FilledTonalButton(
+                lambda action=self.on_action: action(None) if action else None,
+                self.action_label,
+                content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                theme=t,
+            )] if self.action_label else []),
             spacing=t.space_3,
         )
         items = [top]
         if self.bio:
             items.append(Text(self.bio, role="body-small", color=t.muted, theme=t).build())
-        return Card(child=items, padding=Insets.all(t.space_4), elevation=1, theme=t, key=self.key).build()
+        return Card(child=items, content_padding=Insets.all(t.space_4), elevation=1, theme=t, key=self.key).build()
 
 
 @dataclass
@@ -313,22 +358,27 @@ class MediaCard(WidgetComponent):
 
     def build(self):
         t = self.theme
-        from .button import IconButton
         from .display import Image
         pad = t.space_3
         outer_r = t.radius_large + 4
         inner_r = inner_radius(outer_r, pad, minimum=t.radius_small)
-        cover = Image(width=240, height=116, alt=self.title, radius=inner_r, theme=t).build()
+        cover = Image(modifier=Modifier().size(dp(240), dp(116)), alt=self.title, radius=inner_r, theme=t).build()
         footer = _row(
             LayoutNode.column(
                 Text(self.title, role="label", weight="semibold", wrap=False, theme=t).build(),
                 *([Text(self.subtitle, role="caption", color=t.muted, wrap=False, theme=t).build()] if self.subtitle else []),
                 spacing=2, weight=1,
             ),
-            IconButton("circle", "Play", variant="filled", on_click=self.on_play, theme=t).build(),
+            _buttons.IconButton(
+                lambda action=self.on_play: action(None) if action else None,
+                'circle',
+                content_description='Play',
+                colors=_buttons.IconButtonColors(t.primary, t.on_primary),
+                theme=t,
+            ),
             spacing=t.space_2,
         )
-        return Card(child=(cover, footer), padding=Insets.all(pad), radius=outer_r, elevation=1, theme=t, key=self.key).build()
+        return Card(child=(cover, footer), content_padding=Insets.all(pad), radius=outer_r, elevation=1, theme=t, key=self.key).build()
 
 
 @dataclass
@@ -342,13 +392,12 @@ class ProductCard(WidgetComponent):
 
     def build(self):
         t = self.theme
-        from .button import Button
         from .data_display import Badge
         from .display import Image
         pad = t.space_3
         outer_r = t.radius_large + 4
         inner_r = inner_radius(outer_r, pad, minimum=t.radius_small)
-        preview = Image(width=220, height=104, alt=self.title, radius=inner_r, theme=t).build()
+        preview = Image(modifier=Modifier().size(dp(220), dp(104)), alt=self.title, radius=inner_r, theme=t).build()
         header = [Text(self.title, role="title-medium", weight="semibold", wrap=False, theme=t).build()]
         header[0].weight = 1
         if self.badge:
@@ -356,14 +405,19 @@ class ProductCard(WidgetComponent):
         footer = _row(
             Text(self.price, role="title", weight="bold", color=t.foreground, wrap=False, theme=t).build(),
             LayoutNode.box(width=0, height=1, weight=1),
-            Button(self.action_label, variant="primary", size="small", on_click=self.on_action, theme=t).build(),
+            _buttons.Button(
+                lambda action=self.on_action: action(None) if action else None,
+                self.action_label,
+                content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                theme=t,
+            ),
             spacing=t.space_2,
         )
         items = [preview, _row(*header, spacing=t.space_2)]
         if self.subtitle:
             items.append(Text(self.subtitle, role="caption", color=t.muted, theme=t).build())
         items.append(footer)
-        return Card(child=items, padding=Insets.all(pad), radius=outer_r, elevation=1, theme=t, key=self.key).build()
+        return Card(child=items, content_padding=Insets.all(pad), radius=outer_r, elevation=1, theme=t, key=self.key).build()
 
 
 @dataclass
@@ -376,23 +430,27 @@ class ActionCard(WidgetComponent):
 
     def build(self):
         t = self.theme
-        from .button import Button
         from .display import Icon
         pad = t.space_3
         outer_r = t.radius_large + 4
         badge_r = inner_radius(outer_r, pad, minimum=t.radius_small)
         row = _row(
-            LayoutNode.box(Icon(self.icon, size=20, color=t.primary, theme=t).build(),
+            LayoutNode.box(Icon(self.icon, size=dp(20), color=t.primary, theme=t).build(),
                            width=36, height=36, radius=badge_r, background=t.primary_soft, align=Alignment.CENTER),
             LayoutNode.column(
                 Text(self.title, role="label", weight="semibold", wrap=False, theme=t).build(),
                 *([Text(self.subtitle, role="caption", color=t.muted, wrap=False, theme=t).build()] if self.subtitle else []),
                 spacing=2, weight=1,
             ),
-            Button(self.action_label, variant="secondary", size="small", on_click=self.on_action, theme=t).build(),
+            _buttons.FilledTonalButton(
+                lambda action=self.on_action: action(None) if action else None,
+                self.action_label,
+                content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                theme=t,
+            ),
             spacing=t.space_3,
         )
-        return Card(child=row, padding=Insets.all(pad), radius=outer_r, elevation=1, theme=t, key=self.key).build()
+        return Card(child=row, content_padding=Insets.all(pad), radius=outer_r, elevation=1, theme=t, key=self.key).build()
 
 
 @dataclass
@@ -427,7 +485,7 @@ class ExpandableCard(WidgetComponent):
             head.accessibility_expanded = self.expanded
             body.children = [_as_node(self.content) if self.content is not None else Text("Expanded details.", role="body-small", color=t.muted, theme=t).build()] if self.expanded else []
         head.on_click = toggle
-        return Card(child=(head, body), padding=Insets.all(t.space_3), elevation=1, theme=t, key=self.key).build()
+        return Card(child=(head, body), content_padding=Insets.all(t.space_3), elevation=1, theme=t, key=self.key).build()
 
 
 @dataclass
@@ -445,8 +503,8 @@ class ChartCard(WidgetComponent):
             Text(self.value, role="title-medium", color=t.success, weight="bold", wrap=False, theme=t).build(),
             spacing=t.space_2,
         )
-        spark = Sparkline(data=self.data, width=200, height=44, theme=t).build()
-        return Card(child=(top, spark), padding=Insets.all(t.space_3), elevation=1, theme=t, key=self.key).build()
+        spark = Sparkline(data=self.data, modifier=Modifier().size(dp(200), dp(44)), theme=t).build()
+        return Card(child=(top, spark), content_padding=Insets.all(t.space_3), elevation=1, theme=t, key=self.key).build()
 
 
 @dataclass
@@ -508,7 +566,7 @@ class DisclosureGroup(WidgetComponent):
 
         header.on_click = toggle
         container.on_click = toggle
-        return self.apply_modifier(container)
+        return container
 
 
 __all__ = ["ActionCard", "AppBar", "Card", "ChartCard", "DisclosureGroup", "ElevatedCard", "ExpandableCard", "GlassCard", "GroupBox", "ListTile", "MediaCard", "OutlinedCard", "ProductCard", "ProfileCard", "Surface"]

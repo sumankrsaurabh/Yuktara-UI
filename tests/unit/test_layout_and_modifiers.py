@@ -1,3 +1,4 @@
+from yuktara.theme import dp
 import pytest
 
 from compose.modifier import Modifier
@@ -10,7 +11,7 @@ from integrations.events import EventType, InputEvent, PointerEvent
 
 def test_scrollable_modifier_keeps_content_extent_and_routes_wheel_events():
     content = LayoutNode.box(width=240, height=300)
-    viewport = Modifier().scrollable("both").size(100, 80).apply(content)
+    viewport = Modifier().scrollable("both").size(dp(100), dp(80)).apply(content)
     engine = LayoutEngine()
     bounds = Rect(0, 0, 100, 80)
     engine.layout(viewport, bounds)
@@ -67,7 +68,7 @@ def test_row_layout_allocates_remaining_width_to_weighted_child():
 
 
 def test_offset_modifier_moves_child_but_preserves_parent_slot():
-    shifted = Modifier().offset(7, -3).apply(LayoutNode.box(width=20, height=10))
+    shifted = Modifier().offset(dp(7), dp(-3)).apply(LayoutNode.box(width=20, height=10))
     following = LayoutNode.box(width=10, height=10)
     root = LayoutNode.row(shifted, following, spacing=4)
 
@@ -232,7 +233,7 @@ def test_all_runtime_interaction_fields_survive_reconciliation():
 
 def test_modifier_chain_is_immutable_and_applies_to_a_node():
     base = Modifier()
-    modified = base.width(100).padding(8).background(0xFF123456, radius=12)
+    modified = base.width(dp(100)).padding(dp(8)).background(0xFF123456, radius=dp(12))
 
     result = modified.apply(LayoutNode.box(), NativeTheme.light())
     base_result = base.apply(LayoutNode.box(), NativeTheme.light())

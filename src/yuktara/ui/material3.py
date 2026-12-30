@@ -1,4 +1,5 @@
-"""Material 3 application components."""
+"""Material components share one authoring API with yuktara.ui."""
+from .compose import *  # noqa: F403
+from .compose import WIDGETS
 
-from components.material3 import *  # noqa: F403
-from components.material3 import __all__
+__all__ = list(WIDGETS)

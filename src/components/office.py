@@ -1,5 +1,10 @@
 """Fast, backend-neutral building blocks for document and spreadsheet apps."""
 from __future__ import annotations
+from core.units import dp
+from . import button as _buttons
+from .display import Icon
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 
 from dataclasses import dataclass
 from math import isfinite
@@ -7,7 +12,6 @@ from typing import Any, Callable, Sequence
 
 from layout import Alignment, Insets, LayoutNode
 from ._base import WidgetComponent, _row
-from .button import Button
 from .display import Text
 from .lazy import LazyColumn
 from .text_input import TextField
@@ -59,15 +63,24 @@ class OfficeRibbon(WidgetComponent):
                 self.build()
                 if self.on_tab_change:
                     self.on_tab_change(value)
-            node = Button(label, variant="primary" if label == self.active_tab else "text",
-                          size="small", theme=t, on_click=activate).build()
+            node = (_buttons.Button if label == self.active_tab else _buttons.TextButton)(
+                activate,
+                label,
+                content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                theme=t,
+            )
             node.accessibility_role = "tab"
             node.accessibility_selected = label == self.active_tab
             tabs.append(node)
         groups = []
         for group in (self.tab_groups or {}).get(self.active_tab, self.groups):
-            commands = [Button(command.label, variant="outline", size="small", icon=command.icon, disabled=command.disabled,
-                               on_click=command.on_click, theme=t).build() for command in group.commands]
+            commands = [_buttons.OutlinedButton(
+                lambda action=command.on_click: action(None) if action else None,
+                content=lambda: (Icon(command.icon, size=dp(18), theme=t).build() if command.icon else None, Text(command.label, theme=t).build()),
+                content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                enabled=not (command.disabled),
+                theme=t,
+            ) for command in group.commands]
             group_node = LayoutNode.column(
                 LayoutNode.row(*commands, spacing=t.space_1, cross_align=Alignment.CENTER),
                 Text(group.label, role="caption", align="center", theme=t).build(),
@@ -86,7 +99,7 @@ class OfficeRibbon(WidgetComponent):
             self._root.children[:] = root.children
             root = self._root
         self._root = root
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -97,7 +110,7 @@ class FormulaBar(WidgetComponent):
     formula: str = ""
     on_address_change: Callable[[str], None] | None = None
     on_formula_change: Callable[[str], None] | None = None
-    width: float = 720
+    width = LayoutDimension(720)
     on_submit: Callable[[str], None] | None = None
     on_address_submit: Callable[[str], None] | None = None
 
@@ -112,14 +125,14 @@ class FormulaBar(WidgetComponent):
 
     def build(self):
         t = self.theme
-        name = TextField(value=self.address, label="Cell", width=96, on_change=self.on_address_change,
+        name = TextField(value=self.address, label="Cell", modifier=Modifier().width(dp(96)), on_change=self.on_address_change,
                          on_submit=self.on_address_submit, theme=t).build()
-        formula = TextField(value=self.formula, label="Formula", width=max(160, self.width - 150),
+        formula = TextField(value=self.formula, label="Formula", modifier=Modifier().width(dp(max(160, self.width - 150))),
                             on_change=self.on_formula_change, on_submit=self.on_submit, theme=t).build()
         root = _row(name, formula, spacing=t.space_2, width=self.width,
                     cross_align=Alignment.CENTER, accessibility_role="group",
                     accessibility_label="Spreadsheet formula bar", key=self.key)
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -128,8 +141,8 @@ class SpreadsheetGrid(WidgetComponent):
 
     rows: Sequence[Sequence[Any]] = ()
     headers: Sequence[str] = ()
-    width: float = 720
-    height: float = 420
+    width = LayoutDimension(720)
+    height = LayoutDimension(420)
     row_height: float = 28
     column_widths: Sequence[float] = ()
     item_count: int | None = None
@@ -293,7 +306,7 @@ class SpreadsheetGrid(WidgetComponent):
                 header_cells.append(node)
             header = _row(*header_cells, height=self.row_height, spacing=0, accessibility_role="row")
         body = LazyColumn(item_count=count, item_builder=make_row, item_extent=self.row_height,
-                          spacing=0, width=self.width, height=max(1, self.height - (self.row_height if header else 0)),
+                          spacing=0, modifier=Modifier().size(dp(self.width), dp(max(1, self.height - (self.row_height if header else 0)))),
                           theme=t).build()
         children = ([header] if header else []) + [body]
         root = LayoutNode.column(*children, width=self.width, height=self.height, key=self.key,
@@ -305,7 +318,7 @@ class SpreadsheetGrid(WidgetComponent):
             self._root.on_key_down = navigate
             root = self._root
         self._root = root
-        return self.apply_modifier(root)
+        return root
 
     def _select(self, row: int, column: int, value: Any):
         self.selected = (row, column)

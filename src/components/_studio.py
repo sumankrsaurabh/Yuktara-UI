@@ -1,4 +1,5 @@
 """Data-only gallery recipes. The gallery creates fresh controls on selection."""
+from core.units import dp
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
@@ -10,13 +11,15 @@ import re
 from types import ModuleType
 
 import components as ui
+from yuktara.ui import compose as public
+from compose.modifier import Modifier
 from ._catalog import CatalogComponent
 
 
 GROUPS = {
     "Accessibility and Interaction": "accessibility gestures",
     "Adaptive Layout and Navigation": "adaptive navigation panes tabs",
-    "Buttons and Selection": "button selection",
+    "Buttons and Selection": "button _button_groups selection",
     "Containers and Layout": "containers",
     "Data, Tables and Lists": "data_views lists lazy",
     "Document and Spreadsheet": "office rich_text_editor sheet",
@@ -47,7 +50,7 @@ def classify(obj):
     if inspect.isclass(obj):
         if issubclass(obj, Enum):
             return "enums"
-        if obj in (ui.NativeTheme, ui.ButtonColors):
+        if obj is ui.NativeTheme:
             return "themes"
         if obj.__module__.startswith("layout.") or obj.__module__ == "components.containers":
             return "layout"
@@ -55,13 +58,33 @@ def classify(obj):
     return "helpers" if callable(obj) else "constants"
 
 
+def target_for(name):
+    return getattr(public if name in public.WIDGETS else ui, name)
+
+
 def discover():
     groups = {title: [] for title in GROUPS}
-    for name in ui.__all__:
-        obj = getattr(ui, name)
-        kind = classify(obj)
+    for name in dict.fromkeys((*ui.__all__, *public.WIDGETS)):
+        obj = target_for(name)
+        kind = "widgets" if name in public.WIDGETS else classify(obj)
         REGISTRIES[kind][name] = obj
         module = getattr(obj, "__module__", "").split(".")[-1]
+        if name in public.WIDGETS:
+            module = getattr(getattr(ui, name, None), "__module__", "").split(".")[-1]
+            if name.endswith("Button"):
+                module = "button"
+            elif name.endswith(("Drawer", "TabRow", "AppBar")):
+                module = "navigation"
+            elif name.endswith(("Chip", "Control")):
+                module = "selection"
+            elif name.endswith(("TextField", "SearchBar", "MenuBox", "Field")):
+                module = "text_input"
+            elif name.endswith(("Tooltip", "Host", "Sheet", "Item")):
+                module = "surfaces"
+            elif name.endswith(("Scaffold", "Box", "Divider", "Canvas")):
+                module = "containers"
+            elif name.endswith("Indicator"):
+                module = "charts"
         title = SPECIAL.get(name, MODULES.get(module))
         if kind not in ("widgets", "layout", "data") or not title:
             title = "Core Types and Design Helpers"
@@ -71,7 +94,7 @@ def discover():
 
 CATEGORIES = discover()
 FAMILY = {n: title for title, names in CATEGORIES for n in names}
-WIDGETS = frozenset(n for n in FAMILY if inspect.isclass(getattr(ui, n))
+WIDGETS = frozenset(public.WIDGETS) | frozenset(n for n in ui.__all__ if inspect.isclass(getattr(ui, n))
                     and issubclass(getattr(ui, n), ui.WidgetComponent) and n != "WidgetComponent")
 
 
@@ -96,8 +119,7 @@ def sample(names, /, **values):
         RECIPES.setdefault(name, {}).update(values)
 
 
-sample("Button LoadingButton SplitButton FloatingActionButton ToggleButton LinkButton", label="Save draft")
-sample("IconButton", icon="plus", label="Add")
+sample("SplitButton", label="Save draft", on_click=CALL)
 sample("Icon", name="folder")
 sample("Checkbox TriStateCheckbox Switch Toggle RadioButton", label="Send notifications")
 sample("DropdownMenuItem MenuItem", label="Rename")
@@ -107,7 +129,7 @@ sample("TreeItem", label="Projects")
 sample("BodyText CaptionText DisplayText HeadlineText Label OverlineText RichText Text TitleText",
        text="Design for every screen")
 sample("HelperText ValidationMessage", text="Enter a valid email address")
-sample("RadioGroup SegmentedControl Dropdown DropdownMenu DropdownPopup",
+sample("RadioGroup Dropdown DropdownMenu DropdownPopup",
        options=("Draft", "Ready", "Sent"), value="Ready")
 sample("MultiSelect", items=("Design", "Research", "Engineering"), selected=("Design",))
 sample("ChoiceChip Chip FilterChip InputChip SuggestionChip", title="Design")
@@ -126,15 +148,15 @@ sample("NumberPicker Dial Stepper RatingBar RatingIndicator", value=4)
 sample("WheelPicker", items=("Small", "Medium", "Large"))
 sample("CalendarDay", value=12)
 sample("TextScale", scale=1.25)
-sample("RichTextEditor", value="Quarterly review\nRevenue grew across all regions.", rows=5, width=440)
-sample("FormulaBar", address="B3", formula="=SUM(B1:B2)", width=430)
+sample("RichTextEditor", value="Quarterly review\nRevenue grew across all regions.", rows=5, modifier=Modifier().width(dp(440)))
+sample("FormulaBar", address="B3", formula="=SUM(B1:B2)", modifier=Modifier().width(dp(430)))
 sample("OfficeRibbon", tabs=("Home", "Insert"), groups=(Child("RibbonGroup", ("Edit", (
     Child("RibbonCommand", ("Save", CALL, "save")),))),))
-sample("Spreadsheet", rows=200, columns=12, visible_columns=4, width=440, height=260)
+sample("Spreadsheet", rows=200, columns=12, visible_columns=4, modifier=Modifier().size(dp(440), dp(260)))
 sample("SpreadsheetGrid DataGrid Table TreeTable", headers=("Project", "Tasks"),
        rows=(("Launch", 12), ("Research", 8), ("Design", 4)))
-sample("SpreadsheetGrid DataGrid", width=380)
-sample("SpreadsheetGrid", height=170)
+sample("DataGrid", modifier=Modifier().width(dp(380)))
+sample("SpreadsheetGrid", modifier=Modifier().size(dp(380), dp(170)))
 sample("TreeTable", parents=(None, 0, 0), expanded=(0,))
 sample("DataTable", columns=("Project", "Tasks"), rows=(("Launch", "12"), ("Research", "8")))
 sample("TableCell", text="Research")
@@ -152,9 +174,9 @@ sample("Column Row FlowRow FlowColumn Grid ConstraintLayout GoldenSplit", childr
 sample("Stack", children=("Layers",))
 sample("Box Center Container GridItem Positioned AspectRatio GroupBox Card OutlinedCard ElevatedCard GlassCard Surface ScrollView",
        child="Project summary")
-sample("Spacer", width=64, height=24)
+sample("Spacer", modifier=Modifier().size(dp(64), dp(24)))
 sample("AdaptiveWorkspace SplitPane ListDetailPane", leading="Projects", trailing="Launch plan", leading_width=120)
-sample("SupportingPane", content="Launch plan", supporting="Activity", width=120)
+sample("SupportingPane", content="Launch plan", supporting="Activity", modifier=Modifier().width(dp(120)))
 sample("AdaptiveLayout Responsive", compact="Compact workspace", medium="Expanded workspace")
 sample("HorizontalPager VerticalPager SwipeablePager", pages=("Overview", "Activity"))
 sample("Reorderable ReorderableList LazyColumn LazyRow LazyHorizontalGrid LazyVerticalGrid LazyStaggeredGrid MasonryGrid ExpandableList Carousel",
@@ -204,7 +226,13 @@ sample("nested_radius_for_insets", inner_radius=8)
 sample("modular_scale", base=16, step=2)
 sample("snap_to_grid", value=23)
 sample("column row stack", children=("Research", "Design"))
-sample("ButtonGroup", buttons=(Child("Button", ("Save",)), Child("Button", ("Share",))))
+sample(
+    "ButtonGroup",
+    buttons=(
+        Child("Button", (CALL, "Save")),
+        Child("Button", (CALL, "Share")),
+    ),
+)
 sample("SelectionGroup", children=(Child("Checkbox", ("Email",)), Child("Checkbox", ("SMS",))))
 sample("Avatar", name="Alex Rivera")
 sample("Card ElevatedCard GlassCard OutlinedCard", accessibility_label="Project summary")
@@ -223,20 +251,66 @@ sample("Image AsyncImage Thumbnail CoverImage ImageViewer", source=LOGO)
 sample("Gallery ImageGallery ImageCarousel", items=(LOGO, LOGO))
 sample("Axis GridLines ChartLegend ChartTooltip Crosshair RadarChart BubbleChart ScatterChart", title="Quarterly activity")
 sample("CodeField NumberField OTPField PhoneField SecureField URLField", placeholder="Enter a value")
-sample("ActionCard AdaptiveNavigation Alert AlertDialog AreaChart AudioPlayer BackButton BackNavigation Banner "
-       "BarChart Calendar CalendarHeader CandlestickChart ChartCard CloseButton ColorPicker ConfirmationDialog "
+sample("ActionCard AdaptiveNavigation Alert AlertDialog AreaChart AudioPlayer BackNavigation Banner "
+       "BarChart Calendar CalendarHeader CandlestickChart ChartCard ColorPicker ConfirmationDialog "
        "Countdown DateInput DatePicker DatePickerDialog DateRangeField DateRangePicker Dialog DisclosureGroup "
-       "Divider DonutChart DotBadge DownloadProgress EmptyState ErrorState ExpandButton ExpandableCard "
-       "FilterControl LineChart MediaButton MediaCard MetricCard Modal NotificationIndicator OverflowButton "
+       "Divider DonutChart DotBadge DownloadProgress EmptyState ErrorState ExpandableCard "
+       "FilterControl LineChart MediaCard MetricCard Modal NotificationIndicator "
        "PhoneField PieChart ProductCard ProfileCard RangeSlider Scrim SelectableCard Shimmer Skeleton SortControl "
        "Sparkline Spotlight Stat StepProgress SystemBars TimePicker Timer UploadProgress VerticalDivider WeekPicker YearPicker")
 
 
+# Public previews use exactly the same functions as application code.
+for _name in public.WIDGETS:
+    RECIPES[_name] = {}
+
+sample("Button FilledTonalButton OutlinedButton TextButton ElevatedButton ExtendedFloatingActionButton",
+       text="Save draft", on_click=CALL)
+sample("IconButton IconToggleButton FloatingActionButton", icon="plus", content_description="Add")
+sample("IconToggleButton", checked=False)
+sample("Text", text="Design for every screen")
+sample("Image", source=LOGO)
+sample("Icon", image_vector="folder", content_description="Folder")
+sample("Checkbox TriStateCheckbox Switch RadioButton", label="Send notifications")
+sample("Chip FilterChip AssistChip SuggestionChip InputChip Badge", label="Design")
+sample("Dropdown DropdownMenu ExposedDropdownMenuBox SegmentedButton",
+       options=("Draft", "Ready", "Sent"), value="Ready")
+sample("LazyColumn LazyRow LazyHorizontalGrid LazyVerticalGrid NavigationBar NavigationRail NavigationDrawer "
+       "ModalNavigationDrawer PermanentNavigationDrawer DismissibleNavigationDrawer TabRow PrimaryTabRow SecondaryTabRow",
+       items=("Home", "Projects", "Team"))
+sample("Column Row", content=("Workspace", "Activity"))
+sample("Box Surface Card ElevatedCard OutlinedCard Scaffold BottomSheetScaffold BottomAppBar ModalBottomSheet "
+       "Dialog AlertDialog SnackbarHost BadgedBox", content="Project summary")
+sample("BadgedBox", badge="3")
+sample("Card ElevatedCard OutlinedCard", accessibility_label="Project summary")
+sample("Spacer", modifier=Modifier().size(dp(64), dp(24)))
+sample("TextField OutlinedTextField TextArea", value="Launch plan", label="Project")
+sample("DockedSearchBar SearchBar", placeholder="Find a project")
+sample("Slider CircularProgressIndicator LinearProgressIndicator", value=65)
+sample("RangeSlider", start=20, end=70)
+sample("ListItem TopAppBar", title="Project files")
+sample("Tooltip PlainTooltip RichTooltip", text="Save changes")
+sample("Snackbar", message="Changes saved")
+
+
 def source(value):
+    if isinstance(value, Modifier):
+        width, height = value.content_size()
+        def unit(amount):
+            if isinstance(amount, str):
+                return f"percent({amount.removesuffix('%')})"
+            return f"dp({amount!r})"
+
+        if height is None:
+            return f"Modifier().width({unit(width)})"
+        if width is None:
+            return f"Modifier().height({unit(height)})"
+        return f"Modifier().size({unit(width)}, {unit(height)})"
     if isinstance(value, Host):
         return {"callback": "lambda *args: print(*args)", "logo": "str(files('assets').joinpath('logos', 'company-logo.png'))"}.get(value.name, value.name)
     if isinstance(value, Child):
-        return f"ui.{value.name}(" + ", ".join(map(source, value.args)) + ")"
+        namespace = "ui" if hasattr(ui, value.name) else "widgets"
+        return f"{namespace}.{value.name}(" + ", ".join(map(source, value.args)) + ")"
     if isinstance(value, tuple):
         return "(" + ", ".join(map(source, value)) + ("," if len(value) == 1 else "") + ")"
     if isinstance(value, Enum):
@@ -262,8 +336,8 @@ class Adapter:
         name = self.name
         args = dict(self.recipe)
         args.update(changes or {})
-        lines = [f"from components import {name}"]
-        kind = classify(getattr(ui, name))
+        lines = [f"from yuktara.ui import {name}" if name in public.WIDGETS else f"from components import {name}"]
+        kind = classify(target_for(name))
         if kind in ("modules", "constants", "base"):
             return lines[0] + f"\nresult = {name}"
         if kind == "enums":
@@ -275,11 +349,18 @@ class Adapter:
         else:
             params = [k + "=" + source(v) for k, v in args.items()]
         call = name + "(" + (("\n    " + ",\n    ".join(params) + ",\n") if params else "") + ")"
+        if "widgets." in call:
+            lines.append("import yuktara.ui as widgets")
         if "ui." in call:
             lines.append("import components as ui")
+        if "Modifier()" in call:
+            lines.append("from yuktara.ui import Modifier")
+            units = [unit for unit in ("dp", "percent") if unit + "(" in call]
+            if units:
+                lines.append("from yuktara.theme import " + ", ".join(units))
         if "files('assets')" in call:
             lines.append("from importlib.resources import files")
-        if name in WIDGETS:
+        if name in WIDGETS and name not in public.WIDGETS:
             call += ".build()"
         if self.hosts:
             lines.append("def preview(" + ", ".join(self.hosts) + "):")
@@ -290,7 +371,7 @@ class Adapter:
 
     def build(self, theme, changes=None, hosts=None, report=None):
         name = self.name
-        target = getattr(ui, name)
+        target = target_for(name)
         hosts = hosts or {}
         def resolve(value):
             if isinstance(value, Host):
@@ -302,7 +383,7 @@ class Adapter:
                     raise PreviewUnavailable("Requires " + value.name.replace("_", " "))
                 return hosts[value.name]
             if isinstance(value, Child):
-                cls = getattr(ui, value.name)
+                cls = getattr(ui, value.name, None) or target_for(value.name)
                 kwargs = {"theme": theme} if value.name in WIDGETS else {}
                 return cls(*map(resolve, value.args), **kwargs)
             if isinstance(value, tuple):
@@ -310,6 +391,8 @@ class Adapter:
             return value
         values = {k: resolve(v) for k,v in self.recipe}
         values.update(changes or {})
+        if name in public.WIDGETS:
+            return target(theme=theme, **values)
         if name in WIDGETS:
             if target.build in (ui.WidgetComponent.build, CatalogComponent.build):
                 raise PreviewUnavailable("No specialized preview implementation")
@@ -338,7 +421,7 @@ class Adapter:
 def _adapter(name):
     values = dict(RECIPES.get(name, {}))
     if name in WIDGETS:
-        for p in inspect.signature(getattr(ui, name)).parameters.values():
+        for p in inspect.signature(target_for(name)).parameters.values():
             if p.name.startswith("on_") and p.name not in ("on_error", "on_result", "on_edit"):
                 values.setdefault(p.name, CALL)
     return Adapter(name, tuple(values.items()))
@@ -359,7 +442,7 @@ class Metadata:
 
 @lru_cache(maxsize=None)
 def metadata(name):
-    target = getattr(ui, name)
+    target = target_for(name)
     adapter = ADAPTERS[name]
     kind = classify(target)
     signature = inspect.signature(target) if callable(target) and kind != "enums" else None
@@ -373,7 +456,7 @@ def metadata(name):
     label = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).replace("_", " ")
     description = doc or {
         "Button": "Run a command using a text label and optional icons.",
-        "Switch": "Turn a setting on or off. Changes are sent to on_change.",
+        "Switch": "Turn a setting on or off. Changes are sent to on_checked_change.",
         "Slider": "Drag the thumb or press the arrow keys to choose a value within a range.",
         "Spreadsheet": "Edit cells and formulas using A1 addresses and a movable column window.",
         "SheetModel": "Store sparse cell values and calculate arithmetic and SUM formulas.",
@@ -385,7 +468,9 @@ def metadata(name):
         variants = tuple(sorted(target.VARIANTS))
     status = kind.title() + " reference"
     if name in WIDGETS:
-        if adapter.hosts:
+        if name in public.WIDGETS:
+            status = "Public composable"
+        elif adapter.hosts:
             status = "Host required"
         elif name in ("QRCode", "Barcode"):
             status = "Optional encoder"
@@ -396,7 +481,7 @@ def metadata(name):
         else:
             status = "Preview available"
     related = [n for n in FAMILY if n != name and FAMILY[n] == FAMILY[name]]
-    related.sort(key=lambda n: (getattr(getattr(ui, n), "__module__", None) != getattr(target, "__module__", None), n))
+    related.sort(key=lambda n: (getattr(target_for(n), "__module__", None) != getattr(target, "__module__", None), n))
     return Metadata(description, name + (str(signature) if signature else ""),
                     tuple(fields.items()), status, tuple(related[:4]), variants)
 
@@ -426,6 +511,7 @@ HELP = {
     "key": "Stable identity used when the layout is updated.",
     "modifier": "Applies layout and appearance rules.",
     "label": "Text identifying the control.",
+    "enabled": "Allows interaction when true.",
     "disabled": "Prevents user interaction.",
     "loading": "Displays the busy indicator.",
     "child": "Nested component, layout node or text.",
@@ -501,11 +587,9 @@ def editable(name, changes):
             continue
         if key == "variant":
             choices = meta.variants
-        elif key == "icon" or (name == "Icon" and key == "name"):
+        elif key == "icon" or (name == "Icon" and key == "image_vector"):
             from ._lucide import _SUPPORTED
             choices = tuple(sorted(_SUPPORTED))
-        elif key == "size" and name == "Button":
-            choices = ("xs", "small", "medium", "large", "xl")
         elif key in ("value", "selected") and isinstance(value, str):
             options = args.get("options", args.get("items", ()))
             if value in options and all(isinstance(v,str) for v in options):

@@ -4,6 +4,8 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
+_SUBMODULES = frozenset({"app", "architecture", "lifecycle", "navigation", "state", "theme", "ui"})
+
 _LAZY_MODULES = {
     "components": "component",
     "DesktopApp": "compose.application",
@@ -32,18 +34,34 @@ _LAZY_MODULES = {
     "PageSize": "core.document",
     "PageTemplate": "core.document",
     "FontConfig": "core.typography",
+    "IconName": "components._lucide",
+    "Duration": "core.units",
+    "Dp": "core.units",
+    "Percent": "core.units",
+    "TextUnit": "core.units",
+    "dp": "core.units",
+    "duration_seconds": "core.units",
+    "milliseconds": "core.units",
+    "percent": "core.units",
+    "seconds": "core.units",
+    "sp": "core.units",
     "ParagraphStyle": "text.measure",
     "TextMeasurer": "text.measure",
     "TextStyleSpan": "text.measure",
 }
 
 __all__ = [
+    *sorted(_SUBMODULES),
     *sorted(_LAZY_MODULES),
     "__version__",
 ]
 
 
 def __getattr__(name: str) -> Any:
+    if name in _SUBMODULES:
+        mod = import_module(f"{__name__}.{name}")
+        globals()[name] = mod
+        return mod
     if name == "__version__":
         from importlib.metadata import version
 

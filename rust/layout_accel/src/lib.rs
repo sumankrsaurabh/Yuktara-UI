@@ -511,6 +511,29 @@ fn shape_font(
     Ok((glyph_ids, clusters, advances, upem))
 }
 
+#[pyfunction]
+fn font_supports_text(font_data: &Bound<'_, PyBytes>, text: &str) -> PyResult<bool> {
+    let face = Face::from_slice(font_data.as_bytes(), 0)
+        .ok_or_else(|| PyValueError::new_err("invalid or unsupported font"))?;
+    for ch in text.chars() {
+        let codepoint = ch as u32;
+        if codepoint < 0x20 || codepoint == 0x7F {
+            continue;
+        }
+        if codepoint == 0x200C || codepoint == 0x200D || (0xFE00..=0xFE0F).contains(&codepoint) {
+            continue;
+        }
+        if (0xE0100..=0xE01EF).contains(&codepoint) {
+            continue;
+        }
+        match face.glyph_index(ch) {
+            Some(glyph) if glyph.0 != 0 && glyph.0 != u16::MAX => {}
+            _ => return Ok(false),
+        }
+    }
+    Ok(true)
+}
+
 #[pyclass(module = "layout._layout_accel")]
 struct NativeLayoutTree {
     tree: LayoutTree,
@@ -544,20 +567,28 @@ impl NativeLayoutTree {
 
     fn patch(&mut self, patches: Vec<(usize, NodeSpec)>) -> PyResult<()> {
         let mut decoded = Vec::with_capacity(patches.len());
+        let mut flags = Vec::with_capacity(patches.len());
         for (index, spec) in patches {
             if index >= self.scroll_nodes.len() {
                 return Err(PyValueError::new_err("patch node index out of range"));
             }
             let node = decode_spec(spec)?;
-            self.scroll_nodes[index] = node.kind == Kind::Scroll;
-            self.wrap_nodes[index] =
-                node.flex_wrap && matches!(node.kind, Kind::Row | Kind::Column);
-            self.grid_nodes[index] = node.kind == Kind::Grid;
+            flags.push((
+                index,
+                node.kind == Kind::Scroll,
+                node.flex_wrap && matches!(node.kind, Kind::Row | Kind::Column),
+                node.kind == Kind::Grid,
+            ));
             decoded.push((index, node));
         }
         self.tree
             .patch_nodes(decoded)
             .ok_or_else(|| PyValueError::new_err("invalid or unsupported native layout tree"))?;
+        for (index, is_scroll, is_wrap, is_grid) in flags {
+            self.scroll_nodes[index] = is_scroll;
+            self.wrap_nodes[index] = is_wrap;
+            self.grid_nodes[index] = is_grid;
+        }
         self.last_geometry.clear();
         Ok(())
     }
@@ -729,6 +760,7 @@ fn _layout_accel(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(grapheme_spans, module)?)?;
     module.add_function(wrap_pyfunction!(lazy_range, module)?)?;
     module.add_function(wrap_pyfunction!(shape_font, module)?)?;
+    module.add_function(wrap_pyfunction!(font_supports_text, module)?)?;
     module.add_function(wrap_pyfunction!(sdl3_events::decode_sdl3_event, module)?)?;
     Ok(())
 }

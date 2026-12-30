@@ -1,12 +1,12 @@
 """Higher-level controls assembled from the shared primitives."""
 from __future__ import annotations
+from . import button as _buttons
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Callable
 
 from layout import Alignment, Insets, LayoutNode
-from ._base import WidgetComponent, _interactive, _row
-from .button import IconButton
+from ._base import WidgetComponent, _row
 from ._catalog import component_type
 from .display import Text
 from .text_input import SearchBar
@@ -35,14 +35,12 @@ class Stepper(WidgetComponent):
             value_node.accessibility_value = f"{value:g}"
             if self.on_change:
                 self.on_change(value)
-        minus = IconButton("minus", f"Decrease {self.label}", disabled=self.disabled,
-                           shape="pill", theme=t).build()
-        plus = IconButton("plus", f"Increase {self.label}", disabled=self.disabled,
-                          shape="pill", theme=t).build()
         minus_disabled = self.disabled or (self.minimum is not None and self.value <= self.minimum)
         plus_disabled = self.disabled or (self.maximum is not None and self.value >= self.maximum)
-        _interactive(minus, t, disabled=minus_disabled, on_click=lambda _e=None: update(-1))
-        _interactive(plus, t, disabled=plus_disabled, on_click=lambda _e=None: update(1))
+        minus = _buttons.IconButton(lambda: update(-1), "minus",
+                                    content_description=f"Decrease {self.label}", enabled=not minus_disabled, theme=t)
+        plus = _buttons.IconButton(lambda: update(1), "plus",
+                                   content_description=f"Increase {self.label}", enabled=not plus_disabled, theme=t)
         value_node = Text(f"{self.value:g}", weight="semibold", align="center", theme=t).build()
         value_node.width = 44
         dividers = [LayoutNode.box(width=1, height=22, background=t.outline_variant) for _ in range(2)]
@@ -54,7 +52,7 @@ class Stepper(WidgetComponent):
                     accessibility_label=self.label)
         if not self.disabled:
             root.shadow_elevation = 1
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -84,7 +82,6 @@ class Form(WidgetComponent):
 
     def build(self):
         from .display import _as_node
-        from .button import Button
         error = Text("", color=self.theme.danger, theme=self.theme).build()
         def submit(event=None):
             values = {getattr(field, "key", None) or str(i):
@@ -96,7 +93,7 @@ class Form(WidgetComponent):
             if not message and self.on_submit:
                 self.on_submit(values)
         root = LayoutNode.column(*map(_as_node, self.children), error,
-            Button(self.submit_label, on_click=submit, theme=self.theme).build(),
+            _buttons.Button(submit, self.submit_label, theme=self.theme),
             key=self.key, spacing=self.theme.space_2, accessibility_role="form")
         return root
 
@@ -104,6 +101,7 @@ class Form(WidgetComponent):
 @dataclass
 class Scaffold(WidgetComponent):
     content: object = None
+    _: KW_ONLY
     top_bar: object = None
     bottom_bar: object = None
     drawer: object = None

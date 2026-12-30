@@ -1,6 +1,9 @@
 """Form-field compositions over the shared text-input primitive."""
 from __future__ import annotations
 
+from core.units import dp
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -29,7 +32,7 @@ class FormField(WidgetComponent):
     trailing_icon: str | None = None
     max_length: int | None = None
     show_counter: bool = False
-    width: float = 280
+    width = LayoutDimension(280)
 
     def build(self):
         return TextField(
@@ -46,7 +49,7 @@ class FormField(WidgetComponent):
             trailing_icon=self.trailing_icon,
             max_length=self.max_length,
             show_counter=self.show_counter,
-            width=self.width,
+            modifier=Modifier().width(dp(self.width)),
             theme=self.theme,
             key=self.key,
         ).build()

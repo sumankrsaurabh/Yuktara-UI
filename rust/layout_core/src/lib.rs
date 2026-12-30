@@ -1702,10 +1702,10 @@ fn validate_tree(nodes: &[Node], root: usize) -> Option<()> {
             if child >= nodes.len() {
                 return None;
             }
-            if node.kind == Kind::Grid && !explicit_grid_cells_valid(node, nodes) {
-                return None;
-            }
             parents[child] = parents[child].checked_add(1)?;
+        }
+        if node.kind == Kind::Grid && !explicit_grid_cells_valid(node, nodes) {
+            return None;
         }
     }
     if parents[root] != 0
@@ -1792,20 +1792,22 @@ impl LayoutTree {
         if patches.iter().any(|(index, _)| *index >= self.nodes.len()) {
             return None;
         }
+        let mut candidate_nodes = self.nodes.clone();
         let mut scroll_changed = false;
         let mut children_changed = false;
         let mut dirty_indices = Vec::with_capacity(patches.len());
         for (index, node) in patches {
-            if (self.nodes[index].kind == Kind::Scroll) != (node.kind == Kind::Scroll) {
+            if (candidate_nodes[index].kind == Kind::Scroll) != (node.kind == Kind::Scroll) {
                 scroll_changed = true;
             }
-            if self.nodes[index].children != node.children {
+            if candidate_nodes[index].children != node.children {
                 children_changed = true;
             }
-            self.nodes[index] = node;
+            candidate_nodes[index] = node;
             dirty_indices.push(index);
         }
-        validate_tree(&self.nodes, self.root)?;
+        validate_tree(&candidate_nodes, self.root)?;
+        self.nodes = candidate_nodes;
         if scroll_changed {
             self.scroll_nodes = self
                 .nodes
@@ -2144,10 +2146,12 @@ pub fn lazy_visible_range(
     }
     let max_offset = (total_extent - viewport).max(0.0);
     let offset = offset.min(max_offset);
-    let first = ((offset / stride).floor() as usize).saturating_sub(overscan);
     let last = (((offset + viewport) / stride).ceil() as usize)
         .saturating_add(overscan)
         .min(count);
+    let first = ((offset / stride).floor() as usize)
+        .saturating_sub(overscan)
+        .min(last);
     Some((first, last, offset, max_offset, total_extent))
 }
 

@@ -1,5 +1,8 @@
 # Yuktara UI public API plan
 
+For current implementation status and the breaking migration, see the
+[combined declarative UI upgrade plan](UI_UPGRADE_PLAN.md).
+
 **Status:** Historical implementation plan; canonical API cleanup accepted
 before publication on 2026-12-16. This document records original proposals;
 compatibility-retention proposals below are superseded. Only canonical names
@@ -38,7 +41,7 @@ The intended end state is ordinary Python functions and explicit imports:
 
 ```python
 from yuktara import NativeTheme
-from yuktara.ui import Button, Column, Text
+from yuktara.ui import Arrangement, Button, Column, Text
 from yuktara.ui.lifecycle import remember_state
 from yuktara.ui.window import AppWindow, set_content
 from compose.state import composable
@@ -48,12 +51,12 @@ from compose.state import composable
 def Counter():
     count = remember_state(0)
     return Column(
-        children=(
+        content=(
             Text(f"Count: {count.value}", role="headline"),
-            Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
+            Button(lambda: count.update(lambda n: n + 1), "Increment"),
         ),
-        spacing=12,
-    ).build()
+        verticalArrangement=Arrangement.spacedBy("12dp"),
+    )
 
 
 window = AppWindow(title="Counter", theme=NativeTheme.light())

@@ -1,6 +1,8 @@
-from compose import Activity, SavedStateHandle, composable, saved_state_view_model
+from yuktara.ui import Arrangement
+from yuktara.app import Activity
+from yuktara.lifecycle import SavedStateHandle, ViewModel, saved_state_view_model
+from yuktara.state import composable
 from yuktara.ui import Button, Column, Text
-from yuktara.ui.lifecycle import ViewModel
 
 
 class CounterViewModel(ViewModel):
@@ -16,9 +18,9 @@ class CounterViewModel(ViewModel):
 def CounterScreen():
     vm = saved_state_view_model(CounterViewModel)
 
-    with Column(spacing=12):
+    with Column(verticalArrangement=Arrangement.spacedBy("12dp")):
         Text(f"Count: {vm.count.value}", role="headline")
-        Button("Increment", on_click=lambda _e: vm.increment())
+        Button(vm.increment, "Increment")
 
 
 class CounterActivity(Activity):

@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
 from typing import Any
+
+from .units import SpValue, require_sp, sp
 
 DEFAULT_FONT_FAMILY = "Source Sans 3"
 FALLBACK_FONT_FAMILIES: tuple[str, ...] = (
@@ -56,33 +57,40 @@ def _validate_path(value: object, label: str = "Font path") -> str:
     return value
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class FontConfig:
     """Font configuration shared by native text components."""
 
-    family: str = DEFAULT_FONT_FAMILY
-    fallback_families: tuple[str, ...] = FALLBACK_FONT_FAMILIES
-    size: float = 14.0
-    weight: str = "normal"
-    italic: bool = False
-    font_path: str | None = None
-    font_files: tuple[tuple[str, str], ...] = ()
+    family: str
+    fallback_families: tuple[str, ...]
+    size: float
+    weight: str
+    italic: bool
+    font_path: str | None
+    font_files: tuple[tuple[str, str], ...]
 
-    def __post_init__(self) -> None:
-        _validate_family(self.family, "Font family")
-        if isinstance(self.size, bool) or not isinstance(self.size, (int, float)):
-            raise TypeError("Font size must be a finite number greater than zero.")
-        size = float(self.size)
-        if not isfinite(size) or size <= 0.0:
-            raise ValueError("Font size must be a finite number greater than zero.")
-        object.__setattr__(self, "size", size)
+    def __init__(
+        self,
+        family: str = DEFAULT_FONT_FAMILY,
+        fallback_families: tuple[str, ...] = FALLBACK_FONT_FAMILIES,
+        size: SpValue = sp(14),
+        weight: str = "normal",
+        italic: bool = False,
+        font_path: str | None = None,
+        font_files: tuple[tuple[str, str], ...] = (),
+    ) -> None:
+        object.__setattr__(self, "family", _validate_family(family, "Font family"))
+        object.__setattr__(self, "size", require_sp(size, "FontConfig.size"))
+        object.__setattr__(self, "weight", weight)
+        object.__setattr__(self, "italic", italic)
+        object.__setattr__(self, "font_path", font_path)
         if not isinstance(self.weight, str) or self.weight not in _SUPPORTED_WEIGHTS:
             raise ValueError(f"Unsupported font weight {self.weight!r}.")
         if not isinstance(self.italic, bool):
             raise TypeError("Font italic flag must be a bool.")
-        if isinstance(self.fallback_families, (str, bytes)):
+        if isinstance(fallback_families, (str, bytes)):
             raise TypeError("fallback_families must be a sequence of font family names.")
-        fallbacks = tuple(self.fallback_families)
+        fallbacks = tuple(fallback_families)
         if len(fallbacks) > MAX_FALLBACK_FAMILIES:
             raise ValueError(f"fallback_families exceeds maximum length of {MAX_FALLBACK_FAMILIES}.")
         for family in fallbacks:
@@ -90,11 +98,11 @@ class FontConfig:
         object.__setattr__(self, "fallback_families", fallbacks)
         if self.font_path is not None:
             _validate_path(self.font_path, "font_path")
-        if isinstance(self.font_files, (str, bytes)):
+        if isinstance(font_files, (str, bytes)):
             raise TypeError("font_files must be a sequence of (family, path) pairs.")
         normalized_files = []
         seen: set[str] = set()
-        for item in self.font_files:
+        for item in font_files:
             if not isinstance(item, (tuple, list)) or len(item) != 2:
                 raise ValueError("font_files entries must be (family, path) pairs.")
             family, path = item

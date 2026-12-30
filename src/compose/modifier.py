@@ -6,9 +6,55 @@ from math import isfinite
 from typing import Callable, cast
 
 from core.design_rules import LayoutRules
+from core.shapes import Shape
 from core.theme import NativeTheme
+from core.units import DpValue, Percent, dp, percent, require_dp
 from layout import Alignment, Insets, LayoutNode, Rect, Size
 from themes.visual_effects import GlassStyle, ShadowStyle
+
+
+@dataclass(frozen=True)
+class PaddingValues:
+    top: DpValue = dp(0)
+    right: DpValue = dp(0)
+    bottom: DpValue = dp(0)
+    left: DpValue = dp(0)
+
+    def __post_init__(self) -> None:
+        for side in ("top", "right", "bottom", "left"):
+            require_dp(getattr(self, side), side)
+
+    @classmethod
+    def all(cls, value: DpValue) -> PaddingValues:
+        return cls(value, value, value, value)
+
+    @classmethod
+    def symmetric(cls, vertical: DpValue = dp(0), horizontal: DpValue = dp(0)) -> PaddingValues:
+        return cls(vertical, horizontal, vertical, horizontal)
+
+    def to_insets(self) -> Insets:
+        return Insets(*(require_dp(v, "padding") for v in (self.top, self.right, self.bottom, self.left)))
+
+
+@dataclass(frozen=True)
+class _Size:
+    width: float | str | None = None
+    height: float | str | None = None
+
+    def __call__(self, node: LayoutNode, theme: NativeTheme) -> LayoutNode:
+        if self.width is not None:
+            node.width = self.width
+        if self.height is not None:
+            node.height = self.height
+        return node
+
+
+@dataclass(frozen=True)
+class _Wrapper:
+    apply: Callable[[LayoutNode, NativeTheme], LayoutNode]
+
+    def __call__(self, node: LayoutNode, theme: NativeTheme) -> LayoutNode:
+        return self.apply(node, theme)
 
 
 @dataclass(frozen=True)
@@ -26,33 +72,46 @@ class Modifier:
     def _then(self, step: Callable[[LayoutNode, NativeTheme], LayoutNode]) -> Modifier:
         return Modifier(self._steps + (step,))
 
+    def content_size(self) -> tuple[float | str | None, float | str | None]:
+        """Read the innermost size without executing drawing or input steps."""
+        width = height = None
+        for step in self._steps:
+            if isinstance(step, _Wrapper):
+                break
+            if isinstance(step, _Size):
+                if step.width is not None:
+                    width = step.width
+                if step.height is not None:
+                    height = step.height
+        return width, height
+
     # --- Sizing ---
-    def width(self, value: float | str) -> Modifier:
+    def width(self, value: DpValue | Percent) -> Modifier:
         resolved = _dimension(value, "width")
-        return self._then(lambda n, _t: _set(n, width=resolved))
+        return self._then(_Size(width=resolved))
 
-    def height(self, value: float | str) -> Modifier:
+    def height(self, value: DpValue | Percent) -> Modifier:
         resolved = _dimension(value, "height")
-        return self._then(lambda n, _t: _set(n, height=resolved))
+        return self._then(_Size(height=resolved))
 
-    def size(self, width: float | str, height: float | str | None = None) -> Modifier:
+    def size(self, width: DpValue | Percent, height: DpValue | Percent | None = None) -> Modifier:
         resolved_width = _dimension(width, "width")
         resolved_height = _dimension(width if height is None else height, "height")
-        return self._then(lambda n, _t: _set(n, width=resolved_width, height=resolved_height))
+        return self._then(_Size(resolved_width, resolved_height))
 
-    def fill_max_width(self) -> Modifier:
+    def fillMaxWidth(self=None) -> Modifier:
         """Fill the available parent width."""
-        return self.width("100%")
+        return (self or Modifier()).width(percent(100))
 
-    def fill_max_height(self) -> Modifier:
+    def fillMaxHeight(self=None) -> Modifier:
         """Fill the available parent height."""
-        return self.height("100%")
+        return (self or Modifier()).height(percent(100))
 
-    def fill_max_size(self) -> Modifier:
+    def fillMaxSize(self=None) -> Modifier:
         """Fill both available parent dimensions."""
-        return self.size("100%", "100%")
+        return (self or Modifier()).size(percent(100), percent(100))
 
-    def weight(self, value: float, *, basis: float | str | None = None) -> Modifier:
+    def weight(self, value: float, *, basis: DpValue | Percent | None = None) -> Modifier:
         """Allocate remaining linear-layout space proportionally."""
         amount = _nonnegative(value, "weight")
         resolved_basis = None if basis is None else _dimension(basis, "flex_basis")
@@ -66,61 +125,61 @@ class Modifier:
             raise ValueError(f"unsupported alignment: {alignment!r}") from exc
         return self._then(lambda node, _theme: _set(node, align_self=resolved))
 
-    def min_width(self, value: float | str) -> Modifier:
+    def min_width(self, value: DpValue | Percent) -> Modifier:
         resolved = _dimension(value, "min_width")
         return self._then(lambda n, _t: _set(n, min_width=resolved))
 
-    def max_width(self, value: float | str) -> Modifier:
+    def max_width(self, value: DpValue | Percent) -> Modifier:
         resolved = _dimension(value, "max_width")
         return self._then(lambda n, _t: _set(n, max_width=resolved))
 
-    def min_height(self, value: float | str) -> Modifier:
+    def min_height(self, value: DpValue | Percent) -> Modifier:
         resolved = _dimension(value, "min_height")
         return self._then(lambda n, _t: _set(n, min_height=resolved))
 
-    def max_height(self, value: float | str) -> Modifier:
+    def max_height(self, value: DpValue | Percent) -> Modifier:
         resolved = _dimension(value, "max_height")
         return self._then(lambda n, _t: _set(n, max_height=resolved))
 
     # --- Spacing (Order-dependent: outer margin vs inner padding) ---
     def padding(
         self,
-        all: float | Insets | None = None,
+        all: DpValue | PaddingValues | None = None,
         *,
-        horizontal: float = 0.0,
-        vertical: float = 0.0,
-        top: float | None = None,
-        right: float | None = None,
-        bottom: float | None = None,
-        left: float | None = None,
+        horizontal: DpValue = dp(0),
+        vertical: DpValue = dp(0),
+        top: DpValue | None = None,
+        right: DpValue | None = None,
+        bottom: DpValue | None = None,
+        left: DpValue | None = None,
     ) -> Modifier:
         """Add an inner inset layer; repeated calls intentionally nest."""
-        if isinstance(all, Insets):
+        if isinstance(all, PaddingValues):
             if any(value is not None for value in (top, right, bottom, left)):
-                raise ValueError("edge padding cannot be combined with an Insets value")
-            insets = all
+                raise ValueError("edge padding cannot be combined with PaddingValues")
+            insets = all.to_insets()
         else:
-            base = _effect_number(all, "padding") if all is not None else None
-            horiz = _effect_number(horizontal, "horizontal padding")
-            vert = _effect_number(vertical, "vertical padding")
+            base = require_dp(all, "padding") if all is not None else None
+            horiz = require_dp(horizontal, "horizontal padding")
+            vert = require_dp(vertical, "vertical padding")
             insets = Insets(
-                _effect_number(top, "top padding") if top is not None else (base if base is not None else vert),
-                _effect_number(right, "right padding") if right is not None else (base if base is not None else horiz),
-                _effect_number(bottom, "bottom padding") if bottom is not None else (base if base is not None else vert),
-                _effect_number(left, "left padding") if left is not None else (base if base is not None else horiz),
+                require_dp(top, "top padding") if top is not None else (base if base is not None else vert),
+                require_dp(right, "right padding") if right is not None else (base if base is not None else horiz),
+                require_dp(bottom, "bottom padding") if bottom is not None else (base if base is not None else vert),
+                require_dp(left, "left padding") if left is not None else (base if base is not None else horiz),
             )
-        return self._then(lambda node, _t: LayoutNode.box(node, padding=insets))
+        return self._then(_Wrapper(lambda node, _t: LayoutNode.box(node, padding=insets)))
 
     def margin(
         self,
-        all: float | Insets | None = None,
+        all: DpValue | PaddingValues | None = None,
         *,
-        horizontal: float = 0.0,
-        vertical: float = 0.0,
-        top: float | None = None,
-        right: float | None = None,
-        bottom: float | None = None,
-        left: float | None = None,
+        horizontal: DpValue = dp(0),
+        vertical: DpValue = dp(0),
+        top: DpValue | None = None,
+        right: DpValue | None = None,
+        bottom: DpValue | None = None,
+        left: DpValue | None = None,
     ) -> Modifier:
         """Add an outer spacing layer around this node."""
         return self.padding(
@@ -141,12 +200,12 @@ class Modifier:
             rules = getattr(theme, "rules", LayoutRules())
             return LayoutNode.box(node, padding=Insets.all(rules.space(resolved_units)))
 
-        return self._then(apply)
+        return self._then(_Wrapper(apply))
 
-    def offset(self, x: float = 0.0, y: float = 0.0) -> Modifier:
+    def offset(self, x: DpValue = dp(0), y: DpValue = dp(0)) -> Modifier:
         """Shift the child while preserving its original parent layout slot."""
-        dx = _finite_number(x, "offset x")
-        dy = _finite_number(y, "offset y")
+        dx = require_dp(x, "offset x", signed=True)
+        dy = require_dp(y, "offset y", signed=True)
 
         def apply(node: LayoutNode, _theme: NativeTheme) -> LayoutNode:
             offset_node = LayoutNode(
@@ -166,13 +225,13 @@ class Modifier:
             offset_node._native_offset = (dx, dy)
             return offset_node
 
-        return self._then(apply)
+        return self._then(_Wrapper(apply))
 
     def scrollable(self, axis: str = "vertical") -> Modifier:
         """Wrap content in a scroll viewport. Apply viewport sizing after this step."""
         if axis not in ("vertical", "horizontal", "both"):
             raise ValueError("axis must be vertical, horizontal or both")
-        return self._then(lambda node, _theme: LayoutNode.scroll(node, scroll_axis=axis))
+        return self._then(_Wrapper(lambda node, _theme: LayoutNode.scroll(node, scroll_axis=axis)))
 
     # --- Drawing & Shape ---
     def foreground(self, color: int) -> Modifier:
@@ -191,35 +250,35 @@ class Modifier:
         return self._then(apply)
 
     def background(
-        self, color: int, radius: float | tuple[float, float, float, float] = 0.0
+        self, color: int, radius: DpValue | tuple[DpValue, DpValue, DpValue, DpValue] | Shape | None = None
     ) -> Modifier:
         resolved_color = _argb_color(color, "background")
-        scalar, corners = _corner_radius(radius)
+        geometry = _geometry(radius)
         return self._then(
-            lambda n, _t: _set(n, background=resolved_color, radius=scalar, corner_radii=corners)
+            lambda n, _t: _set(n, background=resolved_color, **geometry)
         )
 
     def border(
         self,
-        width: float,
+        width: DpValue,
         color: int,
-        radius: float | tuple[float, float, float, float] = 0.0,
+        radius: DpValue | tuple[DpValue, DpValue, DpValue, DpValue] | Shape | None = None,
     ) -> Modifier:
-        resolved_width = _effect_number(width, "border width")
+        resolved_width = require_dp(width, "border width")
         resolved_color = _argb_color(color, "border color")
-        scalar, corners = _corner_radius(radius)
+        geometry = _geometry(radius)
         return self._then(
             lambda n, _t: _set(
                 n,
                 border_width=resolved_width,
                 border_color=resolved_color,
-                radius=scalar,
-                corner_radii=corners,
+                **geometry,
             )
         )
 
-    def clip(self, radius: float | tuple[float, float, float, float] = 0.0) -> Modifier:
+    def clip(self, radius: DpValue | tuple[DpValue, DpValue, DpValue, DpValue] | Shape = dp(0)) -> Modifier:
         scalar, corners = _corner_radius(radius)
+        outline = radius.outline if isinstance(radius, Shape) else None
         return self._then(
             lambda n, _t: _set(
                 n,
@@ -227,18 +286,23 @@ class Modifier:
                 clip_children=True,
                 radius=scalar,
                 corner_radii=corners,
+                outline=outline,
             )
         )
 
+    def shape(self, shape: Shape) -> Modifier:
+        """Apply a shape without changing the existing fill or stroke."""
+        return self._then(lambda n, _t: _set(n, radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline))
+
     def corner_radius(
         self,
-        top_left: float | tuple[float, float, float, float],
-        top_right: float | None = None,
-        bottom_right: float | None = None,
-        bottom_left: float | None = None,
+        top_left: DpValue | tuple[DpValue, DpValue, DpValue, DpValue],
+        top_right: DpValue | None = None,
+        bottom_right: DpValue | None = None,
+        bottom_left: DpValue | None = None,
     ) -> Modifier:
         """Set radii in top-left, top-right, bottom-right, bottom-left order."""
-        value: float | tuple[float, float, float, float]
+        value: DpValue | tuple[DpValue, DpValue, DpValue, DpValue]
         if isinstance(top_left, (tuple, list)):
             if any(item is not None for item in (top_right, bottom_right, bottom_left)):
                 raise ValueError("Pass either one four-corner tuple or four radius values")
@@ -248,14 +312,14 @@ class Modifier:
         elif all(item is not None for item in (top_right, bottom_right, bottom_left)):
             value = (
                 top_left,
-                cast(float, top_right),
-                cast(float, bottom_right),
-                cast(float, bottom_left),
+                cast(DpValue, top_right),
+                cast(DpValue, bottom_right),
+                cast(DpValue, bottom_left),
             )
         else:
             raise ValueError("Provide either one radius or all four corner radii")
         scalar, corners = _corner_radius(value)
-        return self._then(lambda n, _t: _set(n, radius=scalar, corner_radii=corners))
+        return self._then(lambda n, _t: _set(n, radius=scalar, corner_radii=corners, outline=None))
 
     # --- Visual effects ---
     def opacity(self, value: float | str) -> Modifier:
@@ -290,13 +354,16 @@ class Modifier:
             lambda n, _t: _set(n, shadow_elevation=style.elevation, shadow_color=style.color)
         )
 
-    def blur(self, sigma: float) -> Modifier:
-        amount = _effect_number(sigma, "blur sigma")
+    def blur(self, sigma: DpValue) -> Modifier:
+        amount = require_dp(sigma, "blur sigma")
         return self._then(lambda n, _t: _set(n, backdrop_blur=amount, clip_children=True))
 
     def glass(self, style: GlassStyle | None = None, **kwargs) -> Modifier:
         if style is not None and kwargs:
             raise ValueError("Pass either GlassStyle or glass keyword arguments")
+        for name in ("radius", "blur", "border_width"):
+            if name in kwargs:
+                kwargs[name] = require_dp(kwargs[name], name)
         resolved = style if style is not None else GlassStyle(**kwargs)
         return self._then(
             lambda n, _t: _set(
@@ -450,35 +517,35 @@ def _effect_number(value: float, name: str) -> float:
     return result
 
 
+def _geometry(radius: DpValue | tuple[DpValue, DpValue, DpValue, DpValue] | Shape | None) -> dict[str, object]:
+    if radius is None:
+        return {}
+    scalar, corners = _corner_radius(radius)
+    return dict(radius=scalar, corner_radii=corners, outline=radius.outline if isinstance(radius, Shape) else None)
+
+
 def _corner_radius(
-    value: float | tuple[float, float, float, float],
+    value: DpValue | tuple[DpValue, DpValue, DpValue, DpValue] | Shape,
 ) -> tuple[float, tuple[float, float, float, float] | None]:
+    if isinstance(value, Shape):
+        return value.radius, value.corner_radii
     if isinstance(value, (tuple, list)):
         if len(value) != 4:
             raise ValueError(
                 "corner radius must contain top-left, top-right, bottom-right, bottom-left"
             )
-        values = tuple(_effect_number(item, "corner radius") for item in value)
+        values = tuple(require_dp(item, "corner radius") for item in value)
         return max(values), (values[0], values[1], values[2], values[3])
-    resolved = _effect_number(value, "corner radius")
+    resolved = require_dp(value, "corner radius")
     return resolved, None
 
 
-def _dimension(value: float | str, name: str) -> float | str:
-    if isinstance(value, bool):
-        raise TypeError(f"{name} must be a non-negative number or percentage string")
-    if isinstance(value, str):
-        raw = value.strip()
-        if not raw.endswith("%"):
-            raise ValueError(f"{name} string values must be percentages such as '50%'")
-        try:
-            amount = float(raw[:-1].strip())
-        except ValueError:
-            raise ValueError(f"{name} must be a valid percentage") from None
-        if not isfinite(amount) or not 0.0 <= amount <= 100.0:
+def _dimension(value: DpValue | Percent, name: str) -> float | str:
+    if isinstance(value, Percent):
+        if not 0 <= value.value <= 100:
             raise ValueError(f"{name} percentage must be between 0 and 100")
-        return f"{amount:g}%"
-    return _nonnegative(value, name)
+        return f"{value.value:g}%"
+    return require_dp(value, name)
 
 
 def _nonnegative(value: float, name: str) -> float:
@@ -494,15 +561,6 @@ def _set(node: LayoutNode, **attrs) -> LayoutNode:
     for key, value in attrs.items():
         setattr(node, key, value)
     return node
-
-
-def _finite_number(value: float, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise TypeError(f"{name} must be a finite number")
-    result = float(value)
-    if not isfinite(result):
-        raise ValueError(f"{name} must be a finite number")
-    return result
 
 
 class _OffsetLayout:

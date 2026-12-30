@@ -1,5 +1,7 @@
 """Common content patterns composed from core surfaces and type."""
 from __future__ import annotations
+from core.units import dp
+from . import button as _buttons
 
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
@@ -8,7 +10,6 @@ from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
 from ._base import WidgetComponent, _interactive, _row, _text_node
 from ._catalog import component_type
 from ._lucide import paint_lucide_icon
-from .button import Button
 from .data_display import Badge, Skeleton, StatusIndicator, StepProgress, _semantic_pair
 from .display import Text, _as_node
 
@@ -41,7 +42,7 @@ class Breadcrumbs(WidgetComponent):
             if not is_last and self.on_select:
                 _interactive(lbl, t, on_click=lambda _e=None, i=idx, v=str(item): self.on_select(i, v))
             nodes.append(lbl)
-        return self.apply_modifier(
+        return (
             _row(*nodes, spacing=2, key=self.key, accessibility_role="navigation", accessibility_label="Breadcrumbs")
         )
 
@@ -77,7 +78,7 @@ class Pagination(WidgetComponent):
             )
             _interactive(btn, t, on_click=lambda _e=None, p=page: self.on_change(p) if self.on_change else None)
             nodes.append(btn)
-        return self.apply_modifier(
+        return (
             _row(*nodes, spacing=t.space_1, key=self.key, accessibility_role="navigation", accessibility_label="Pagination")
         )
 
@@ -105,7 +106,12 @@ class Banner(WidgetComponent):
         col = LayoutNode.column(*text_col, spacing=2, weight=1)
         items.append(col)
         if self.action_label:
-            items.append(Button(self.action_label, variant="secondary", size="small", on_click=self.on_action, theme=t).build())
+            items.append(_buttons.FilledTonalButton(
+                lambda action=self.on_action: action(None) if action else None,
+                self.action_label,
+                content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                theme=t,
+            ))
         node = _row(
             *items, spacing=t.space_3,
             padding=Insets.symmetric(horizontal=t.space_4, vertical=t.space_3),
@@ -113,7 +119,7 @@ class Banner(WidgetComponent):
             radius=t.radius_large, key=self.key,
             accessibility_role="status", accessibility_label=self.title,
         )
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -135,7 +141,11 @@ class EmptyState(WidgetComponent):
         if self.subtitle:
             items.append(Text(self.subtitle, role="body", color=t.muted, align="center", theme=t).build())
         if self.action_label:
-            items.append(Button(self.action_label, variant="primary", size="medium", on_click=self.on_action, theme=t).build())
+            items.append(_buttons.Button(
+                lambda action=self.on_action: action(None) if action else None,
+                self.action_label,
+                theme=t,
+            ))
         node = LayoutNode.column(
             *items, spacing=t.space_3, cross_align=Alignment.CENTER,
             padding=Insets.all(t.space_5),
@@ -143,7 +153,7 @@ class EmptyState(WidgetComponent):
             radius=t.radius_large, key=self.key,
             accessibility_role="group", accessibility_label=self.title,
         )
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -180,7 +190,7 @@ class MetricCard(WidgetComponent):
             accessibility_role="group", accessibility_label=f"{self.title}: {self.value}",
         )
         node.shadow_elevation = 1
-        return self.apply_modifier(node)
+        return node
 
 
 Stat = MetricCard
@@ -191,7 +201,7 @@ class StatGroup(WidgetComponent):
     stats: Sequence[Any] = ()
 
     def build(self):
-        return self.apply_modifier(
+        return (
             _row(*[_as_node(s) for s in self.stats], spacing=self.theme.space_3,
                  flex_wrap=True, wrap_spacing=self.theme.space_3, key=self.key)
         )
@@ -214,7 +224,7 @@ class KeyValueList(WidgetComponent):
             border_color=t.outline_variant, border_width=1,
             radius=t.radius_large, key=self.key,
         )
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -224,7 +234,6 @@ class SortControl(WidgetComponent):
     on_change: Callable | None = None
 
     def build(self):
-        from .button import Button
         def toggle(e=None):
             self.descending = not self.descending
             update()
@@ -233,7 +242,7 @@ class SortControl(WidgetComponent):
         def update():
             direction = "descending" if self.descending else "ascending"
             root.accessibility_value = direction
-            root.children[:] = [Button(f"{self.title} ({direction})", on_click=toggle, theme=self.theme).build()]
+            root.children[:] = [_buttons.Button(toggle, f'{self.title} ({direction})', theme=self.theme)]
         root = LayoutNode.column(key=self.key)
         update()
         return root

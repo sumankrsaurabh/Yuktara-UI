@@ -43,7 +43,10 @@ def saved_state_view_model(
     ``factory`` receives the handle. By default ``model_type(handle)`` is
     called, making saved-state requirements explicit in the model constructor.
     """
-    handle = LocalSavedStateHandle.current
+    # Never bind a different owner's store to the ambient activity's handle.
+    handle = getattr(owner, "saved_state_handle", None)
+    if handle is None and (owner is None or owner is LocalViewModelStoreOwner.current):
+        handle = LocalSavedStateHandle.current
     if handle is None:
         raise RuntimeError(
             "saved_state_view_model() requires an Activity or NavBackStackEntry"

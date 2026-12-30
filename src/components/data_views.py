@@ -1,12 +1,15 @@
 """Structured list and tree view components."""
 from __future__ import annotations
 
+from core.units import dp
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 from dataclasses import dataclass
 from math import isfinite
 from typing import Any, Callable, Sequence
 
 from layout import Alignment, Insets, LayoutNode
-from ._base import WidgetComponent, _row
+from ._base import WidgetComponent, _interactive, _row
 from .display import Text, _as_node
 from .surfaces import ListTile
 from ._lucide import paint_lucide_icon
@@ -72,7 +75,7 @@ class Table(WidgetComponent):
                                   border_width=1,
                                   radius=t.radius_large)
         table.shadow_elevation = 1
-        return self.apply_modifier(table)
+        return table
 
 
 @dataclass
@@ -130,7 +133,7 @@ class TreeView(WidgetComponent):
                                border_width=1,
                                radius=self.theme.radius_large)
         self._root=root
-        return self.apply_modifier(root)
+        return root
 
     def _build_item(self,item,depth):
         t=self.theme
@@ -152,8 +155,6 @@ class TreeView(WidgetComponent):
             row.accessibility_actions=()
             row.focus_ring_color=None
         else:
-            row.focus_ring_color=t.focus
-            row.focus_ring_width=2
             def activate(_e=None,tree_item=item):
                 if tree_item.children:
                     tree_item.expanded=not tree_item.expanded
@@ -166,11 +167,7 @@ class TreeView(WidgetComponent):
                     self.selected=tree_item.key or tree_item.label
                     if self.on_select:
                         self.on_select(tree_item)
-            row.on_click=activate
-            row.on_pointer_enter=lambda _e=None: setattr(row,"background",t.surface_container_low)
-            row.on_pointer_down=lambda _e=None: setattr(row,"background",t.surface_container_high)
-            row.on_pointer_up=lambda _e=None: setattr(row,"background",t.surface_container_low)
-            row.on_pointer_leave=lambda _e=None:setattr(row,"background",None)
+            _interactive(row, t, on_click=activate, tint=t.primary)
         self._item_rows=getattr(self,"_item_rows",{})
         self._item_rows[item.key or item.label]=row
         return row
@@ -215,8 +212,8 @@ class GroupedList(WidgetComponent):
             if row.background is None:
                 row.background = t.surface
         if not self.title:
-            return self.apply_modifier(card)
-        return self.apply_modifier(
+            return card
+        return (
             LayoutNode.column(
                 Text(self.title, role="overline", color=t.muted, weight="semibold", theme=t).build(),
                 card, spacing=t.space_1 + 2, key=self.key,
@@ -250,7 +247,7 @@ class Carousel(WidgetComponent):
             ],
             spacing=6,
         )
-        return self.apply_modifier(
+        return (
             LayoutNode.column(strip, LayoutNode.box(dots, align=Alignment.CENTER),
                               spacing=t.space_2, key=self.key, accessibility_role="group",
                               accessibility_label=self.title or "Carousel")
@@ -260,20 +257,17 @@ class Carousel(WidgetComponent):
 class TableCell(WidgetComponent):
     """Table cell that retains node content and exposes cell semantics."""
 
-    def __init__(self, content=None, *, text=None, title=None, width=None,
+    def __init__(self, content=None, *, text=None, title=None,
                  header=False, theme=None, key=None, modifier=None, **kwargs):
         super().__init__(theme=theme, key=key, modifier=modifier)
         self.content = content if content is not None else text if text is not None else title
-        self.width = width
         self.header = bool(header)
         self.__dict__.update(kwargs)
 
     def build(self):
         node = _as_node(self.content) if self.content is not None else LayoutNode.box()
         node.accessibility_role = "columnheader" if self.header else "cell"
-        if self.width is not None:
-            node.width = self.width
-        return self.apply_modifier(node)
+        return node
 
 
 class TableRow(WidgetComponent):
@@ -295,7 +289,7 @@ class TableRow(WidgetComponent):
         for node in nodes:
             if node.accessibility_role not in {"columnheader", "cell"}:
                 node.accessibility_role = "cell"
-        return self.apply_modifier(row)
+        return row
 
 
 class TableHeader(TableRow):
@@ -312,7 +306,7 @@ class TableHeader(TableRow):
             background=self.theme.surface_container, key=self.key,
             accessibility_role="row",
         )
-        return self.apply_modifier(row)
+        return row
 
 
 class TableFooter(TableRow):
@@ -375,7 +369,7 @@ class TreeTable(Table):
 class DataGrid(Table):
     """Sortable grid with a fixed header and source-index row selection."""
 
-    width: float = 480
+    width = LayoutDimension(480)
     body_height: float = 264
     row_height: float = 44
     selected_index: int | None = None
@@ -454,8 +448,7 @@ class DataGrid(Table):
                 header.text = str(self.headers[col]) + (arrow if active else "")
                 header.accessibility_value = ("descending" if self.descending else "ascending") if active else None
             body = LazyColumn(item_count=len(order), item_builder=build_row,
-                              item_extent=self.row_height, spacing=0, width=self.width,
-                              height=min(self.body_height, max(1, len(order)) * self.row_height),
+                              item_extent=self.row_height, spacing=0, modifier=Modifier().size(dp(self.width), dp(min(self.body_height, max(1, len(order)) * self.row_height))),
                               theme=t).build()
             body_start = 1 if headers else 0
             grid.children[body_start:] = [body]
@@ -473,7 +466,7 @@ class DataGrid(Table):
         if headers:
             grid.children.append(make_row(headers, t.surface_container))
         refresh_body()
-        return self.apply_modifier(grid)
+        return grid
 
 
 __all__ = ["Carousel", "DataGrid", "GroupedList", "Table", "TableCell", "TableFooter", "TableHeader", "TableRow", "TreeItem", "TreeTable", "TreeView"]

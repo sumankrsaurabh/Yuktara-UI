@@ -5,6 +5,25 @@ from typing import Any
 from pathlib import Path
 from core.typography import FontConfig, FontRun
 
+_native_font_supports = None
+_native_font_supports_loaded = False
+
+
+def _get_native_font_supports():
+    global _native_font_supports, _native_font_supports_loaded
+    if _native_font_supports_loaded:
+        return _native_font_supports
+    _native_font_supports_loaded = True
+    try:
+        from layout import _layout_accel
+    except ModuleNotFoundError as exc:
+        if exc.name != "layout._layout_accel":
+            raise
+        return None
+    fn = getattr(_layout_accel, "font_supports_text", None)
+    _native_font_supports = fn if callable(fn) else None
+    return _native_font_supports
+
 
 class FontResolver:
     """Resolve font families and choose fallbacks for unsupported glyphs.
@@ -23,6 +42,8 @@ class FontResolver:
         self._font_path_cache: dict[tuple[str, FontConfig, str | None], str | None] = {}
         self._resolved_face_cache: dict[tuple[str, FontConfig, str | None], Any] = {}
         self._font_cache: dict[tuple[int, float], tuple[Any, Any]] = {}
+        self._font_bytes_cache: dict[str, bytes] = {}
+        self._native_supports = _get_native_font_supports()
         self._run_cache: OrderedDict[tuple[FontConfig, str], tuple[FontRun, ...]] = OrderedDict()
         self._max_cached_runs = max(0, int(max_cached_runs))
         self._font_manager = None
@@ -225,6 +246,25 @@ class FontResolver:
             "Bundle or install this font family, or explicitly configure another font family."
         )
 
+    def supports_cluster_file(self, path: str, cluster: str) -> bool | None:
+        """Probe glyph coverage via the Rust font cmap reader without skia-python."""
+        probe = self._native_supports
+        if probe is None or not path:
+            return None
+        data = self._font_bytes_cache.get(path)
+        if data is None:
+            try:
+                data = Path(path).read_bytes()
+            except OSError:
+                return None
+            if len(self._font_bytes_cache) >= 64:
+                self._font_bytes_cache.pop(next(iter(self._font_bytes_cache)))
+            self._font_bytes_cache[path] = data
+        try:
+            return bool(probe(data, cluster))
+        except (TypeError, ValueError):
+            return None
+
     @staticmethod
     def _supports_cluster(typeface, cluster: str) -> bool | None:
         probe = getattr(typeface, "unicharToGlyph", None)
@@ -315,6 +355,8 @@ class FontResolver:
         if cached is not None:
             return cached[0]
         font = skia.Font(typeface, font_size)
+        if len(self._font_cache) >= 256:
+            self._font_cache.pop(next(iter(self._font_cache)))
         self._font_cache[cache_key] = (font, typeface)
         return font
 
@@ -366,6 +408,8 @@ class FontMetrics:
         font = self._font_cache.get(cache_key)
         if font is None:
             font = skia.Font(typeface, config.size)
+            if len(self._font_cache) >= 256:
+                self._font_cache.pop(next(iter(self._font_cache)))
             # Keep typeface alive alongside the cached SkFont.
             self._font_cache[cache_key] = (font, typeface)
             return font

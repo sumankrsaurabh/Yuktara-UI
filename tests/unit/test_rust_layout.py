@@ -1,3 +1,4 @@
+from yuktara.theme import dp
 import pytest
 
 from backends.fonts import FontResolver
@@ -162,7 +163,7 @@ def test_native_box_uses_first_flow_child_and_multiple_absolute_children(monkeyp
 )
 def test_native_offset_modifier_matches_python(monkeypatch):
     def tree():
-        shifted = Modifier().offset(7, -3).apply(LayoutNode.box(width=20, height=10))
+        shifted = Modifier().offset(dp(7), dp(-3)).apply(LayoutNode.box(width=20, height=10))
         following = LayoutNode.box(width=10, height=10)
         return LayoutNode.row(shifted, following, spacing=4)
 

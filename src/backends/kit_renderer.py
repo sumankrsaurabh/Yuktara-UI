@@ -88,6 +88,28 @@ class KitRenderer:
         radii = radius if isinstance(radius, (list, tuple)) else [radius] * 4
         return self.js([x, y, x + w, y + h, *(v for r in radii for v in (r, r))])
 
+    def _polygon(self, points):
+        path = self.kit.Path.new()
+        path.moveTo(*points[0])
+        for point in points[1:]:
+            path.lineTo(*point)
+        path.close()
+        return path
+
+    def clip_polygon(self, points):
+        path = self._polygon(points)
+        try:
+            self.canvas.clipPath(path, self.kit.ClipOp.Intersect, True)
+        finally:
+            path.delete()
+
+    def draw_polygon(self, points, color, *, stroke_width=0.0, blur=0.0):
+        path = self._polygon(points)
+        try:
+            self.canvas.drawPath(path, self.brush(color, stroke_width or None))
+        finally:
+            path.delete()
+
     def clip_rounded_rect(self, x, y, width, height, radius=0):
         self.canvas.clipRRect(self.shape(x, y, width, height, radius), self.kit.ClipOp.Intersect, True)
 

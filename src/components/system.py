@@ -1,9 +1,11 @@
 """Platform-backed affordances presented through the common component API."""
+from core.units import dp
+from compose.modifier import Modifier
+from . import button as _buttons
 from ._catalog import component_type
 from .pickers import FilePicker
 
 from ._catalog import CatalogComponent
-from .button import Button
 from .display import _as_node
 
 
@@ -22,9 +24,13 @@ class _Action(CatalogComponent):
     def build(self):
         available = callable(getattr(self, "on_click", None)) or callable(
             getattr(getattr(self, "service", None), self.operation, None))
-        node = Button(getattr(self, "title", self.label), on_click=self.run,
-                      disabled=not available or getattr(self, "disabled", False),
-                      key=self.key, theme=self.theme).build()
+        node = _buttons.Button(
+            self.run,
+            getattr(self, 'title', self.label),
+            enabled=not (not available or getattr(self, 'disabled', False)),
+            key=self.key,
+            theme=self.theme,
+        )
         if not available:
             node.accessibility_hint = "Unavailable on this device"
         return node
@@ -88,8 +94,8 @@ class CameraPreview(CatalogComponent):
             return _as_node(self.view)
         if not hasattr(self, "source"):
             raise ValueError("Provide a camera view or frame source")
-        return Image(source=self.source, width=getattr(self, "width", 320),
-                     height=getattr(self, "height", 240), alt="Camera preview", theme=self.theme).build()
+        return Image(source=self.source, modifier=Modifier().size(dp(getattr(self, "width", 320)), dp(getattr(self, "height", 240))),
+                     alt="Camera preview", theme=self.theme).build()
 
 
 class WebViewContainer(CatalogComponent):

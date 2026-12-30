@@ -3,6 +3,8 @@
 Run under a desktop session or a virtual X11 display after:
     yuktara-ui setup
 """
+from yuktara.theme import dp
+from yuktara.ui import Modifier
 
 import ctypes
 from pathlib import Path
@@ -12,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from components.button import Button
+from yuktara.ui import Button
 from components.containers import column
 from components.display import Label
 from components.text_input import NumberField
@@ -37,8 +39,8 @@ def main() -> None:
     root = column(
         Label("Yuktara UI native runtime smoke test"),
         Label("SDL3 window + Skia CPU raster presentation"),
-        NumberField("1.5", label="Amount", width=360, on_change=changes.append),
-        Button("Rendered successfully"),
+        NumberField("1.5", label="Amount", modifier=Modifier().width(dp(360)), on_change=changes.append),
+        Button(lambda: None, "Rendered successfully"),
         spacing=14,
         padding=24,
     )

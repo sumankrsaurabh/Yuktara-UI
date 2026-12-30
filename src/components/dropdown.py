@@ -1,11 +1,14 @@
 """Menu and dropdown controls with Apple-style Liquid Glass popovers."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from core.units import dp
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
+from dataclasses import KW_ONLY, dataclass
 from typing import Callable, Sequence
 
 from compose.composition_local import LocalOverlayManager
-from core.design_rules import inner_radius
+from core.shapes import Shape, Shapes, resolve_shape
 from layout import Alignment, Insets, LayoutNode
 from ._base import WidgetComponent, _animate_node_border, _interactive, _row, _text_node
 from ._lucide import paint_lucide_icon
@@ -15,10 +18,13 @@ from .display import Text
 @dataclass
 class Dropdown(WidgetComponent):
     options: Sequence[str] = ()
+    _: KW_ONLY
+    shape: Shape | None = None
+    item_shape: Shape | None = None
     value: str | None = None
     on_change: Callable[[str], None] | None = None
     placeholder: str = "Choose an option"
-    width: float = 240
+    width = LayoutDimension(240)
     disabled: bool = False
     label: str | None = None
     leading_icon: str | None = None
@@ -35,8 +41,9 @@ class Dropdown(WidgetComponent):
         overlays = LocalOverlayManager.current
         self._overlays = overlays
         self._menu_handle = None
+        shape = self.shape or Shape(dp(t.radius_pill))
         is_error = bool(self.error)
-        selected_text = self.value or self.placeholder
+        selected_text = self.value if self.value is not None else self.placeholder
 
         children = []
         if self.leading_icon:
@@ -49,27 +56,37 @@ class Dropdown(WidgetComponent):
 
         value_label = Text(
             selected_text,
-            color=t.disabled_text if self.disabled else (t.foreground if self.value else t.muted),
+            color=t.disabled_text if self.disabled else (t.foreground if self.value is not None else t.muted),
             theme=t,
-            wrap=False,
+            truncate=True,
         ).build()
         value_label.weight = 1
         children.append(value_label)
 
-        chevron = LayoutNode.box(width=20, height=20, accessibility_hidden=True)
-        chevron_color = t.disabled_text if self.disabled else t.muted
-        chevron.paint_callback = lambda r, n: paint_lucide_icon(r, "chevron-down", n.bounds, chevron_color, 16)
+        chevron = LayoutNode.box(
+            width=26, height=26, radius=Shapes.circle.radius,
+            background=t.disabled_surface if self.disabled else t.surface_container,
+            accessibility_hidden=True,
+        )
+
+        def paint_indicator(renderer, node):
+            expanded = trigger.accessibility_expanded
+            color = t.disabled_text if self.disabled else (t.primary if expanded else t.foreground)
+            paint_lucide_icon(renderer, "chevron-up" if expanded else "chevron-down",
+                              node.bounds, color, 16)
+
+        chevron.paint_callback = paint_indicator
         children.append(chevron)
 
         border_c = t.border if self.disabled else (t.danger if is_error else t.outline_variant)
         trigger = _row(
             *children,
             spacing=t.space_2,
-            padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_2),
+            padding=Insets(left=t.space_4, right=t.space_2, top=6, bottom=6),
             width=self.width,
-            min_height=44,
+            min_height=max(44, t.minimum_touch_target),
             background=t.disabled_surface if self.disabled else t.surface,
-            radius=t.radius_medium,
+            radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             border_color=border_c,
             border_width=1,
             key=None if (self.label or self.error or self.helper_text) else self.key,
@@ -87,6 +104,10 @@ class Dropdown(WidgetComponent):
         self._value_label = value_label
 
         def _select_value(option: str):
+            if self._controlled:
+                self._close_menu()
+                self._request_change(option)
+                return
             self.value = option
             value_label.text = option
             value_label.text_color = t.foreground
@@ -122,7 +143,7 @@ class Dropdown(WidgetComponent):
                 code = getattr(getattr(event, "key", None), "keycode", None)
                 if code in (_KEY_DOWN, _KEY_UP) and self.options:
                     idx = self.options.index(self.value) if self.value in self.options else -1
-                    nxt = (idx + (1 if code == _KEY_DOWN else -1)) % len(self.options)
+                    nxt = (max(0, idx) - 1 if code == _KEY_UP else idx + 1) % len(self.options)
                     _select_value(self.options[nxt])
                     return True
                 return False
@@ -130,7 +151,7 @@ class Dropdown(WidgetComponent):
             trigger.on_key_down = _key_down
 
         if not (self.label or self.error or self.helper_text):
-            return self.apply_modifier(trigger)
+            return trigger
 
         wrapper_children = []
         if self.label:
@@ -169,8 +190,11 @@ class Dropdown(WidgetComponent):
                     role="alert" if is_error else "text",
                 )
             )
+        # Labeled selectors follow the resolved wrapper width, including percentages.
+        trigger.width = None
         root = LayoutNode.column(
             *wrapper_children,
+            cross_align=Alignment.STRETCH,
             spacing=t.space_1,
             width=self.width,
             key=self.key,
@@ -178,7 +202,7 @@ class Dropdown(WidgetComponent):
             accessibility_label=self.label or self.placeholder,
         )
         root._trigger = trigger
-        return self.apply_modifier(root)
+        return root
 
     def _close_menu(self):
         overlays = LocalOverlayManager.current or getattr(self, "_overlays", None)
@@ -201,8 +225,13 @@ class Dropdown(WidgetComponent):
                 return
             t = self.theme
             menu_pad = t.space_1 + 2
-            menu_radius = t.radius_large
-            item_radius = inner_radius(menu_radius, menu_pad, minimum=t.radius_small)
+            menu_width = trigger.bounds.width or self.width
+            if overlays.width:
+                menu_width = min(menu_width, overlays.width)
+            inner_width = max(1, menu_width - menu_pad * 2)
+            item_height = max(44, t.minimum_touch_target)
+            item_gap = 2
+            menu_radius = min(item_height / 2 + menu_pad, menu_width / 2)
             from .lazy import LazyColumn
 
             search_field = None
@@ -214,17 +243,17 @@ class Dropdown(WidgetComponent):
                     item_count=len(options),
                     item_builder=lambda index: MenuItem(
                         label=options[index],
-                        leading_icon="check" if options[index] == self.value else None,
                         selected=options[index] == self.value,
-                        radius=item_radius,
+                        shape=self.item_shape or Shape(dp(t.radius_pill)),
                         on_click=lambda _e=None, option=options[index]: self._select_value(option),
                         theme=t,
                     ).build(),
-                    item_extent=44,
-                    spacing=2,
+                    item_extent=item_height,
+                    spacing=item_gap,
                     overscan=1,
-                    width=max(1, self.width - menu_pad * 2),
-                    height=min(240, max(44, len(options) * 46)),
+                    modifier=Modifier().size(
+                        dp(inner_width), dp(min(5, len(options)) * (item_height + item_gap) - item_gap),
+                    ),
                     theme=t,
                 ).build()
 
@@ -233,9 +262,9 @@ class Dropdown(WidgetComponent):
                 from .text_input import TextField
 
                 search_field = TextField(
-                    placeholder="Search options",
+                    placeholder="Search options", shape=self.shape or Shape(dp(t.radius_pill)),
                     leading_icon="search",
-                    width=max(1, self.width - menu_pad * 2),
+                    modifier=Modifier().width(dp(inner_width)),
                     theme=t,
                     on_change=lambda query: filter_options(query),
                     on_submit=lambda _: self._select_value(filtered[0]) if filtered else None,
@@ -245,8 +274,8 @@ class Dropdown(WidgetComponent):
             menu_children.append(build_options(filtered))
             menu = LayoutNode.column(
                 *menu_children,
-                spacing=2,
-                width=self.width,
+                spacing=t.space_1,
+                width=menu_width,
                 padding=Insets.all(menu_pad),
                 background=t.glass_surface,
                 border_color=t.glass_border,
@@ -295,38 +324,44 @@ class MenuItem(WidgetComponent):
     disabled: bool = False
     selected: bool = False
     radius: float | None = None
+    shape: Shape | None = None
 
     def build(self):
         t = self.theme
         children = []
-        icon_box = LayoutNode.box(width=18, height=18, accessibility_hidden=True)
+        shape = resolve_shape(self.shape, self.radius, t.radius_pill)
+        ink = t.disabled_text if self.disabled else (t.primary if self.selected else t.foreground)
         if self.leading_icon:
-            icon_color = t.primary if self.selected else t.muted
-            icon_box.paint_callback = lambda r, n: paint_lucide_icon(r, self.leading_icon, n.bounds, icon_color, 16)
-        children.append(icon_box)
-        children.append(
-            Text(
-                self.label,
-                color=t.disabled_text if self.disabled else (t.primary if self.selected else t.foreground),
-                weight="semibold" if self.selected else "normal",
-                theme=t,
-                wrap=False,
-            ).build()
-        )
+            icon = LayoutNode.box(width=18, height=18, accessibility_hidden=True)
+            icon.paint_callback = lambda r, n: paint_lucide_icon(
+                r, self.leading_icon, n.bounds, ink if self.disabled or self.selected else t.muted, 16,
+            )
+            children.append(icon)
+        label = Text(self.label, color=ink, weight="semibold" if self.selected else "normal",
+                     theme=t, truncate=True).build()
+        label.weight = 1
+        children.append(label)
+        if self.selected and self.leading_icon != "check":
+            check = LayoutNode.box(width=20, height=20, radius=Shapes.circle.radius, accessibility_hidden=True,
+                                   background=t.disabled_surface if self.disabled else t.primary)
+            check.paint_callback = lambda r, n: paint_lucide_icon(
+                r, "check", n.bounds, t.disabled_text if self.disabled else t.on_primary, 14,
+            )
+            children.append(check)
         node = _row(
             *children,
             spacing=t.space_2,
-            padding=Insets.symmetric(horizontal=t.space_3, vertical=t.space_2),
+            padding=Insets(left=t.space_4, right=t.space_3, top=6, bottom=6),
             min_height=38,
             background=t.primary_soft if self.selected else None,
-            radius=t.radius_small if self.radius is None else self.radius,
+            radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             key=self.key,
             accessibility_role="menuitem",
             accessibility_label=self.label,
             accessibility_selected=self.selected,
             accessibility_disabled=self.disabled,
         )
-        return self.apply_modifier(_interactive(node, t, disabled=self.disabled, on_click=self.on_click))
+        return (_interactive(node, t, disabled=self.disabled, on_click=self.on_click))
 
 
 DropdownMenu = Dropdown

@@ -18,8 +18,10 @@ from integrations.sdl3 import (
     SDL_HITTEST_RESIZE_TOPLEFT,
     _window_resize_hit_test,
 )
-pytest.importorskip("examples.borderless_design")
+
+
 from examples.borderless_design import _window_controls
+from compose.composition_local import LocalTheme
 
 
 def test_app_bar_can_initiate_native_drag_when_configured():
@@ -57,7 +59,7 @@ def test_mac_window_controls_use_components_and_invoke_window_actions():
     window = Mock()
     controls = _window_controls(window, "darwin")
 
-    assert [button.label for button in controls.children] == ["Close", "Minimize", "Zoom"]
+    assert [button.accessibility_label for button in controls.children] == ["Close", "Minimize", "Zoom"]
     for button in controls.children:
         button.on_click()
 
@@ -68,7 +70,7 @@ def test_mac_window_controls_use_components_and_invoke_window_actions():
 
 def test_mac_window_control_icons_are_always_painted_by_icon_components():
     controls = _window_controls(Mock(), "darwin")
-    nodes = [button.build() for button in controls.children]
+    nodes = controls.children
 
     assert all(callable(node.paint_callback) for node in nodes)
 
@@ -85,8 +87,13 @@ def test_window_controls_use_platform_specific_styles(platform, labels, variants
     window = Mock()
     controls = _window_controls(window, platform)
 
-    assert [button.label for button in controls.children] == labels
-    assert [button.variant for button in controls.children] == variants
+    assert [button.accessibility_label for button in controls.children] == labels
+    theme = LocalTheme.current
+    backgrounds = {"standard": None, "tonal": theme.primary_soft, "filled": theme.primary}
+    expected = [backgrounds[style] for style in variants]
+    if platform == "darwin":
+        expected[0] = theme.danger
+    assert [button.background for button in controls.children] == expected
     for button in controls.children:
         button.on_click()
 
@@ -97,10 +104,9 @@ def test_window_controls_use_platform_specific_styles(platform, labels, variants
 
 def test_windows_close_control_uses_accessible_destructive_icon_component():
     close = _window_controls(Mock(), "win32").children[-1]
-    node = close.build()
-
-    assert close.icon == "x"
-    assert close.role == "destructive"
+    node = close
+    assert node.text_color == LocalTheme.current.danger
+    assert node.accessibility_role == "button"
     assert node.accessibility_label == "Close"
     assert callable(node.paint_callback)
 

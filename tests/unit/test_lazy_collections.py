@@ -1,8 +1,10 @@
+from yuktara.theme import dp
+from yuktara.ui import Modifier
 import pytest
 
 from compose.composition_local import CompositionLocal
 
-from component.lazy import LazyColumn, LazyHorizontalGrid, LazyRow, LazyVerticalGrid
+from components.lazy import LazyColumn, LazyHorizontalGrid, LazyRow, LazyVerticalGrid
 from layout import Constraints, LayoutEngine, LayoutNode, Rect
 
 
@@ -18,8 +20,7 @@ def test_lazy_column_builds_only_visible_items_plus_overscan():
         item_builder=item_builder,
         item_extent=24,
         spacing=4,
-        height=120,
-        width=160,
+        modifier=Modifier().size(dp(160), dp(120)),
         overscan=2,
     ).build()
     engine = LayoutEngine()
@@ -44,8 +45,7 @@ def test_lazy_row_virtualizes_horizontal_items():
         item_builder=lambda index: built.append(index) or LayoutNode.box(height=40),
         item_extent=50,
         spacing=10,
-        width=180,
-        height=40,
+        modifier=Modifier().size(dp(180), dp(40)),
     ).build()
 
     LayoutEngine().layout(root, Rect(0, 0, 180, 40))
@@ -63,8 +63,7 @@ def test_lazy_grids_build_only_items_in_visible_rows_or_columns():
         columns=3,
         item_extent=50,
         overscan=1,
-        width=300,
-        height=100,
+        modifier=Modifier().size(dp(300), dp(100)),
     ).build()
     LayoutEngine().layout(vertical, Rect(0, 0, 300, 100))
     assert len(vertical_built) == 9
@@ -77,8 +76,7 @@ def test_lazy_grids_build_only_items_in_visible_rows_or_columns():
         rows=2,
         item_extent=80,
         overscan=1,
-        width=200,
-        height=100,
+        modifier=Modifier().size(dp(200), dp(100)),
     ).build()
     LayoutEngine().layout(horizontal, Rect(0, 0, 200, 100))
     assert len(horizontal_built) == 8
@@ -97,7 +95,7 @@ def test_deferred_items_retain_scoped_values_and_measure_intrinsic_width():
     local = CompositionLocal(lambda: 0)
     with local.provides(75):
         root = LazyColumn(
-            item_count=200, height=90, item_extent=30, spacing=0,
+            item_count=200, modifier=Modifier().height(dp(90)), item_extent=30, spacing=0,
             item_builder=lambda index: LayoutNode.box(width=local.current + index),
             overscan=0,
         ).build()
@@ -111,5 +109,5 @@ def test_deferred_items_retain_scoped_values_and_measure_intrinsic_width():
 
 
 def test_lazy_row_measures_finite_intrinsic_height():
-    root = LazyRow(width=100, item_count=5, item_builder=lambda _: LayoutNode.box(height=42)).build()
+    root = LazyRow(modifier=Modifier().width(dp(100)), item_count=5, item_builder=lambda _: LayoutNode.box(height=42)).build()
     assert LayoutEngine().measure(root).height == 42

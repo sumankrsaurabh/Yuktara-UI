@@ -6,6 +6,7 @@ from math import isfinite, sqrt
 from threading import RLock
 
 from compose.animation_engine import AnimationManager, SpringSpec
+from core.units import Duration
 from themes._generated_design_tokens import (
     TOKEN_MOTION_BASE,
     TOKEN_MOTION_EASING_STANDARD,
@@ -177,7 +178,7 @@ LocalAnimationClock: CompositionLocal[AnimationClock] = CompositionLocal(
 def animate_float_as_state(
     target: float,
     *,
-    duration_ms: float = TOKEN_MOTION_BASE,
+    duration_ms: float | Duration = TOKEN_MOTION_BASE,
     spring: bool = False,
     damping_ratio: float = 0.85,
     stiffness: float = 320.0,
@@ -187,6 +188,8 @@ def animate_float_as_state(
     clock: AnimationClock | None = None,
 ) -> State[float]:
     """Smoothly animate a float toward ``target`` across rendered frames."""
+    if isinstance(duration_ms, Duration):
+        duration_ms = duration_ms.value * 1000
     for value, name in ((target, "target"), (duration_ms, "duration_ms")):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise TypeError(f"{name} must be a finite number")

@@ -1,7 +1,9 @@
 """Navigation components for compact, medium, and expanded windows."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from . import button as _buttons
+from ._component_base import LayoutDimension
+from dataclasses import KW_ONLY, dataclass
 from typing import Callable, Sequence
 
 from core.design_rules import inner_radius
@@ -10,7 +12,6 @@ from ._base import WidgetComponent, _animate_node_bg, _interactive, _row, _text_
 from ._catalog import component_type
 from ._lucide import paint_lucide_icon
 from .display import Text
-from .button import IconButton
 
 
 @dataclass
@@ -41,6 +42,7 @@ class NavigationScaffold(WidgetComponent):
 @dataclass
 class NavigationDrawer(WidgetComponent):
     items: Sequence[NavigationItem | str] = ()
+    _: KW_ONLY
     selected: str | int | None = None
     on_select: Callable[[NavigationItem], None] | None = None
     modal: bool = False
@@ -122,7 +124,7 @@ class NavigationDrawer(WidgetComponent):
                                  accessibility_role="navigation")
         root.shadow_elevation = 2 if self.modal else 1
         self._built_root = root
-        return self.apply_modifier(root)
+        return root
 
     def _select(self, index):
         item = self.items[index]
@@ -144,6 +146,7 @@ class NavigationDrawer(WidgetComponent):
 @dataclass
 class NavigationBar(WidgetComponent):
     items: Sequence[NavigationItem | str] = ()
+    _: KW_ONLY
     selected: str | int = 0
     on_select: Callable[[NavigationItem], None] | None = None
     glass: bool = True
@@ -215,12 +218,13 @@ class NavigationBar(WidgetComponent):
         if self.glass:
             bar.backdrop_blur = 20.0
             bar.backdrop_refraction = True
-        return self.apply_modifier(bar)
+        return bar
 
 
 @dataclass
 class NavigationRail(WidgetComponent):
     items: Sequence[NavigationItem | str] = ()
+    _: KW_ONLY
     selected: str | int = 0
     on_select: Callable[[NavigationItem], None] | None = None
     header: object = None
@@ -270,7 +274,7 @@ class NavigationRail(WidgetComponent):
             radius=t.radius_large, key=self.key,
             accessibility_role="navigation", accessibility_label="Navigation rail",
         )
-        return self.apply_modifier(rail)
+        return rail
 
 
 @dataclass
@@ -279,7 +283,7 @@ class Sidebar(WidgetComponent):
     selected: str | int = 0
     on_select: Callable[[NavigationItem], None] | None = None
     title: str | None = "Workspace"
-    width: float = 236
+    width = LayoutDimension(236)
     glass: bool = True
     floating: bool = False
     header: object = None
@@ -391,7 +395,7 @@ class Sidebar(WidgetComponent):
                 target.bounds.right - 1, target.bounds.bottom,
                 t.outline_variant, stroke_width=1,
             )
-        return self.apply_modifier(node)
+        return node
 
 
 class NavigationMenu(NavigationDrawer):
@@ -408,7 +412,13 @@ class BackNavigation(WidgetComponent):
     disabled: bool = False
 
     def build(self):
-        return IconButton("arrow-left", self.title, on_click=self.on_click, disabled=self.disabled,
-                          theme=self.theme, key=self.key).build()
+        return _buttons.IconButton(
+            lambda action=self.on_click: action(None) if action else None,
+            'arrow-left',
+            content_description=self.title,
+            enabled=not (self.disabled),
+            key=self.key,
+            theme=self.theme,
+        )
 
 __all__ = ["BackNavigation", "NavigationBar", "NavigationDrawer", "NavigationItem", "NavigationMenu", "NavigationRail", "NavigationScaffold", "Sidebar"]

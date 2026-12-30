@@ -1,10 +1,13 @@
 """Text entry controls with clear focus, padding, and error states."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from core.units import dp
+from ._component_base import LayoutDimension
+from dataclasses import KW_ONLY, dataclass
 from math import isfinite
 from typing import Callable
 
+from core.shapes import Shape
 from layout import Alignment, Insets, LayoutNode
 from rendering.design_math import tracking_em
 from ._base import WidgetComponent, _animate_node_border, _row, _text_node
@@ -19,6 +22,8 @@ from text.measure import next_grapheme_boundary, previous_grapheme_boundary
 @dataclass
 class TextField(WidgetComponent):
     value: str = ""
+    _: KW_ONLY
+    shape: Shape | None = None
     label: str | None = None
     placeholder: str = ""
     on_change: Callable[[str], None] | None = None
@@ -26,7 +31,7 @@ class TextField(WidgetComponent):
     error: str | None = None
     leading_icon: str | None = None
     trailing_icon: str | None = None
-    width: float = 320
+    width = LayoutDimension(320)
     password: bool = False
     max_length: int | None = None
     read_only: bool = False
@@ -221,6 +226,7 @@ class TextField(WidgetComponent):
         has_wrapper = bool(self.label or assistive_msg or show_counter)
         label_node = None
         label_backing = None
+        shape = self.shape or Shape(dp(t.radius_large))
         input_node = _row(
             *children,
             spacing=t.space_2,
@@ -229,7 +235,7 @@ class TextField(WidgetComponent):
             height=48,
             min_height=48,
             background=background,
-            radius=t.radius_large,
+            radius=shape.radius, corner_radii=shape.corner_radii, outline=shape.outline,
             border_color=border_color,
             border_width=border_width,
             key=None if has_wrapper else self.key,
@@ -388,7 +394,7 @@ class TextField(WidgetComponent):
         self._editor_node = editor
         self._counter_node = counter_node
         self._root_node = root
-        return self.apply_modifier(root)
+        return root
 
     def _input(self, event):
         if self.disabled or self.read_only:
@@ -596,7 +602,7 @@ class SecureField(TextField):
     trailing_icon: str | None = "eye"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SearchBar(TextField):
     placeholder: str = "Search"
     leading_icon: str | None = "search"
@@ -609,7 +615,7 @@ class NumberField(TextField):
     placeholder: str = "0"
     decimal: bool = True
     allow_negative: bool = False
-    width: float = 180
+    width = LayoutDimension(180)
 
     def filter_input(self, text: str) -> str:
         # Reject invalid commits as a unit. Stripping a decimal or sign changes the amount.
@@ -657,7 +663,7 @@ class OTPField(TextField):
     label: str | None = "Verification code"
     placeholder: str = "000000"
     max_length: int | None = 6
-    width: float = 180
+    width = LayoutDimension(180)
     letter_spacing: float = 6.0
     show_counter: bool = True
 

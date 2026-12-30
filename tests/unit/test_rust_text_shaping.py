@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from yuktara.theme import sp
 from core.typography import FontConfig, FontRun
 from backends.fonts import FontResolver
 import text.measure as measure
@@ -29,7 +30,7 @@ def test_rustybuzz_shapes_unicode_without_uharfbuzz():
         / "fonts"
         / "SourceSans3-Regular.ttf"
     )
-    config = FontConfig(font_path=str(font_path), size=16)
+    config = FontConfig(font_path=str(font_path), size=sp(16))
 
     class Resolver:
         def resolve_runs(self, _config, text):
@@ -61,7 +62,7 @@ def test_native_wrap_shapes_mixed_unicode_paragraph_once(monkeypatch):
         / "fonts"
         / "SourceSans3-Regular.ttf"
     )
-    config = FontConfig(font_path=str(font_path), size=16)
+    config = FontConfig(font_path=str(font_path), size=sp(16))
     text = "alpha e\u0301 beta gamma delta epsilon zeta eta theta"
 
     def resolve_runs(_resolver, font_config, value):

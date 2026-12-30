@@ -1,3 +1,4 @@
+from yuktara.theme import dp
 import pytest
 
 from components.gestures import (
@@ -49,14 +50,14 @@ def test_swipe_cancels_nested_press_and_preserves_taps():
 
 def test_vertical_scroll_wins_over_horizontal_swipe():
     row = SwipeToDismiss(LayoutNode.box(width=200, height=300), lambda: pytest.fail("dismissed"))
-    dispatcher = mount(ScrollContainer(row, height=100))
+    dispatcher = mount(ScrollContainer(row, modifier=Modifier().height(dp(100))))
     drag(dispatcher, 1, -64)
     assert dispatcher.root.scroll_y == 64
 
 
 def test_pull_refresh_requires_top_threshold_and_release():
     calls = []
-    scroll = ScrollContainer(LayoutNode.box(width=200, height=400), height=100).build()
+    scroll = ScrollContainer(LayoutNode.box(width=200, height=400), modifier=Modifier().height(dp(100))).build()
     dispatcher = mount(PullToRefresh(scroll, lambda: calls.append(True)))
     scroll.scroll_y = 100
     drag(dispatcher, 0, 80)
@@ -178,8 +179,8 @@ def test_dismissible_has_keyboard_accessible_close_button():
 
 
 def test_every_gesture_has_a_concrete_gallery_preview():
-    from component import gestures
-    from component._catalog import CatalogComponent
+    from components import gestures
+    from components._catalog import CatalogComponent
     gallery = pytest.importorskip("examples.component_gallery")
     _component_preview = gallery._component_preview
 
@@ -212,6 +213,6 @@ def test_list_items_preserve_tap_and_scroll_outside_the_handle():
     drag(dispatcher, 0, 0)
     drag(dispatcher, -65, 0)
     assert calls == ["tap", True]
-    dispatcher = mount(ReorderableList(["One", "Two", "Three", "Four"], height=100))
+    dispatcher = mount(ReorderableList(["One", "Two", "Three", "Four"], modifier=Modifier().height(dp(100))))
     drag(dispatcher, 0, -36)
     assert dispatcher.root.scroll_y == 36

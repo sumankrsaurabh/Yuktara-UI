@@ -9,6 +9,8 @@ access. Refresh, unit, and city changes demonstrate state-driven recomposition.
 """
 from __future__ import annotations
 
+from yuktara.ui import Arrangement
+from yuktara.theme import dp
 import sys
 from pathlib import Path
 
@@ -16,7 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from yuktara.ui import Button, Column, Row, Spacer
+from yuktara.ui import Column, Modifier, OutlinedButton, Row, Spacer, TextButton
 from yuktara.ui.material3 import Badge, Card, Icon, Surface, Text
 from compose.activity import ComponentActivity
 from compose.state import State, composable, mutable_state_of
@@ -64,14 +66,14 @@ def _forecast_card(
     rain_chance: str,
 ) -> Card:
     return Card(
-        child=Column(
-            children=(
-                Text(label, role="caption", color=theme.muted, weight="medium", theme=theme),
-                Icon(condition, size=34, label=condition, theme=theme),
-                Text(temperature, role="title-small", weight="semibold", theme=theme),
+        content=Column(
+            content=(
+                Text(label, role="caption", color=theme.muted, font_weight="medium", theme=theme),
+                Icon(condition, size=dp(34), content_description=condition, theme=theme),
+                Text(temperature, role="title-small", font_weight="semibold", theme=theme),
                 Text(rain_chance, role="caption", color=theme.info, theme=theme),
             ),
-            spacing=theme.space_2,
+            verticalArrangement=Arrangement.spacedBy(dp(theme.space_2)),
             theme=theme,
         ),
         theme=theme,
@@ -105,43 +107,43 @@ def WeatherScreen(
     low_text = _temperature(low, model.unit.value)
 
     hero = Surface(
-        child=Row(
-            children=(
+        content=Row(
+            content=(
                 Column(
-                    children=(
-                        Text(f"{city.upper()}, {region.upper()}", role="overline", color=0xE8FFFFFF, weight="semibold", theme=active_theme),
+                    content=(
+                        Text(f"{city.upper()}, {region.upper()}", role="overline", color=0xE8FFFFFF, font_weight="semibold", theme=active_theme),
                         Text("Sunday, December 13", color=0xE8FFFFFF, theme=active_theme),
                         Row(
-                            children=(
-                                Text(temp, role="display-large", color=0xFFFFFFFF, weight="medium", theme=active_theme),
+                            content=(
+                                Text(temp, role="display-large", color=0xFFFFFFFF, font_weight="medium", theme=active_theme),
                                 Column(
-                                    children=(
-                                        Text(condition, role="title-medium", color=0xFFFFFFFF, weight="semibold", theme=active_theme),
+                                    content=(
+                                        Text(condition, role="title-medium", color=0xFFFFFFFF, font_weight="semibold", theme=active_theme),
                                         Text(f"Feels like {feels_like}", color=0xE8FFFFFF, theme=active_theme),
                                     ),
-                                    spacing=active_theme.space_1,
+                                    verticalArrangement=Arrangement.spacedBy(dp(active_theme.space_1)),
                                     theme=active_theme,
                                 ),
                             ),
-                            spacing=active_theme.space_3,
+                            horizontalArrangement=Arrangement.spacedBy(dp(active_theme.space_3)),
                             theme=active_theme,
                         ),
                         Row(
-                            children=(
-                                Text(f"H {high_text}", role="label", color=0xFFFFFFFF, weight="semibold", theme=active_theme),
+                            content=(
+                                Text(f"H {high_text}", role="label", color=0xFFFFFFFF, font_weight="semibold", theme=active_theme),
                                 Text(f"L {low_text}", role="label", color=0xD8FFFFFF, theme=active_theme),
                             ),
-                            spacing=active_theme.space_3,
+                            horizontalArrangement=Arrangement.spacedBy(dp(active_theme.space_3)),
                             theme=active_theme,
                         ),
                         Text(f"Local sample forecast · Refresh {tick + 1}", role="caption", color=0xD8FFFFFF, theme=active_theme),
                     ),
-                    spacing=active_theme.space_2,
+                    verticalArrangement=Arrangement.spacedBy(dp(active_theme.space_2)),
                     theme=active_theme,
                 ),
-                Icon(icon, size=148, color=0xFFFFFFFF, label=condition, theme=active_theme),
+                Icon(icon, size=dp(148), tint=0xFFFFFFFF, content_description=condition, theme=active_theme),
             ),
-            spacing=active_theme.space_4,
+            horizontalArrangement=Arrangement.spacedBy(dp(active_theme.space_4)),
             theme=active_theme,
         ),
         color=active_theme.primary,
@@ -150,7 +152,7 @@ def WeatherScreen(
 
     hourly_conditions = ("cloud-sun", "sun", "sun", "cloud-sun", "cloud", "cloud-rain")
     hourly = Row(
-        children=tuple(
+        content=tuple(
             _forecast_card(
                 active_theme,
                 "Now" if index == 0 else f"{index + 10} AM",
@@ -160,21 +162,21 @@ def WeatherScreen(
             )
             for index in range(len(hourly_conditions))
         ),
-        spacing=active_theme.space_2,
+        horizontalArrangement=Arrangement.spacedBy(dp(active_theme.space_2)),
         theme=active_theme,
     )
 
     weekly = Column(
-        children=tuple(
+        content=tuple(
             Row(
-                children=(
-                    Text(day, role="label", weight="semibold", theme=active_theme),
-                    Icon(day_icon, size=28, label=day_condition, theme=active_theme),
+                content=(
+                    Text(day, role="label", font_weight="semibold", theme=active_theme),
+                    Icon(day_icon, size=dp(28), content_description=day_condition, theme=active_theme),
                     Text(day_condition, role="body-small", color=active_theme.muted, theme=active_theme),
-                    Spacer(flex=1, theme=active_theme),
+                    Spacer(modifier=Modifier().weight(1), theme=active_theme),
                     Text(f"{_temperature(day_high, model.unit.value)} / {_temperature(day_low, model.unit.value)}", role="label", theme=active_theme),
                 ),
-                spacing=active_theme.space_3,
+                horizontalArrangement=Arrangement.spacedBy(dp(active_theme.space_3)),
                 theme=active_theme,
             )
             for day, day_condition, day_icon, day_high, day_low in (
@@ -184,40 +186,40 @@ def WeatherScreen(
                 ("Wednesday", "Light rain", "cloud-rain", high - 3, low - 1),
             )
         ),
-        spacing=active_theme.space_2,
+        verticalArrangement=Arrangement.spacedBy(dp(active_theme.space_2)),
         theme=active_theme,
     )
 
     header = Row(
-        children=(
+        content=(
         Column(
-            children=(
-                Text("YUKTARA WEATHER", role="overline", color=active_theme.primary, weight="bold", theme=active_theme),
-                Text("Your day, at a glance", role="title-large", weight="semibold", theme=active_theme),
+            content=(
+                Text("YUKTARA WEATHER", role="overline", color=active_theme.primary, font_weight="bold", theme=active_theme),
+                Text("Your day, at a glance", role="title-large", font_weight="semibold", theme=active_theme),
             ),
-            spacing=2,
+            verticalArrangement=Arrangement.spacedBy("2dp"),
             theme=active_theme,
         ),
-        Spacer(flex=1, theme=active_theme),
-        Badge(f"{city.upper()} · DEMO", variant="info", theme=active_theme),
-        Button("Refresh", variant="outline", icon="refresh-cw", on_click=refresh, theme=active_theme),
-        Button(f"°{model.unit.value}", variant="ghost", on_click=toggle_unit, theme=active_theme),
-        Button("Next city", variant="ghost", on_click=next_city, theme=active_theme),
+        Spacer(modifier=Modifier().weight(1), theme=active_theme),
+        Badge(f"{city.upper()} · DEMO", theme=active_theme),
+        OutlinedButton(refresh, content=lambda: (Icon("refresh-cw"), Text("Refresh")), theme=active_theme),
+        TextButton(toggle_unit, f"°{model.unit.value}", theme=active_theme),
+        TextButton(next_city, "Next city", theme=active_theme),
         ),
-        spacing=active_theme.space_3,
+        horizontalArrangement=Arrangement.spacedBy(dp(active_theme.space_3)),
         theme=active_theme,
     )
 
     metrics = Row(
-        children=tuple(
+        content=tuple(
             Card(
                 title=label,
-                child=Column(
-                    children=(
-                        Text(value, role="title-medium", weight="semibold", theme=active_theme),
+                content=Column(
+                    content=(
+                        Text(value, role="title-medium", font_weight="semibold", theme=active_theme),
                         Text(detail, role="caption", color=active_theme.muted, theme=active_theme),
                     ),
-                    spacing=active_theme.space_1,
+                    verticalArrangement=Arrangement.spacedBy(dp(active_theme.space_1)),
                     theme=active_theme,
                 ),
                 theme=active_theme,
@@ -229,31 +231,31 @@ def WeatherScreen(
                 ("Visibility", "10 km", "Clear horizon"),
             )
         ),
-        spacing=active_theme.space_3,
+        horizontalArrangement=Arrangement.spacedBy(dp(active_theme.space_3)),
         theme=active_theme,
     )
 
     content = Column(
-        children=(
+        content=(
         hero,
         metrics,
-        Card(title="Hourly forecast", child=hourly, theme=active_theme),
-        Card(title="Next 4 days", child=weekly, theme=active_theme),
+        Card(title="Hourly forecast", content=hourly, theme=active_theme),
+        Card(title="Next 4 days", content=weekly, theme=active_theme),
         Card(
             title="Weather alerts",
-            child=Text(f"No active alerts. Conditions are calm across {city}.", theme=active_theme),
+            content=Text(f"No active alerts. Conditions are calm across {city}.", theme=active_theme),
             theme=active_theme,
         ),
         ),
-        spacing=active_theme.space_4,
+        verticalArrangement=Arrangement.spacedBy(dp(active_theme.space_4)),
         theme=active_theme,
     )
-    app = Column(children=(header, content), spacing=active_theme.space_2, theme=active_theme)
+    app = Column(content=(header, content), verticalArrangement=Arrangement.spacedBy(dp(active_theme.space_2)), theme=active_theme)
     return Surface(
-        child=app,
+        content=app,
         color=active_theme.background,
         theme=active_theme,
-    ).build()
+    )
 
 
 def build_weather_app(theme: NativeTheme | None = None):

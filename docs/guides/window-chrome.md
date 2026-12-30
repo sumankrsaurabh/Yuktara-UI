@@ -19,14 +19,14 @@ def screen():
         "Yuktara workspace",
         draggable=True,
         actions=(
-            Button("Minimize", on_click=lambda _event=None: window.minimize()),
-            Button("Maximize", on_click=lambda _event=None: window.toggle_maximize()),
-            Button("Close", on_click=lambda _event=None: window.request_close()),
+            Button(window.minimize, "Minimize"),
+            Button(window.toggle_maximize, "Maximize"),
+            Button(window.request_close, "Close"),
         ),
     )
     return Column(
-        children=(title_bar, Text("Workspace content"), Spacer(flex=1)),
-    ).build()
+        content=(title_bar, Text("Workspace content"), Spacer()),
+    )
 
 
 window = AppWindow(
@@ -41,10 +41,9 @@ set_content(window, screen)
 window.run()
 ```
 
-For a complete dashboard example with a draggable app bar, component-based
-window controls, a navigation rail, and content, run
+For a draggable app bar with platform-specific window controls, run
 `python examples/borderless_design.py`. Controls sit on the leading side on
-macOS and on the trailing side on Windows and Linux, with component variants
+macOS and on the trailing side on Windows and Linux, with control colors
 selected per platform.
 
 `TopAppBar` remains opt-in for dragging (`draggable=True`), so its action controls

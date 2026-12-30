@@ -380,6 +380,20 @@ class RustSkiaRenderer:
     ) -> None:
         if typeface is None:
             raise ValueError("A typeface is required to draw shaped glyphs.")
+        raw_font_data = typeface if isinstance(typeface, bytes) else getattr(typeface, "font_data", None)
+        if isinstance(raw_font_data, bytes):
+            draw_raw = getattr(self._surface, "draw_glyph_run_with_font_data", None)
+            if callable(draw_raw):
+                draw_raw(
+                    glyph_ids,
+                    positions,
+                    x,
+                    baseline_y,
+                    self._color(color),
+                    raw_font_data,
+                    size,
+                )
+                return
         key = id(typeface)
         cached = self._serialized_typefaces.get(key)
         if cached is None or cached[0] is not typeface:
@@ -465,6 +479,12 @@ class RustSkiaRenderer:
     def clip_rect(self, x, y, width, height) -> None:
         self._surface.clip_rect(x, y, width, height)
 
+    def draw_polygon(self, points, color, *, stroke_width=0.0, blur=0.0):
+        self._surface.draw_polygon(points, self._color(color), stroke_width, blur)
+
+    def clip_polygon(self, points):
+        self._surface.clip_polygon(points)
+
     def clip_rounded_rect(self, x, y, width, height, radius) -> None:
         if isinstance(radius, (tuple, list)):
             if len(radius) != 4:
@@ -491,9 +511,14 @@ class RustSkiaRenderer:
             row_bytes,
         )
 
-    def present_to_sdl(self, window) -> bool:
+    def present_to_sdl(self, window, *, dirty_rects=None) -> bool:
         if self._gpu:
             return False
+        if dirty_rects:
+            present = getattr(window, "present", None)
+            if callable(present):
+                present(self.pixel_frame(), dirty_rects=dirty_rects)
+                return True
         present_surface = getattr(window, "present_surface", None)
         return bool(callable(present_surface) and present_surface(self._surface))
 

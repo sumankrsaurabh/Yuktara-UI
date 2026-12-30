@@ -1,15 +1,15 @@
 """Material-style application components built over Yuktara's internal layout tree."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from . import button as _buttons
+from ._component_base import LayoutDimension
+from dataclasses import KW_ONLY, dataclass
 from math import isfinite
 from typing import Any, Callable, Sequence
 
 from layout import Insets, LayoutNode
 
 from ._component_base import WidgetComponent
-from .button import Button as BaseButton
-from .button import FloatingActionButton, IconButton
 from .data_display import Badge, CircularProgressIndicator, ProgressBar
 from .display import Box, Divider, Icon, Image, Text, VerticalDivider, _as_node
 from .dropdown import Dropdown, DropdownMenu
@@ -22,40 +22,13 @@ from .pickers import DatePicker, DateRangePicker, TimePicker
 from .selection import Checkbox, Chip, FilterChip, InputChip, RadioButton, Slider, Switch, SuggestionChip, TriStateCheckbox
 from .surfaces import AppBar, Card, ElevatedCard, ListTile, OutlinedCard, Surface
 from .tabs import Tabs
-from .text_input import SearchBar, TextField
+from .text_input import SearchBar, TextArea, TextField
 from .containers import Column, Row, Spacer
-
-Button = BaseButton
-
-
-@dataclass
-class ElevatedButton(BaseButton):
-    variant: str = "elevated"
-
-
-@dataclass
-class FilledTonalButton(BaseButton):
-    variant: str = "secondary"
-
-
-@dataclass
-class OutlinedButton(BaseButton):
-    variant: str = "outline"
-
-
-@dataclass
-class TextButton(BaseButton):
-    variant: str = "text"
-
-
-@dataclass
-class ExtendedFloatingActionButton(FloatingActionButton):
-    extended: bool = True
-
 
 @dataclass
 class SegmentedButton(WidgetComponent):
     options: Sequence[str] = ()
+    _: KW_ONLY
     value: str | tuple[str, ...] | None = None
     on_change: Callable[[str | tuple[str, ...]], None] | None = None
     multiple: bool = False
@@ -127,7 +100,7 @@ class SegmentedButton(WidgetComponent):
         )
         root._segment_nodes = dict(zip(self.options, nodes))
         self._built_root = root
-        return self.apply_modifier(root)
+        return root
 
     def _choose(self, option: str):
         if self.disabled or option not in self.options:
@@ -138,9 +111,12 @@ class SegmentedButton(WidgetComponent):
                 selected.remove(option)
             else:
                 selected.add(option)
-            self.value = tuple(item for item in self.options if item in selected)
+            value = tuple(item for item in self.options if item in selected)
         else:
-            self.value = option
+            value = option
+        if self._request_change(value):
+            return
+        self.value = value
         root = getattr(self, "_built_root", None)
         if root is not None:
             root.accessibility_value = self.value
@@ -155,7 +131,6 @@ class SegmentedButton(WidgetComponent):
             self.on_change(self.value)
 
 
-SegmentedControl = SegmentedButton
 
 
 @dataclass
@@ -163,7 +138,7 @@ class ModalBottomSheet(BottomSheet):
     """Bottom-sheet surface intended for modal presentation by an app scaffold."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BottomSheetScaffold(Scaffold):
     bottom_sheet: Any = None
 
@@ -171,7 +146,7 @@ class BottomSheetScaffold(Scaffold):
         root = super().build()
         if self.bottom_sheet is not None:
             root.children.append(_as_node(self.bottom_sheet))
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -187,9 +162,6 @@ class HorizontalDivider(Divider):
 @dataclass
 class Canvas(WidgetComponent):
     on_draw: Callable[[Any, Any], None] | None = None
-    width: float | str | None = None
-    height: float | str | None = None
-    background: int | None = None
 
     def __post_init__(self):
         super().__post_init__()
@@ -198,18 +170,15 @@ class Canvas(WidgetComponent):
 
     def build(self):
         node = LayoutNode.box(
-            width=self.width,
-            height=self.height,
-            background=self.background,
             key=self.key,
             accessibility_role="img" if self.on_draw else None,
         )
         if self.on_draw is not None:
             node.paint_callback = lambda renderer, target: self.on_draw(renderer, target.bounds)
-        return self.apply_modifier(node)
+        return node
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TopAppBar(AppBar):
     glass: bool = False
 
@@ -217,6 +186,7 @@ class TopAppBar(AppBar):
 @dataclass
 class BottomAppBar(WidgetComponent):
     actions: Sequence[Any] = ()
+    _: KW_ONLY
     content: Any = None
     floating_action_button: Any = None
 
@@ -246,25 +216,25 @@ class BottomAppBar(WidgetComponent):
             theme.outline_variant,
             stroke_width=1,
         )
-        return self.apply_modifier(root)
+        return root
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ModalNavigationDrawer(NavigationDrawer):
     modal: bool = True
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PermanentNavigationDrawer(NavigationDrawer):
     modal: bool = False
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DismissibleNavigationDrawer(NavigationDrawer):
     modal: bool = False
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TabRow(Tabs):
     variant: str = "underline"
 
@@ -279,7 +249,7 @@ class SecondaryTabRow(TabRow):
     pass
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AssistChip(Chip):
     variant: str = "outlined"
     show_checkmark: bool = False
@@ -289,10 +259,11 @@ class AssistChip(Chip):
 class RangeSlider(WidgetComponent):
     start: float = 0
     end: float = 100
+    _: KW_ONLY
     minimum: float = 0
     maximum: float = 100
     step: float | None = None
-    width: float = 240
+    width = LayoutDimension(240)
     on_change: Callable[[float, float], None] | None = None
     disabled: bool = False
 
@@ -397,7 +368,7 @@ class RangeSlider(WidgetComponent):
             root.on_pointer_up = lambda _event=None: setattr(self, "_active_thumb", None)
             start_thumb.on_key_down = lambda event=None: self._key_down(event, 0)
             end_thumb.on_key_down = lambda event=None: self._key_down(event, 1)
-        return self.apply_modifier(root)
+        return root
 
     def _update_thumb_positions(self):
         root = getattr(self, "_built_root", None)
@@ -422,6 +393,8 @@ class RangeSlider(WidgetComponent):
         elif start > end:
             raise ValueError("start must not exceed end")
         changed = (start, end) != (self.start, self.end)
+        if changed and self._request_change(start, end):
+            return
         self.start, self.end = start, end
         self._update_thumb_positions()
         if changed and self.on_change is not None:
@@ -482,6 +455,7 @@ class ExposedDropdownMenuBox(Dropdown):
 @dataclass
 class ScrollField(WidgetComponent):
     value: str | int | float = 0
+    _: KW_ONLY
     options: Sequence[str | int | float] = ()
     mode: str = "scroll"
     label: str | None = None
@@ -525,13 +499,22 @@ class ScrollField(WidgetComponent):
                 accessibility_value=str(self.value),
             )
             self._built_root = root
-            return self.apply_modifier(root)
-        from .button import IconButton
+            return root
 
         self._value_node = Text(str(self.value), align="center", theme=theme).build()
         self._value_node.weight = 1
-        previous = IconButton("chevron-left", "Previous value", on_click=lambda _event=None: self._move(-1), theme=theme).build()
-        next_value = IconButton("chevron-right", "Next value", on_click=lambda _event=None: self._move(1), theme=theme).build()
+        previous = _buttons.IconButton(
+            lambda: self._move(-1),
+            'chevron-left',
+            content_description='Previous value',
+            theme=theme,
+        )
+        next_value = _buttons.IconButton(
+            lambda: self._move(1),
+            'chevron-right',
+            content_description='Next value',
+            theme=theme,
+        )
         root = LayoutNode.row(
             previous,
             self._value_node,
@@ -543,7 +526,7 @@ class ScrollField(WidgetComponent):
             accessibility_value=str(self.value),
         )
         self._built_root = root
-        return self.apply_modifier(root)
+        return root
 
     def _move(self, delta: int):
         if self.options:
@@ -557,6 +540,8 @@ class ScrollField(WidgetComponent):
                 value = min(self.maximum, value)
         else:
             raise ValueError("scroll mode requires options or a numeric value")
+        if self._request_change(value):
+            return
         self.value = value
         root = getattr(self, "_built_root", None)
         if root is not None:
@@ -631,6 +616,7 @@ class DockedSearchBar(SearchBar):
 @dataclass
 class BadgedBox(WidgetComponent):
     content: Any = None
+    _: KW_ONLY
     badge: Any = None
 
     def build(self):
@@ -647,7 +633,7 @@ class BadgedBox(WidgetComponent):
             key=self.key,
             accessibility_role="group",
         )
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -658,6 +644,7 @@ class LinearProgressIndicator(ProgressBar):
 @dataclass
 class SnackbarHost(WidgetComponent):
     snackbar: Any = None
+    _: KW_ONLY
     content: Any = None
 
     def build(self):
@@ -670,7 +657,7 @@ class SnackbarHost(WidgetComponent):
             snackbar.left = 16
             snackbar.bottom = 16
             children.append(snackbar)
-        return self.apply_modifier(
+        return (
             LayoutNode.stack(
                 *children,
                 key=self.key,
@@ -688,6 +675,7 @@ class PlainTooltip(Tooltip):
 @dataclass
 class RichTooltip(WidgetComponent):
     title: str = ""
+    _: KW_ONLY
     text: str = ""
     action_label: str | None = None
     on_action: Callable | None = None
@@ -702,8 +690,12 @@ class RichTooltip(WidgetComponent):
         if self.text:
             children.append(Text(self.text, role="body-small", theme=theme).build())
         if self.action_label:
-            children.append(BaseButton(self.action_label, variant="text", on_click=self.on_action, theme=theme).build())
-        return self.apply_modifier(
+            children.append(_buttons.TextButton(
+                lambda action=self.on_action: action(None) if action else None,
+                self.action_label,
+                theme=theme,
+            ))
+        return (
             LayoutNode.column(
                 *children,
                 spacing=theme.space_2,
@@ -722,16 +714,16 @@ class RichTooltip(WidgetComponent):
 
 __all__ = [
     "AlertDialog", "AssistChip", "Badge", "BadgedBox", "BottomAppBar", "BottomSheetScaffold",
-    "Box", "Button", "Canvas", "Card", "Carousel", "Checkbox", "Chip", "CircularProgressIndicator",
+    "Box", "Canvas", "Card", "Carousel", "Checkbox", "Chip", "CircularProgressIndicator",
     "Column", "DatePicker", "DateRangePicker", "Dialog", "DismissibleNavigationDrawer", "DockedSearchBar",
-    "Dropdown", "DropdownMenu", "ElevatedButton", "ElevatedCard", "ExposedDropdownMenuBox",
-    "ExtendedFloatingActionButton", "FilledTonalButton", "FilterChip", "FloatingActionButton",
-    "HorizontalDivider", "Icon", "IconButton", "Image", "InputChip", "LazyColumn",
+    "Dropdown", "DropdownMenu", "ElevatedCard", "ExposedDropdownMenuBox",
+    "FilterChip",
+    "HorizontalDivider", "Icon", "Image", "InputChip", "LazyColumn",
     "LazyHorizontalGrid", "LazyRow", "LazyVerticalGrid", "LinearProgressIndicator", "ListItem",
     "ModalBottomSheet", "ModalNavigationDrawer", "NavigationBar", "NavigationDrawer", "NavigationRail",
-    "OutlinedButton", "OutlinedCard", "OutlinedTextField", "PermanentNavigationDrawer", "PlainTooltip",
+    "OutlinedCard", "OutlinedTextField", "PermanentNavigationDrawer", "PlainTooltip",
     "PrimaryTabRow", "RadioButton", "RangeSlider", "RichTooltip", "Row", "Scaffold", "ScrollField",
-    "SearchBar", "SecondaryTabRow", "SegmentedButton", "SegmentedControl", "Slider", "Snackbar", "SnackbarHost", "Spacer", "Surface",
-    "SuggestionChip", "Switch", "TabRow", "Text", "TextButton", "TextField", "TimePicker", "Tooltip", "TopAppBar",
+    "SearchBar", "SecondaryTabRow", "SegmentedButton", "Slider", "Snackbar", "SnackbarHost", "Spacer", "Surface",
+    "SuggestionChip", "Switch", "TabRow", "Text", "TextArea", "TextField", "TimePicker", "Tooltip", "TopAppBar",
     "TriStateCheckbox", "VerticalDivider",
 ]

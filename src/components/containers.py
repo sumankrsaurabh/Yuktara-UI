@@ -1,7 +1,8 @@
 """Fresh layout containers using shared spacing and surface tokens."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._component_base import LayoutDimension
+from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
 from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
@@ -15,8 +16,8 @@ class Container(WidgetComponent):
     padding: Insets = Insets.all(16)
     background: int | None = None
     radius: float | None = None
-    width: float | str | None = None
-    height: float | str | None = None
+    width = LayoutDimension(None)
+    height = LayoutDimension(None)
     border_color: int | None = None
     border_width: float = 1
     margin: Insets | float | None = None
@@ -59,23 +60,9 @@ class Container(WidgetComponent):
 
 @dataclass
 class Spacer(WidgetComponent):
-    width: float = 0
-    height: float = 0
-    flex: float | None = None
-
-    def __post_init__(self):
-        super().__post_init__()
-        if self.flex is not None:
-            if isinstance(self.flex, bool) or not isinstance(self.flex, (int, float)) or self.flex < 0:
-                raise ValueError("flex must be a non-negative number")
-
     def build(self):
-        node = LayoutNode.box(width=self.width, height=self.height, key=self.key)
-        if self.flex is not None:
-            node.weight = self.flex
-        elif self.width == 0 and self.height == 0:
-            node.weight = 1
-        return node
+        fixed = self.modifier is not None and self.modifier.content_size() != (None, None)
+        return LayoutNode.box(width=0, height=0, weight=0 if fixed else 1, key=self.key)
 
 
 @dataclass
@@ -138,21 +125,32 @@ class Grid(WidgetComponent):
 @dataclass
 class Row(WidgetComponent):
     children: tuple[Any, ...] = ()
+    _: KW_ONLY
     spacing: float = 8
     align: Alignment = Alignment.CENTER
+    horizontal_arrangement: MainAxisAlignment = MainAxisAlignment.START
+    vertical_alignment: Alignment | None = None
+    flex_wrap: bool = False
+    wrap_spacing: float = 0
 
     def build(self):
         return LayoutNode.row(*[_as_node(c) for c in self.children], spacing=self.spacing,
-                              cross_align=self.align, key=self.key)
+                              cross_align=self.vertical_alignment or self.align,
+                              main_align=self.horizontal_arrangement, flex_wrap=self.flex_wrap,
+                              wrap_spacing=self.wrap_spacing, key=self.key)
 
 
 @dataclass
 class Column(WidgetComponent):
     children: tuple[Any, ...] = ()
+    _: KW_ONLY
     spacing: float = 8
+    vertical_arrangement: MainAxisAlignment = MainAxisAlignment.START
+    horizontal_alignment: Alignment = Alignment.STRETCH
 
     def build(self):
         return LayoutNode.column(*[_as_node(c) for c in self.children], spacing=self.spacing,
+                                 main_align=self.vertical_arrangement, cross_align=self.horizontal_alignment,
                                  key=self.key)
 
 

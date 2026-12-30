@@ -1,3 +1,5 @@
+from yuktara.theme import sp
+from yuktara.theme import dp
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -256,7 +258,7 @@ def test_rust_renderer_resolves_styled_text_and_backdrop_effects():
         2.0,
         14.0,
         color=0xFFFFFFFF,
-        font=FontConfig(size=12, weight="bold", italic=True),
+        font=FontConfig(size=sp(12), weight="bold", italic=True),
     )
     renderer.draw_shadow_rect(
         4.0, 4.0, 12.0, 10.0, level=3, radius=2.0, shadow_color=0x80000000
@@ -456,3 +458,24 @@ def test_rust_skia_opengl_renderer_targets_window_and_flushes(monkeypatch):
     assert calls[3] == "release"
     assert renderer.capabilities.name == "rust-skia-cpu"
     assert not renderer.capabilities.hardware_accelerated
+
+
+@pytest.mark.skipif(NativeSkiaSurface is None, reason="optional native renderer")
+def test_polygon_clips_descendants_and_keeps_border_inside():
+    from layout import LayoutEngine
+    from yuktara.ui import Modifier, Shapes
+
+    renderer = RustSkiaRenderer(RenderSize(80, 80))
+    child = LayoutNode.box(width=80, height=80, background=0xFF334455, radius=0)
+    node = Modifier().clip(Shapes.diamond).border(dp(4), 0xFFAA2200).apply(LayoutNode.box(child))
+    LayoutEngine().layout(node, Rect(0, 0, 80, 80))
+    LayoutTreePainter(renderer).paint(node, clear_color=0xFFFFFFFF)
+    pixels = renderer._surface.rgba_pixels()
+
+    def pixel(x, y):
+        start = (80 * y + x) * 4
+        return pixels[start:start + 4]
+
+    assert pixel(10, 10) == bytes.fromhex("ffffffff")
+    assert pixel(21, 21) == bytes.fromhex("aa2200ff")
+    assert pixel(40, 40) == bytes.fromhex("334455ff")

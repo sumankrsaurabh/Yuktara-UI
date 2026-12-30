@@ -4,6 +4,9 @@ Run with the Yuktara UI app dependencies installed:
     python examples/yuktara_brand_showcase.py
 """
 from __future__ import annotations
+from yuktara.ui import Arrangement
+from yuktara.theme import dp
+from yuktara.ui import Modifier
 
 from pathlib import Path
 import sys
@@ -14,25 +17,25 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from yuktara.ui import Box, Button, Column, Row, Surface, Text
+from yuktara.ui import Box, Button, Column, FilledTonalButton, OutlinedButton, Row, Surface, Text
 from yuktara.ui.material3 import Checkbox, Switch, TextField
 from compose.application import run_app
 from compose.composition_local import LocalTheme
 
 
-def _swatch(label: str, color: int, theme) -> Column:
+def _swatch(label: str, color: int, theme) -> Any:
     return Column(
-        children=(
-            Box(width=52, height=32, background=color, radius=8, theme=theme),
+        content=(
+            Box(modifier=Modifier().size(dp(52), dp(32)).background(color, radius=dp(8)), theme=theme),
             Text(label, role="caption", color=theme.muted, theme=theme),
         ),
-        spacing=6,
+        verticalArrangement=Arrangement.spacedBy("6dp"),
     )
 
 
 def screen() -> Any:
     theme = LocalTheme.current
-    status = Text("Choose an action to preview feedback.", role="body", theme=theme).build()
+    status = Text("Choose an action to preview feedback.", role="body", theme=theme)
 
     def announce(label: str):
         def update(_event=None) -> None:
@@ -41,7 +44,7 @@ def screen() -> Any:
         return update
 
     colors = Row(
-        children=(
+        content=(
             _swatch("Brand", theme.primary, theme),
             _swatch("Soft", theme.primary_soft, theme),
             _swatch("Success", theme.success, theme),
@@ -49,41 +52,41 @@ def screen() -> Any:
             _swatch("Danger", theme.danger, theme),
             _swatch("Info", theme.info, theme),
         ),
-        spacing=16,
+        horizontalArrangement=Arrangement.spacedBy("16dp"),
     )
 
     actions = Row(
-        children=(
-            Button("Primary action", variant="primary", on_click=announce("Primary"), theme=theme),
-            Button("Secondary", variant="secondary", on_click=announce("Secondary"), theme=theme),
-            Button("Quiet action", variant="outline", on_click=announce("Outline"), theme=theme),
+        content=(
+            Button(announce("Primary"), "Primary action", theme=theme),
+            FilledTonalButton(announce("Secondary"), "Secondary", theme=theme),
+            OutlinedButton(announce("Outline"), "Quiet action", theme=theme),
         ),
-        spacing=10,
+        horizontalArrangement=Arrangement.spacedBy("10dp"),
     )
 
     fields = Row(
-        children=(
+        content=(
             TextField(
                 label="Project name",
                 placeholder="Enter a name",
-                width=280,
+                modifier=Modifier().width(dp(280)),
                 theme=theme,
             ),
-            Switch("Notifications", theme=theme),
-            Checkbox("Remember this choice", theme=theme),
+            Switch(label="Notifications", theme=theme),
+            Checkbox(label="Remember this choice", theme=theme),
         ),
-        spacing=20,
+        horizontalArrangement=Arrangement.spacedBy("20dp"),
     )
 
     return Surface(
-        child=Column(
-            children=(
+        content=Column(
+            content=(
                 Row(
-                    children=(
-                        Text("YUKTARA", role="label", weight="bold", theme=theme),
-                        Text("UI", role="label", color=theme.primary, weight="bold", theme=theme),
+                    content=(
+                        Text("YUKTARA", role="label", font_weight="bold", theme=theme),
+                        Text("UI", role="label", color=theme.primary, font_weight="bold", theme=theme),
                     ),
-                    spacing=8,
+                    horizontalArrangement=Arrangement.spacedBy("8dp"),
                 ),
                 Text("Shared design language", role="headline", theme=theme),
                 Text(
@@ -98,13 +101,13 @@ def screen() -> Any:
                 actions,
                 Text("Inputs and preferences", role="title", theme=theme),
                 fields,
-                Surface(child=status, color=theme.surface_variant, theme=theme),
+                Surface(content=status, color=theme.surface_variant, theme=theme),
             ),
-            spacing=12,
+            verticalArrangement=Arrangement.spacedBy("12dp"),
         ),
         color=theme.background,
         theme=theme,
-    ).build()
+    )
 
 
 if __name__ == "__main__":

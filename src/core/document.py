@@ -6,6 +6,7 @@ with an injected TextMeasurer and renderer.
 """
 from __future__ import annotations
 
+from core.units import sp
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Iterable, Sequence
@@ -80,7 +81,7 @@ class PageBreak:
 
 _DEFAULT_PARAGRAPH_STYLE = ParagraphStyle()
 _DEFAULT_FONT = FontConfig()
-_DEFAULT_HEADER_FONT = FontConfig(size=9)
+_DEFAULT_HEADER_FONT = FontConfig(size=sp(9))
 _DEFAULT_PAGE_SIZE = PageSize()
 _DEFAULT_PAGE_MARGINS = PageMargins()
 

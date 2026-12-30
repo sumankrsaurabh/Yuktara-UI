@@ -1,10 +1,12 @@
 """Play the supplied MP3 and MP4 from Yuktara's media API."""
+from yuktara.ui import Arrangement
+from yuktara.theme import dp
 from pathlib import Path
 import sys
 
 from compose.application import run_app
 from compose.media import MediaPlayer
-from components import Button, Label, Text, column
+from yuktara.ui import Button, Column, Modifier, Text
 
 ROOT = Path(__file__).resolve().parent
 AUDIO = ROOT / "assets" / "music.mp3"
@@ -37,21 +39,21 @@ def screen():
             if item is video:
                 element.style.height = "min(48vh,430px)"
             main.appendChild(element)
-        return column(
-            Label("Yuktara Media Player"),
+        return Column(
+            Text("Yuktara Media Player", role="title"),
             Text("Use the audio and video controls below."),
-            spacing=16, padding=24,
+            verticalArrangement=Arrangement.spacedBy("16dp"), modifier=Modifier().padding(dp(24)),
         )
 
-    return column(
-        Label("Yuktara Media Player"),
+    return Column(
+        Text("Yuktara Media Player", role="title"),
         Text("Audio — " + AUDIO.name),
-        Button("Play audio", on_click=lambda _event: audio.play()),
-        Button("Pause audio", on_click=lambda _event: audio.pause()),
+        Button(audio.play, "Play audio"),
+        Button(audio.pause, "Pause audio"),
         Text("Video — " + VIDEO.name),
-        Button("Play video", on_click=lambda _event: video.play()),
-        Button("Pause video", on_click=lambda _event: video.pause()),
-        spacing=12, padding=24,
+        Button(video.play, "Play video"),
+        Button(video.pause, "Pause video"),
+        verticalArrangement=Arrangement.spacedBy("12dp"), modifier=Modifier().padding(dp(24)),
     )
 
 

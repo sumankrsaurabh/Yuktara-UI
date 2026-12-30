@@ -65,6 +65,89 @@ text editing and animation frames. The host requests frames when the view
 changes or an animation is running. The build copies both WebAssembly runtimes
 into the output directory so the app can run without a CDN.
 
+## Unit literals in Python
+
+Use one .py file for your screen. The following Compose-style layout works
+with Python, standard imports and the Yuktara launcher.
+
+    from yuktara.ui import Arrangement, Column, Modifier, Text
+
+    Column(
+        Text("Project", size="16sp", line_height="24sp"),
+        verticalArrangement=Arrangement.spacedBy("8dp"),
+        modifier=Modifier().padding("24dp"),
+    )
+
+Run the counter with Python or with the Yuktara launcher on Windows.
+
+    python examples/clean_compose_app.py
+    yuktara-ui run windows examples/clean_compose_app.py
+
+For an entry file launched or bundled by Yuktara, you can omit the quotes.
+
+    Column(
+        Text("Project", size=16sp),
+        verticalArrangement=Arrangement.spacedBy(8dp),
+        modifier=Modifier().padding(24dp),
+    )
+
+The launcher translates unquoted suffixes in the entry file before Python
+parses it. Direct Python execution, imported modules and standard IDE parsers
+require the quoted form. Use dp for layout and sp for typography. Bare
+numeric sizes and mismatched units are rejected.
+
+## Shared control shapes
+
+Buttons and dropdowns use the theme's full radius by default. The same immutable
+presets are available from both `yuktara.ui` and `yuktara.theme`.
+
+```python
+from yuktara.theme import dp
+from yuktara.ui import Button, Dropdown, Modifier, Shape, Shapes
+
+Button(on_click=save, text="Save", shape=Shapes.pill)
+Dropdown(options=("Design", "Product"), shape=Shapes.large, item_shape=Shapes.medium)
+panel = Modifier().background(0xFF445588, radius=Shape.corners(dp(16), dp(16), dp(4), dp(4)))
+```
+
+Choose `rectangle`, `extra_small`, `small`, `medium`, `large`, `extra_large`,
+`pill`, or `circle` (use equal width and height). Use `top`, `bottom`, `left`
+and `right` for grouped controls. Custom corners start at the top left and
+proceed clockwise. Text fields, cards and surfaces also accept `shape=`.
+Where a dp-based `radius=` is supported, supply only one of the two arguments.
+
+### Compose-style shapes
+
+Preview the presets in [light mode](docs/yuktara-shapes-light.png) or [dark mode](docs/yuktara-shapes-dark.png).
+
+Use `RectangleShape`, `CircleShape`, `PillShape` and `OvalShape` directly.
+A circle on a wide control becomes a pill. An oval stretches across the bounds.
+Use factories for configurable shapes.
+
+    from yuktara.theme import dp
+    from yuktara.ui import (
+        Button, CutCornerShape, GenericShape, PolygonShape, RoundedCornerShape,
+        Shapes, SquircleShape, StarShape,
+    )
+
+    Button(save, "Save", shape=SquircleShape())
+    Button(cancel, "Cancel", shape=CutCornerShape(dp(10)))
+    corners = RoundedCornerShape(dp(20), dp(4), dp(20), dp(4), rtl=True)
+    badge = PolygonShape(6, rotation=0)
+    sparkle = StarShape(8, inner_radius=0.65)
+    wedge = GenericShape([(0, 0), (1, 0.5), (0, 1)])
+
+Rounded and cut factories take one size or four clockwise sizes starting at
+top-start. Pass rtl=True to mirror start and end. AbsoluteRoundedCornerShape
+and AbsoluteCutCornerShape always start at top-left. Sizes require dp.
+GenericShape takes a closed polygon in the unit square. SquircleShape defaults
+to exponent 4. Use 2 for an ellipse or higher values up to 32 for flatter sides.
+
+Shapes also includes oval, squircle, cut, diamond, triangle, pentagon, hexagon,
+octagon, star, leaf, arch and ticket. For narrow silhouettes use icon-sized
+content with generous padding. Rebuild the native renderer when upgrading
+from a version without polygon support.
+
 ## Component gallery
 
 After installing this project with `python -m pip install -e .`, use the
@@ -317,34 +400,24 @@ floating action buttons:
 python examples/button_ruler_gallery.py
 ```
 
-`Button` is the shared text-button component. Its `variant` accepts `primary`,
-`secondary`, `tertiary`, `outline`, `ghost`, `text`, `link`, `danger`,
-`elevated`, `glass`, or `gradient`.
-
-Themed components inherit `WidgetComponent` configuration: `theme`, `key`, and a
-chainable `modifier`. The mounted reactive lifecycle role is
-`reactivity.ComponentInstance`. These shared options are keyword-only and
-apply consistently across component families:
+Public widgets are composable functions. Button takes a zero-argument
+action and a text label or content slot. Choose OutlinedButton, TextButton,
+FilledTonalButton or ElevatedButton for a different visual treatment.
 
 ```python
-from yuktara.ui import Button
-from compose.modifier import Modifier
+from yuktara.theme import dp
+from yuktara.ui import Button, Icon, Modifier, Text
 
-Button(
-    "Continue",
-    modifier=Modifier().fill_max_width().padding(horizontal=16),
+button = Button(
+    lambda: print("Saved"),
+    content=lambda: (Icon("check"), Text("Save")),
+    modifier=Modifier().fillMaxWidth().padding(horizontal=dp(16)),
 )
 ```
 
-Component-specific constructor options remain focused on content and behavior;
-layout, spacing, semantics, and visual adjustments belong in `Modifier`.
-
-Buttons use 36/44/52 logical-pixel visual heights for small, medium, and large
-sizes. Their hit targets follow `NativeTheme.minimum_touch_target` (48 by
-default); set `minimum_touch_target=44` on `Button` or `IconButton` for Apple
-platform sizing without changing other controls. Buttons also accept semantic
-color overrides, rounded/capsule shapes, custom content padding, and width
-constraints.
+See the [combined upgrade plan](docs/architecture/UI_UPGRADE_PLAN.md)
+for the breaking changes and the [public inventory](docs/architecture/DECLARATIVE_WIDGET_INVENTORY.md)
+for the complete catalog.
 
 For the runtime stack and baseline developer tools, install:
 
@@ -366,7 +439,7 @@ from yuktara.ui import Text
 from yuktara.ui.window import AppWindow, set_content
 
 def app():
-    return Text("Hello, World!", role="title").build()
+    return Text("Hello, World!", role="title")
 
 window = AppWindow(title="Hello, World!")
 set_content(window, app)
@@ -379,6 +452,7 @@ For stateful screens, use the function composition API:
 
 ```python
 from yuktara.ui import Button, Column, Text
+from yuktara import sp
 from yuktara.ui.lifecycle import remember_state
 from yuktara.ui.window import AppWindow, set_content
 from compose.state import composable
@@ -388,11 +462,11 @@ from compose.state import composable
 def Counter():
     count = remember_state(0)
     return Column(
-        children=(
+        content=(
             Text(f"Count: {count.value}", role="headline"),
-            Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
+            Button(lambda: count.update(lambda n: n + 1), "Increment"),
         ),
-    ).build()
+    )
 
 
 window = AppWindow(title="Counter")
@@ -400,8 +474,7 @@ set_content(window, Counter)
 window.run()
 ```
 
-The object-oriented `compose.dsl.Composable` and `UI` API remains available
-for existing apps and examples.
+The UI namespace exposes the same functions as yuktara.ui.
 
 For class-based screen ownership with an activity-scoped `ViewModel`, see
 [`examples/counter_activity.py`](examples/counter_activity.py). `Activity`
@@ -517,7 +590,7 @@ all three desktop platforms. Native SDL3 window tests still run separately.
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for package boundaries and
 [the architecture audit](docs/architecture-audit.md) for current findings and
-[the public API plan](docs/architecture/PUBLIC_API_PLAN.md) for the proposed
+[the public API plan](docs/architecture/UI_UPGRADE_PLAN.md) for the proposed
 Compose-inspired authoring contracts and migration gates.
 [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) contains historical implementation
 and verification records.

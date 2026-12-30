@@ -1,6 +1,7 @@
 """Two-pane and supporting-pane responsive patterns."""
 from __future__ import annotations
 
+from ._component_base import LayoutDimension
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,7 +25,7 @@ class SplitPane(WidgetComponent):
         right = _as_node(self.trailing) or LayoutNode.box(width=200, height=120)
         right.weight = 1
         divider = LayoutNode.box(width=1, height="100%", background=t.outline_variant)
-        return self.apply_modifier(
+        return (
             _row(left, divider, right, spacing=t.space_3, cross_align=Alignment.STRETCH, key=self.key)
         )
 
@@ -62,7 +63,7 @@ class ListDetailItem(WidgetComponent):
 class SupportingPane(WidgetComponent):
     content: Any = None
     supporting: Any = None
-    width: float = 280
+    width = LayoutDimension(280)
 
     def build(self):
         primary = _as_node(self.content) or LayoutNode.box()

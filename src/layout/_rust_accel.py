@@ -1,13 +1,15 @@
 """Optional native layout acceleration for simple retained trees."""
 from __future__ import annotations
 
+from core.units import sp
+from importlib import import_module
 from math import isfinite
 
 from .geometry import Alignment, MainAxisAlignment, Rect, Size
 from .node import LayoutNode
 
 try:
-    from . import _layout_accel as _native_layout_module
+    _native_layout_module = import_module(f"{__package__}._layout_accel")
 except ModuleNotFoundError as exc:
     if exc.name != f"{__package__}._layout_accel":
         raise
@@ -224,7 +226,7 @@ def _native_text_metrics(engine, node: LayoutNode, fields):
         if callable(config_for)
         else FontConfig(
             family=fields.font_family,
-            size=fields.font_size,
+            size=sp(fields.font_size),
             weight=fields.font_weight,
         )
     )

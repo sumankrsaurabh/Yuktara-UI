@@ -220,7 +220,7 @@ class NativeRuntime:
         if get_ident() == self._owner_thread_id:
             report()
         else:
-            self.scheduler.schedule(object(), report)
+            self.scheduler.schedule((self, "effect_error"), report)
 
     def _scope_invalidated(self, _scope):
         if not self._started:
@@ -704,6 +704,7 @@ class NativeRuntime:
             self.component.node = scope._node
             if self.dispatcher is not None:
                 self.dispatcher.update_root(self.component.node)
+        self._prune_interaction_motion()
         self._mark_pending_render()
         return recomposed
 
@@ -1032,7 +1033,7 @@ class DesktopApp:
     icon_path: str | None = None
     title_bar_mode: TitleBar | str = TitleBar.AUTO
     title_bar_dark: bool | None = None
-    renderer_backend: str = "cpu"
+    renderer_backend: str = "auto"
     web_style: WebStyle = field(default_factory=WebStyle)
     overlays: OverlayManager = field(default_factory=OverlayManager, init=False)
     window: object | None = field(default=None, init=False, repr=False)
@@ -1083,9 +1084,9 @@ class DesktopApp:
         if self.title_bar_dark is not None and not isinstance(self.title_bar_dark, bool):
             raise TypeError("title_bar_dark must be a bool or None")
         if not isinstance(self.renderer_backend, str) or self.renderer_backend not in {
-            "cpu", "opengl"
+            "auto", "cpu", "opengl"
         }:
-            raise ValueError("renderer_backend must be 'cpu' or 'opengl'.")
+            raise ValueError("renderer_backend must be 'auto', 'cpu' or 'opengl'.")
 
     def run(self, root_builder: Callable[[], LayoutNode], *,
             max_frames: int | None = None,

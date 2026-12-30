@@ -1,5 +1,31 @@
 # Yuktara UI source architecture
 
+## Application state and UI
+
+Start with [the counter example](examples/clean_compose_app.py). Application code imports
+windows and activities from `yuktara.app`, widgets and `Modifier` from `yuktara.ui`,
+reactive primitives from `yuktara.state` and owner-scoped models from `yuktara.lifecycle`.
+Use `yuktara.navigation` for destinations and `yuktara.theme` for design tokens.
+
+- Define a frozen dataclass derived from `yuktara.architecture.UiState`. Prefer immutable
+  field values because dataclass freezing is shallow.
+- Read `vm.ui_state.value` in a composable or call `subscribe(callback)` and cancel the
+  returned subscription when finished. The public view is read-only. Migrate direct
+  assignments to model intent methods using `set_state` or `update_state`.
+- Keep reducers short and pure. Concurrent updates serialize on the underlying state.
+  Subscriber callbacks run on the publishing thread after the state lock is released.
+- Use `saved_state_view_model(Model)` inside an Activity or navigation entry. An explicit
+  owner supplies its own store and handle. In the constructor call `bind_saved_state`
+  once with a unique key and explicit save and restore functions. Persist only small,
+  serializable values. Clearing the owner detaches the persistence subscription.
+  The host stores `activity.save_state()` and passes the snapshot to a new
+  `Activity(saved_state=snapshot)` for restoration. No disk persistence is implicit.
+- Use `TextArea(value, on_value_change, rows=6, modifier=Modifier().width(420))`
+  for multiline editing. Public widgets use modifiers for sizing. The retained
+  `components.TextArea` has a separate build-based API.
+
+For repeatable measurements see [the offscreen benchmark results](docs/runtime-baseline.md).
+
 ## Package map
 
 The Python implementation is organized into direct packages under `src/`.

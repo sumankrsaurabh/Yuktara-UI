@@ -1,3 +1,4 @@
+from components import Text
 import importlib.util
 
 import component
@@ -6,13 +7,13 @@ import reactivity
 import themes
 from component import Button
 from components import DownloadProgress, Responsive, StepProgress, UploadProgress, WidgetComponent
-from component.catalog import CatalogComponent
+from components.catalog import CatalogComponent
 from compose.application import run_app
 from compose.runtime import DesktopApp, NativeRuntime
 from compose.state import composable, mutable_state_of, remember
 from core.theme import NativeTheme
 from layout import LayoutEngine, LayoutNode, Rect
-from component.text_input import TextField
+from components.text_input import TextField
 
 
 def test_canonical_entry_points_and_theme_are_available():
@@ -48,9 +49,9 @@ def test_unpublished_compatibility_surfaces_are_removed():
 
 
 def test_widget_and_lifecycle_owners_have_canonical_distinct_names():
-    button = Button("Save")
+    button = Button(lambda: None, "Save")
 
-    assert isinstance(button, WidgetComponent)
+    assert isinstance(button, LayoutNode)
     assert isinstance(NativeRuntime, type)
     assert WidgetComponent.__name__ == "WidgetComponent"
     assert reactivity.ComponentInstance.__name__ == "ComponentInstance"
@@ -59,11 +60,11 @@ def test_widget_and_lifecycle_owners_have_canonical_distinct_names():
 def test_button_and_icon_names_accept_only_canonical_variants():
     import pytest
 
-    from component._lucide import canonical_icon_name
+    from components._lucide import canonical_icon_name
 
-    assert Button("Save", variant="primary").variant == "primary"
-    with pytest.raises(ValueError, match="Unsupported button variant"):
-        Button("Save", variant="filled")
+    assert Button(lambda: None, "Save").accessibility_role == "button"
+    with pytest.raises(TypeError, match="variant"):
+        Button(lambda: None, "Save", variant="filled")
     assert canonical_icon_name("house") == "house"
     with pytest.raises(ValueError, match="unsupported icon name"):
         canonical_icon_name("home")
@@ -112,7 +113,7 @@ def test_canonical_progress_components_keep_their_semantics():
 
 def test_generated_adaptive_name_remains_a_catalog_shell():
     assert isinstance(Responsive(title="Adaptive"), CatalogComponent)
-    assert not isinstance(Button("Save"), CatalogComponent)
+    assert not isinstance(Button(lambda: None, "Save"), CatalogComponent)
 
 
 def test_function_composition_builds_a_layout_node():

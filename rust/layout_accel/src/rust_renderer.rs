@@ -290,7 +290,7 @@ fn native_color(value: &Bound<'_, PyAny>) -> Option<u32> {
         }
         u32::from_str_radix(&raw, 16).ok()?
     };
-    if value <= 0x00FF_FFFF {
+    if value != 0 && value <= 0x00FF_FFFF {
         value |= 0xFF00_0000;
     }
     Some(value)
@@ -303,6 +303,7 @@ fn collect_simple_paint_ops(
     ops: &mut Vec<SimplePaintOp>,
 ) -> PyResult<bool> {
     if !node.getattr("paint_callback")?.is_none()
+        || !node.getattr("outline")?.is_none()
         || node.getattr("backdrop_blur")?.extract::<f64>()? > 0.0
         || node.getattr("backdrop_refraction")?.extract::<bool>()?
         || node.getattr("focus_visible")?.extract::<bool>()?
@@ -1827,6 +1828,48 @@ impl NativeSkiaSurface {
         Ok(())
     }
 
+    fn draw_glyph_run_with_font_data(
+        &mut self,
+        glyph_ids: Vec<u16>,
+        positions: Vec<(f64, f64)>,
+        x: f64,
+        baseline_y: f64,
+        color_value: u32,
+        font_data: &Bound<'_, PyBytes>,
+        font_size: f64,
+    ) -> PyResult<()> {
+        if glyph_ids.len() != positions.len() {
+            return Err(PyValueError::new_err(
+                "glyph IDs and positions must have equal lengths",
+            ));
+        }
+        if glyph_ids.is_empty() {
+            return Ok(());
+        }
+        let x = finite(x, "x")?;
+        let baseline_y = finite(baseline_y, "baseline_y")?;
+        let font_size = finite(font_size, "font_size")?;
+        if font_size <= 0.0 {
+            return Err(PyValueError::new_err("font_size must be positive"));
+        }
+        let typeface = self.cached_typeface_py(Some(font_data), "", 0, false)?;
+        let font = Font::from_typeface(typeface, font_size);
+        let positions = positions
+            .into_iter()
+            .map(|(px, py)| Ok(Point::new(finite(px, "glyph x")?, finite(py, "glyph y")?)))
+            .collect::<PyResult<Vec<_>>>()?;
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true).set_color(color(color_value));
+        self.surface.canvas().draw_glyphs_at(
+            &glyph_ids,
+            positions.as_slice(),
+            (x, baseline_y),
+            &font,
+            &paint,
+        );
+        Ok(())
+    }
+
     fn save(&mut self) -> usize {
         self.surface.canvas().save()
     }
@@ -1858,6 +1901,38 @@ impl NativeSkiaSurface {
             ));
         }
         self.surface.canvas().clip_rect(rect, None, false);
+        Ok(())
+    }
+
+    fn clip_polygon(&mut self, points: Vec<(f64, f64)>) -> PyResult<()> {
+        let path = closed_polygon(points)?;
+        self.surface.canvas().clip_path(&path, None, Some(true));
+        Ok(())
+    }
+
+    fn draw_polygon(
+        &mut self,
+        points: Vec<(f64, f64)>,
+        color_value: u32,
+        stroke_width: f64,
+        blur: f64,
+    ) -> PyResult<()> {
+        let path = closed_polygon(points)?;
+        let width = finite(stroke_width, "stroke_width")?;
+        let sigma = finite(blur, "blur")?;
+        if width < 0.0 || sigma < 0.0 {
+            return Err(PyValueError::new_err("negative stroke width or blur"));
+        }
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true).set_color(color(color_value));
+        if width > 0.0 {
+            paint.set_style(PaintStyle::Stroke).set_stroke_width(width);
+            paint.set_stroke_join(skia_safe::paint::Join::Round);
+        }
+        if sigma > 0.0 {
+            paint.set_mask_filter(MaskFilter::blur(BlurStyle::Normal, sigma, true));
+        }
+        self.surface.canvas().draw_path(&path, &paint);
         Ok(())
     }
 
@@ -2037,6 +2112,11 @@ impl NativeSkiaSurface {
         drop(self.context.take());
         self.window.take();
         self.image_cache.clear();
+        self.svg_cache.clear();
+        self.typeface_cache.clear();
+        self.typeface_by_ptr.clear();
+        self.serialized_typeface_cache.clear();
+        self.serialized_typeface_by_ptr.clear();
         Ok(())
     }
 }
@@ -2169,4 +2249,15 @@ impl NativeSkiaSurface {
         self.offset_x = offset_x;
         self.offset_y = offset_y;
     }
+}
+
+fn closed_polygon(points: Vec<(f64, f64)>) -> PyResult<skia_safe::Path> {
+    if !(3..=4096).contains(&points.len()) {
+        return Err(PyValueError::new_err("expected 3 to 4096 points"));
+    }
+    let mut vertices = Vec::with_capacity(points.len());
+    for (x, y) in points {
+        vertices.push(skia_safe::Point::new(finite(x, "x")?, finite(y, "y")?));
+    }
+    Ok(skia_safe::Path::polygon(&vertices, true, None, None))
 }

@@ -1,14 +1,16 @@
 """Reusable activity and notification components."""
 from __future__ import annotations
+from core.units import dp
+from . import button as _buttons
 
 from dataclasses import dataclass
 from math import isfinite
 from typing import Callable, Sequence
 
 from layout import Alignment, Insets, LayoutNode
+from ._component_base import LayoutDimension
 from ._base import WidgetComponent, _interactive, _row
 from ._lucide import canonical_icon_name, paint_lucide_icon
-from .button import Button
 from .data_display import Badge, _semantic_pair
 from .display import Text
 
@@ -53,7 +55,7 @@ class Timeline(WidgetComponent):
             empty.accessibility_role = "list"
             empty.accessibility_label = "Activity timeline"
             empty.key = self.key
-            return self.apply_modifier(empty)
+            return empty
         rows = []
         markers = []
         for event in self.events:
@@ -117,7 +119,7 @@ class Timeline(WidgetComponent):
 
         if len(markers) > 1:
             node.paint_callback = paint_connectors
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,7 @@ class NotificationCenter(WidgetComponent):
 
     notifications: Sequence[NotificationItem] = ()
     title: str = "Notifications"
-    max_height: float = 320
+    height = LayoutDimension(320)
     on_select: Callable[[NotificationItem], None] | None = None
     on_dismiss: Callable[[NotificationItem], None] | None = None
     on_clear: Callable[[], None] | None = None
@@ -154,12 +156,12 @@ class NotificationCenter(WidgetComponent):
     def build(self):
         t = self.theme
         if (
-            isinstance(self.max_height, bool)
-            or not isinstance(self.max_height, (int, float))
-            or not isfinite(self.max_height)
-            or self.max_height <= 0
+            isinstance(self.height, bool)
+            or not isinstance(self.height, (int, float))
+            or not isfinite(self.height)
+            or self.height <= 0
         ):
-            raise ValueError("max_height must be a positive number")
+            raise ValueError("height must be a positive number")
         if not isinstance(self.title, str) or not self.title.strip():
             raise ValueError("title must be a non-empty string")
         if any(not isinstance(item, NotificationItem) for item in self.notifications):
@@ -172,13 +174,12 @@ class NotificationCenter(WidgetComponent):
             header_items.append(Badge(str(unread_count), variant="primary", theme=t).build())
         if self.on_clear:
             header_items.append(
-                Button(
-                    "Clear",
-                    variant="secondary",
-                    size="small",
-                    on_click=lambda _e=None: self.on_clear(),
+                _buttons.FilledTonalButton(
+                    lambda: self.on_clear(),
+                    'Clear',
+                    content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
                     theme=t,
-                ).build()
+                )
             )
         header = _row(
             *header_items,
@@ -254,7 +255,7 @@ class NotificationCenter(WidgetComponent):
         list_node = LayoutNode.scroll(
             LayoutNode.column(*rows, spacing=t.space_2, padding=Insets.all(t.space_2)),
             scroll_axis="vertical",
-            height=self.max_height,
+            height=self.height,
             accessibility_role="list",
             accessibility_label="Notifications",
         )
@@ -270,7 +271,7 @@ class NotificationCenter(WidgetComponent):
             accessibility_role="region",
             accessibility_label=self.title,
         )
-        return self.apply_modifier(node)
+        return node
 
 
 __all__ = ["NotificationCenter", "NotificationItem", "Timeline", "TimelineEvent"]

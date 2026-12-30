@@ -7,6 +7,7 @@ ZWJ emoji and regional-indicator flags.
 """
 from __future__ import annotations
 
+from core.units import sp
 from bisect import bisect_right
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
@@ -33,7 +34,7 @@ def _get_native_text_wrap():
         return _native_text_wrap
     _native_text_wrap_loaded = True
     try:
-        from layout import _layout_accel
+        import layout._layout_accel as _layout_accel
     except ModuleNotFoundError as exc:
         if exc.name != "layout._layout_accel":
             raise
@@ -49,7 +50,7 @@ def _get_native_grapheme_spans():
         return _native_grapheme_spans
     _native_grapheme_spans_loaded = True
     try:
-        from layout import _layout_accel
+        import layout._layout_accel as _layout_accel
     except ModuleNotFoundError as exc:
         if exc.name != "layout._layout_accel":
             raise
@@ -477,8 +478,8 @@ class TextMeasurer(FontMetrics):
         """Resolve registered font resources while applying a node's style."""
         template = self._font_configs.get(family)
         if template is None:
-            return FontConfig(family=family, size=size, weight=weight)
-        return replace(template, family=family, size=size, weight=weight)
+            return FontConfig(family=family, size=sp(size), weight=weight)
+        return replace(template, family=family, size=sp(size), weight=weight)
 
     @staticmethod
     def _normalize_style_spans(text: str, style_spans) -> tuple[TextStyleSpan, ...]:
@@ -552,13 +553,13 @@ class TextMeasurer(FontMetrics):
                 else (
                     config
                     if family == config.family
-                    else replace(config, family=family, font_path=None)
+                    else replace(config, family=family, size=sp(float(config.size)), font_path=None)
                 )
             )
             effective = replace(
                 base_config,
                 family=family,
-                size=float(span.font_size or base_config.size),
+                size=sp(float(span.font_size or base_config.size)),
                 weight=span.font_weight or base_config.weight,
                 italic=span.italic or base_config.italic,
             )
@@ -801,13 +802,13 @@ class TextMeasurer(FontMetrics):
                 else (
                     config
                     if family == config.family
-                    else replace(config, family=family, font_path=None)
+                    else replace(config, family=family, size=sp(float(config.size)), font_path=None)
                 )
             )
             effective = replace(
                 base_config,
                 family=family,
-                size=float(span.font_size or base_config.size),
+                size=sp(float(span.font_size or base_config.size)),
                 weight=span.font_weight or base_config.weight,
                 italic=span.italic or base_config.italic,
             )

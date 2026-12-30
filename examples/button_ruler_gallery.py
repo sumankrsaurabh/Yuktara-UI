@@ -5,6 +5,7 @@ Run after installing the app dependencies:
 """
 from __future__ import annotations
 
+from yuktara.theme import dp
 import importlib.util
 from pathlib import Path
 import sys
@@ -14,14 +15,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from component import Button, FloatingActionButton, IconButton, Switch, Text
-from components.button import SplitButton, ToggleButton
+from components import SplitButton, Switch, Text
+from yuktara import ui
 from components.extended import Stepper
-from components.selection import SegmentedControl
 from compose.runtime import NativeRuntime
 from integrations import SDL3Window, renderer_frame
 from layout import Alignment, Insets, LayoutNode
 from rendering import RenderSize, SkiaRenderer
+from yuktara.ui import Modifier
+from yuktara.ui.lifecycle import composable, remember_state
 
 WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 900
@@ -29,16 +31,6 @@ CANVAS = 0xFFF7F8FA
 PANEL = 0xFFFFFFFF
 INK = 0xFF17212B
 MUTED = 0xFF667085
-
-
-def _button(
-    label: str,
-    *,
-    key: str,
-    on_click=None,
-    **options,
-) -> LayoutNode:
-    return Button(label, on_click=on_click, key=key, **options).build()
 
 
 def _card(title: str, *children: LayoutNode, key: str | None = None) -> LayoutNode:
@@ -61,185 +53,114 @@ def _card(title: str, *children: LayoutNode, key: str | None = None) -> LayoutNo
     )
 
 
+@composable
 def build_button_gallery() -> LayoutNode:
+    last_action = remember_state("Click any enabled button to see its action here.")
+    notifications = remember_state(False)
+    period = remember_state("Day")
+    quantity = remember_state(1)
+    alerts = remember_state(True)
     status = Text(
-        "Click any enabled button to see its action here.",
+        last_action.value,
         role="body",
         color=MUTED,
     ).build()
 
     def action(label: str):
         def update(_event=None) -> None:
-            status.text = f"Last activated: {label}"
+            last_action.value = f"Last activated: {label}"
 
         return update
 
     variants = tuple(
-        _button(
-            label,
-            variant=style,
-            key=f"button-style-{style}",
-            on_click=action(f"style={style}"),
-        )
-        for label, style in (
-            ("Primary", "primary"),
-            ("Secondary", "secondary"),
-            ("Outline", "outline"),
-            ("Ghost", "ghost"),
-            ("Destructive", "danger"),
-            ("Text", "text"),
+        factory(action(label), label, key=f"button-style-{factory.__name__}")
+        for label, factory in (
+            ("Primary", ui.Button),
+            ("Tonal", ui.FilledTonalButton),
+            ("Outlined", ui.OutlinedButton),
+            ("Text", ui.TextButton),
+            ("Elevated", ui.ElevatedButton),
         )
     )
-
+    shapes = tuple(
+        ui.FilledTonalButton(action(label), label, shape=shape)
+        for label, shape in (
+            ("Square", ui.Shapes.rectangle),
+            ("Soft", ui.Shapes.medium),
+            ("Squircle", ui.Shapes.squircle),
+            ("Cut", ui.CutCornerShape(12 * dp)),
+            ("Custom", ui.Shape.corners(20 * dp, 6 * dp, 20 * dp, 6 * dp)),
+            ("Pill", ui.Shapes.pill),
+        )
+    )
     sizes = tuple(
-        _button(
-            f"{size.title()} button",
-            size=size,
-            key=f"button-size-{size}",
-            on_click=action(f"size={size}"),
-        )
-        for size in ("small", "medium", "large")
+        ui.Button(action(label), label, modifier=Modifier().height(dp(height)))
+        for label, height in (("Small", 44), ("Medium", 52), ("Large", 60))
     )
-
     states = (
-        _button(
-            "Leading icon",
-            icon="check",
-            key="button-leading-icon",
-            on_click=action("leading icon"),
-        ),
-        _button(
-            "Trailing icon",
-            trailing_icon="chevron-down",
-            key="button-trailing-icon",
-            on_click=action("trailing icon"),
-        ),
-        _button(
-            "Both icons",
-            icon="check",
-            trailing_icon="chevron-down",
-            key="button-both-icons",
-            on_click=action("both icons"),
-        ),
-        _button("Loading", loading=True, key="button-loading"),
-        _button("Disabled", disabled=True, key="button-disabled"),
+        ui.Button(action("Save"), content=lambda: (ui.Icon("save"), ui.Text("Save"))),
+        ui.Button(action("Disabled"), "Disabled", enabled=False),
+        ui.OutlinedButton(action("Next"), content=lambda: (ui.Text("Next"), ui.Icon("chevron-right"))),
     )
-
     icon_buttons = tuple(
-        IconButton(
-            icon=icon,
-            label=f"{variant.title()} {icon}",
-            variant=variant,
-            key=(
-                f"icon-button-{icon}"
-                if variant == "standard" and icon == "close"
-                else f"icon-button-{variant}"
-            ),
-            on_click=action(f"icon button {variant}"),
-        ).build()
-        for icon, variant in (
-            ("search", "standard"),
-            ("check", "filled"),
-            ("house", "outlined"),
-        )
+        ui.IconButton(action(label), icon, content_description=label)
+        for icon, label in (("plus", "Add"), ("search", "Search"), ("settings", "Settings"))
     )
-    disabled_icon = IconButton(
-        icon="settings",
-        label="Disabled settings",
-        variant="outlined",
-        disabled=True,
-        key="icon-button-disabled",
-    ).build()
-
-    floating_buttons = tuple(
-        FloatingActionButton(
-            label=f"{size.title()} floating action",
-            icon="plus",
-            size=size,
-            key=f"fab-{size}",
-            on_click=action(f"floating action size={size}"),
-        ).build()
-        for size in ("small", "regular", "large")
+    disabled_icon = ui.IconButton(action("Disabled"), "x", content_description="Close", enabled=False)
+    floating_buttons = (
+        ui.FloatingActionButton(action("Add"), "plus", content_description="Add"),
+        ui.ExtendedFloatingActionButton(
+            action("Create"), content=lambda: (ui.Icon("plus"), ui.Text("Create")),
+        ),
     )
-    floating_buttons += (
-        FloatingActionButton(
-            label="Create item",
-            icon="plus",
-            extended=True,
-            key="fab-extended",
-            on_click=action("extended floating action"),
-        ).build(),
-        FloatingActionButton(
-            label="Disabled action",
-            disabled=True,
-            key="fab-disabled",
-        ).build(),
+    def toggle_notifications(checked):
+        notifications.value = checked
+        action("Alerts on" if checked else "Alerts off")()
+
+    toggle = ui.IconToggleButton(
+        notifications.value, toggle_notifications,
+        "bell", content_description="Alerts",
     )
-
-    toggle = ToggleButton(
-        "Favorites",
-        on_change=lambda selected: action(
-            "selected" if selected else "unselected"
-        )(),
-        key="toggle-button",
-    ).build()
-
     split_button = SplitButton(
-        "Publish",
-        on_click=action("split primary"),
-        on_menu_click=action("split menu"),
-        menu_label="More publish actions",
-        key="split-button",
+        action("split primary"), "Publish",
+        on_menu_click=action("split menu"), menu_label="More publish actions", key="split-button",
     ).build()
-
-    menu_button = _button(
-        "More actions",
-        variant="outline",
-        trailing_icon="chevron-down",
-        key="menu-button",
-        on_click=action("menu"),
+    menu_button = ui.OutlinedButton(
+        action("menu"), content=lambda: (ui.Text("More actions"), ui.Icon("chevron-down")),
     )
-
     toolbar_buttons = tuple(
-        IconButton(
-            icon,
-            label,
-            variant="standard",
-            shape="compact",
-            key=f"toolbar-{icon}",
-            on_click=action(f"toolbar {icon}"),
-        ).build()
-        for icon, label in (
-            ("chevron-left", "Back"),
-            ("menu", "Menu"),
-            ("search", "Search"),
-            ("plus", "Add"),
-            ("ellipsis", "More"),
-        )
+        ui.IconButton(action(label), icon, content_description=label)
+        for icon, label in (("folder", "Open"), ("save", "Save"), ("x", "Close"))
+    )
+    def select_period(value):
+        period.value = value
+        action(value)()
+
+    segmented = ui.SegmentedButton(
+        period.value, select_period, options=("Day", "Week", "Month"), key="segmented-button",
     )
 
-    segmented = SegmentedControl(
-        ("Day", "Week", "Month"),
-        value="Day",
-        on_change=lambda value: action(f"segment {value}")(),
-        key="segmented-button",
-    ).build()
+    def update_quantity(value):
+        quantity.value = value
+        action(f"stepper {value:g}")()
 
     stepper = Stepper(
-        value=1,
+        value=quantity.value,
         minimum=0,
         maximum=10,
         label="Quantity",
-        on_change=lambda value: action(f"stepper {value:g}")(),
+        on_change=update_quantity,
         key="stepper-button",
     ).build()
 
+    def change_alerts(checked):
+        alerts.value = checked
+        action("notifications on" if checked else "notifications off")()
+
     switch = Switch(
         "Notifications",
-        checked=True,
-        on_change=lambda checked: action(
-            "notifications on" if checked else "notifications off"
-        )(),
+        checked=alerts.value,
+        on_change=change_alerts,
         key="toggle-switch",
     ).build()
 
@@ -254,6 +175,7 @@ def build_button_gallery() -> LayoutNode:
     scroll_content = LayoutNode.column(
         Text("Complete button gallery", role="h3", color=INK).build(),
         _card("Button styles", *variants, key="button-variants"),
+        _card("Shared shapes", *shapes, key="button-shapes"),
         _card("Small, medium, and large", *sizes, key="button-sizes"),
         _card("Icon and interaction states", *states, key="button-states"),
         _card("Icon buttons", *icon_buttons, disabled_icon, key="icon-button-variants"),
@@ -271,11 +193,10 @@ def build_button_gallery() -> LayoutNode:
         _card("Switch", switch, key="toggle-switch-card"),
         _card(
             "Full-width button",
-            _button(
-                "Expand to available space",
-                full_width=True,
+            ui.Button(
+                action("full-width button"), "Expand to available space",
+                modifier=Modifier().fillMaxWidth(),
                 key="button-full-width",
-                on_click=action("full-width button"),
             ),
             key="button-full-width-card",
         ),
@@ -297,7 +218,7 @@ def build_button_gallery() -> LayoutNode:
     header = LayoutNode.column(
         Text("Button library", role="title", color=INK).build(),
         Text(
-            "Apple-inspired buttons and native button-like controls",
+            "Action buttons, icon slots and selection controls",
             role="caption",
             color=MUTED,
         ).build(),

@@ -235,8 +235,11 @@ class EffectTaskRunner:
             task.add_done_callback(remove_task)
             created.set()
 
-        loop.call_soon_threadsafe(create_task)
-        created.wait()
+        try:
+            loop.call_soon_threadsafe(create_task)
+        except RuntimeError:
+            return lambda: None
+        created.wait(timeout=2.0)
 
         def cancel() -> None:
             task = state.get("task")
@@ -438,6 +441,7 @@ class DerivedState(State[T]):
 
     def _dependency_changed(self, _new_value: object, _old_value: object) -> None:
         scope = self._owner_scope
+        pending_assign: tuple[T, RecomposeScope | None] | None = None
         with self._derived_lock:
             if self._closed:
                 return
@@ -447,27 +451,37 @@ class DerivedState(State[T]):
                 and scope._owner_thread_id is not None
                 and scope._owner_thread_id != get_ident()
             ):
-                self._dirty = True
                 should_invalidate = not scope._disposed
             else:
                 should_invalidate = False
-                self._refresh_locked()
+                pending_assign = self._refresh_locked(defer_assign=True)
+        if pending_assign is not None:
+            value, exclude = pending_assign
+            self._assign(value, exclude=exclude)
         if should_invalidate and scope is not None:
             scope.invalidate()
 
-    def _refresh_locked(self) -> None:
+    def _refresh_locked(
+        self, *, defer_assign: bool = False
+    ) -> tuple[T, RecomposeScope | None] | None:
         if not self._dirty or self._closed:
-            return
+            return None
         value, dependencies = self._calculate()
         self._replace_dependencies(dependencies)
         self._dirty = False
         current_scope = _ACTIVE_SCOPE.get()
         exclude = self._owner_scope if current_scope is self._owner_scope else None
+        if defer_assign:
+            return value, exclude
         self._assign(value, exclude=exclude)
+        return None
 
     def _refresh_if_needed(self) -> None:
         with self._derived_lock:
-            self._refresh_locked()
+            pending_assign = self._refresh_locked(defer_assign=True)
+        if pending_assign is not None:
+            value, exclude = pending_assign
+            self._assign(value, exclude=exclude)
 
     @property
     def value(self) -> T:
@@ -1029,7 +1043,12 @@ def composable(
         parent = _ACTIVE_SCOPE.get()
 
         def composer():
-            return capture_layout_content(lambda: fn(*args, **kwargs))
+            content = capture_layout_content(lambda: fn(*args, **kwargs))
+            if not isinstance(content, LayoutNode):
+                build = getattr(content, "build", None)
+                if callable(build):
+                    return build()
+            return content
 
         if parent is not None:
             scope, should_compose = parent._child_scope(

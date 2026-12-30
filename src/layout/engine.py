@@ -6,6 +6,7 @@ per-node size constraints, baseline alignment, and absolute positioning.
 """
 from __future__ import annotations
 
+from core.units import sp
 from math import ceil, inf, isfinite
 
 from .geometry import Alignment, Constraints, MainAxisAlignment, Point, Rect, Size
@@ -174,6 +175,25 @@ class LayoutEngine:
             node.first_baseline = node.measured_size.height
         return node.measured_size
 
+    def _ellipsize_label(self, text, font, options):
+        """Fit the display string without changing the source or accessibility label."""
+        from text.measure import grapheme_spans
+
+        limit = options["max_width"]
+        spans = grapheme_spans(text)
+        low, high = 0, len(spans)
+        best = self.text_measurer.measure("\u2026", font, **options)
+        while low < high:
+            mid = (low + high + 1) // 2
+            prefix = text[:spans[mid - 1][1]].rstrip()
+            candidate = self.text_measurer.measure(prefix + "\u2026", font, **options)
+            if candidate.width <= limit:
+                best = candidate
+                low = mid
+            else:
+                high = mid - 1
+        return best
+
     def _measure_text(self, node, constraints, resolved_width, resolved_height) -> Size:
         if self.text_measurer is None:
             content = Size(
@@ -187,7 +207,7 @@ class LayoutEngine:
             font_config = (
                 config_for(node.font_family, node.font_size, node.font_weight)
                 if callable(config_for)
-                else FontConfig(family=node.font_family, size=node.font_size, weight=node.font_weight)
+                else FontConfig(family=node.font_family, size=sp(node.font_size), weight=node.font_weight)
             )
             text_max_width = constraints.max_width
             if resolved_width is not None:
@@ -212,8 +232,7 @@ class LayoutEngine:
                     cache = {}
                     self._text_layout_cache = cache
                 t_key = (
-                    node.text or "", node.font_family, node.font_size, node.font_weight,
-                    round(text_max_width, 2) if isfinite(text_max_width) else text_max_width,
+                    node.text or "", font_config, text_max_width,
                     node.text_wrap, node.text_line_height, node.text_max_lines, node.text_letter_spacing,
                 )
                 layout = cache.get(t_key)
@@ -224,6 +243,11 @@ class LayoutEngine:
                     cache[t_key] = layout
             else:
                 layout = self.text_measurer.measure(node.text or "", font_config, **measure_options)
+            if (node.text_clip and node.text_max_lines == 1 and not node.text_wrap
+                    and node.text_cursor is None and node.text_layout_provider is None
+                    and not node.text_style_spans and not node.text_paragraph_styles
+                    and layout.lines and layout.lines[0].width > text_max_width > 0):
+                layout = self._ellipsize_label(layout.lines[0].text, font_config, measure_options)
             node.text_layout = layout
             content = Size(layout.width, layout.height)
             if layout.lines:
@@ -475,6 +499,17 @@ class LayoutEngine:
             line_sizes = [base_sizes[index] for index in line_indices]
             gaps = node.spacing * max(0, len(line_children) - 1)
             used = sum(main_size(size) for size in line_sizes) + gaps
+            if horizontal and used > main_max and not node.flex_wrap:
+                # Fixed siblings (for example icons) keep their share of a tight row.
+                for i, child in enumerate(line_children):
+                    if (child.kind == "text" and child.text_clip and child.text_max_lines == 1
+                            and child.width is None and child.weight == 0):
+                        old = line_sizes[i].width
+                        limit = max(0.0, old - (used - main_max))
+                        line_sizes[i] = self.measure(child, make_child_constraints(main_limit=limit))
+                        used += line_sizes[i].width - old
+                        if used <= main_max:
+                            break
             weighted = [(i, child) for i, child in enumerate(line_children) if child.weight > 0]
             weight_sum = sum(child.weight for _, child in weighted)
             remaining = max(0.0, main_max - used) if isfinite(main_max) else 0.0
@@ -762,17 +797,18 @@ class LayoutEngine:
         size = child.measured_size
         align = child.align_self or align
         min_width, max_width, min_height, max_height = self._child_limits(child, area)
+        horizontal, vertical = align.axes()
         if align == Alignment.STRETCH:
             width = _clamp(area.width if child.width is None else size.width, min_width, max_width)
             height = _clamp(area.height if child.height is None else size.height, min_height, max_height)
         else:
             width = _clamp(min(size.width, area.width), min_width, max_width)
             height = _clamp(min(size.height, area.height), min_height, max_height)
-        x = area.x if align in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
-            area.x + (area.width - width) / 2 if align == Alignment.CENTER else area.right - width
+        x = area.x if horizontal in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
+            area.x + (area.width - width) / 2 if horizontal == Alignment.CENTER else area.right - width
         )
-        y = area.y if align in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
-            area.y + (area.height - height) / 2 if align == Alignment.CENTER else area.bottom - height
+        y = area.y if vertical in (Alignment.START, Alignment.STRETCH, Alignment.BASELINE) else (
+            area.y + (area.height - height) / 2 if vertical == Alignment.CENTER else area.bottom - height
         )
         self.arrange(child, Rect(x, y, width, height))
 
@@ -875,6 +911,8 @@ class LayoutEngine:
                 child_main = size.width if horizontal else size.height
                 child_cross = size.height if horizontal else size.width
                 align = child.align_self or node.cross_align
+                if child.align_self is not None:
+                    align = align.axes()[1 if horizontal else 0]
                 min_width, max_width, min_height, max_height = self._child_limits(
                     child,
                     Rect(area.x, cross_cursor, area.width, line_cross)
@@ -984,7 +1022,15 @@ def hit_test(
         raise ValueError("minimum_target must be a finite non-negative number")
     point = Point(float(x), float(y))
 
+    def outside_outline(node):
+        if node.outline is None:
+            return False
+        bounds = node.background_bounds if node.fit_background_to_content and node.background_bounds.height else node.bounds
+        return not node.outline.contains(point.x-bounds.x, point.y-bounds.y, bounds.width, bounds.height)
+
     def visit(node, clip=None):
+        if outside_outline(node):
+            return None
         if clip is not None and not clip.contains(point):
             return None
         if node.kind == "scroll" or node.clip_children:
@@ -1009,6 +1055,8 @@ def hit_test(
     candidates = []
 
     def collect(node, clip=None, depth=0):
+        if outside_outline(node) and node.bounds.contains(point):
+            return
         if clip is not None and not clip.contains(point):
             return
         if node.kind == "scroll" or node.clip_children:

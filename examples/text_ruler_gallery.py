@@ -8,6 +8,7 @@ mark each measured baseline. The top and left rulers use logical pixels.
 """
 from __future__ import annotations
 
+from yuktara.theme import sp
 from pathlib import Path
 import sys
 
@@ -15,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from component import Text, TextField
+from components import Text, TextField
 from components.containers import column
 from components.display import Label, RichText
 from compose.runtime import NativeRuntime
@@ -58,7 +59,7 @@ def _paint_text_guides(renderer, node: LayoutNode) -> None:
         node.bounds.x + 4,
         node.bounds.y + 13,
         color=MUTED,
-        font=FontConfig(size=10),
+        font=FontConfig(size=sp(10)),
     )
 
     text_layout = node.text_layout
@@ -166,7 +167,7 @@ def _horizontal_ruler() -> LayoutNode:
                     x + 3,
                     node.bounds.y + 12,
                     color=INK,
-                    font=FontConfig(size=10),
+                    font=FontConfig(size=sp(10)),
                 )
             position += RULER_STEP
 
@@ -200,7 +201,7 @@ def _vertical_ruler(scroll_node: LayoutNode) -> LayoutNode:
                     node.bounds.x + 4,
                     y + 12,
                     color=INK,
-                    font=FontConfig(size=10),
+                    font=FontConfig(size=sp(10)),
                 )
             position += RULER_STEP
 

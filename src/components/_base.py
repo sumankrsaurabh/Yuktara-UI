@@ -61,9 +61,27 @@ def _text_node(
     return node
 
 
-def _blend_colors(base: int | None, overlay: int, alpha: float) -> int:
+def _normalize_color(color: object | None) -> int | None:
+    if color is None:
+        return None
+    if isinstance(color, bool):
+        raise TypeError("Color must be an ARGB integer or hex string")
+    if isinstance(color, int):
+        if not 0 <= color <= 0xFFFFFFFF:
+            raise ValueError(f"ARGB color integer out of range: {color!r}")
+        return color if color > 0xFFFFFF else (0xFF000000 | color)
+    from rendering.tree_painter import parse_color
+
+    return parse_color(color)
+
+
+def _blend_colors(base: object | None, overlay: object, alpha: float) -> int:
     """Alpha-composite `overlay` at `alpha` (0..1) over `base` ARGB color."""
     alpha = max(0.0, min(1.0, float(alpha)))
+    base = _normalize_color(base)
+    overlay = _normalize_color(overlay)
+    if overlay is None:
+        raise TypeError("overlay color must not be None")
     o_r = (overlay >> 16) & 0xFF
     o_g = (overlay >> 8) & 0xFF
     o_b = overlay & 0xFF
@@ -83,32 +101,36 @@ def _blend_colors(base: int | None, overlay: int, alpha: float) -> int:
     return (b_a << 24) | (r << 16) | (g << 8) | b
 
 
-def _relative_luminance(argb: int) -> float:
+def _relative_luminance(argb: object) -> float:
+    argb = _normalize_color(argb)
+    if argb is None:
+        raise TypeError("Color must not be None")
     r = ((argb >> 16) & 0xFF) / 255.0
     g = ((argb >> 8) & 0xFF) / 255.0
     b = (argb & 0xFF) / 255.0
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-def _state_colors(resting: int | None, theme, *, tint: int | None = None) -> tuple[int, int]:
+def _state_colors(resting: object | None, theme, *, tint: int | None = None) -> tuple[int, int]:
     """Compute Apple/Material-3 style (hover, pressed) colors for a resting background."""
+    resting = _normalize_color(resting)
     if resting is None:
         layer = tint if tint is not None else theme.primary
         return _blend_colors(None, layer, 0.08), _blend_colors(None, layer, 0.14)
-    if isinstance(resting, int):
-        lum = _relative_luminance(resting)
-        # On saturated/dark fills (e.g. primary, danger), blend toward black/white
-        # subtly so text contrast remains crisp; on light surfaces, tint gently.
-        if lum < 0.35:
-            return _blend_colors(resting, 0xFFFFFFFF, 0.10), _blend_colors(resting, 0xFF000000, 0.14)
-        layer = tint if tint is not None else theme.foreground
-        return _blend_colors(resting, layer, 0.06), _blend_colors(resting, layer, 0.12)
-    return theme.primary_soft, theme.surface_container_highest
+    lum = _relative_luminance(resting)
+    # On saturated/dark fills (e.g. primary, danger), blend toward black/white
+    # subtly so text contrast remains crisp; on light surfaces, tint gently.
+    if lum < 0.35:
+        return _blend_colors(resting, 0xFFFFFFFF, 0.10), _blend_colors(resting, 0xFF000000, 0.14)
+    layer = tint if tint is not None else theme.foreground
+    return _blend_colors(resting, layer, 0.06), _blend_colors(resting, layer, 0.12)
 
 
-def _lerp_color(start: int | None, end: int | None, t: float) -> int | None:
+def _lerp_color(start: object | None, end: object | None, t: float) -> int | None:
     """Linearly interpolate between two ARGB colors (treating None as transparent end)."""
     t = max(0.0, min(1.0, float(t)))
+    start = _normalize_color(start)
+    end = _normalize_color(end)
     if t >= 1.0:
         return end
     if t <= 0.0:
@@ -130,9 +152,10 @@ def _lerp_color(start: int | None, end: int | None, t: float) -> int | None:
     return (a << 24) | (r << 16) | (g << 8) | b
 
 
-def _animate_node_bg(node: LayoutNode, target: int | None, duration_s: float = 0.12) -> None:
+def _animate_node_bg(node: LayoutNode, target: object | None, duration_s: float = 0.12) -> None:
     """Smoothly animate `node.background` toward `target` using LocalAnimationClock."""
-    start = node.background
+    start = _normalize_color(node.background)
+    target = _normalize_color(target)
     if start == target:
         return
     try:
@@ -147,10 +170,7 @@ def _animate_node_bg(node: LayoutNode, target: int | None, duration_s: float = 0
     if clock.reduced_motion or duration_s <= 0:
         node.background = target
         return
-    # Apply an immediate initial step so synchronous checks see feedback right away,
-    # then ease out over the remaining duration on subsequent frames.
-    node.background = _lerp_color(start, target, 0.28)
-    elapsed = [duration_s * 0.28]
+    elapsed = [0.0]
 
     def step(dt: float) -> bool:
         elapsed[0] += max(0.0, float(dt))
@@ -165,9 +185,68 @@ def _animate_node_bg(node: LayoutNode, target: int | None, duration_s: float = 0
     node._bg_anim_handle = clock.register(step)
 
 
-def _animate_node_border(node: LayoutNode, target: int | None, duration_s: float = 0.14) -> None:
+def _animate_node_color(
+    node: LayoutNode,
+    attribute: str,
+    target: object,
+    duration_s: float = 0.14,
+    *,
+    on_update=None,
+) -> None:
+    """Interpolate an ARGB color property without changing layout."""
+    start = _normalize_color(getattr(node, attribute, None))
+    target = _normalize_color(target)
+    if target is None:
+        raise TypeError("target color must not be None")
+    if start == target:
+        return
+    if start is None:
+        setattr(node, attribute, target)
+        if on_update:
+            on_update(target)
+        return
+    try:
+        from compose.animations import LocalAnimationClock
+        clock = LocalAnimationClock.current
+    except Exception:
+        setattr(node, attribute, target)
+        if on_update:
+            on_update(target)
+        return
+    handles = getattr(node, "_color_anim_handles", None)
+    if handles is None:
+        handles = {}
+        node._color_anim_handles = handles
+    previous = handles.pop(attribute, None)
+    if previous is not None:
+        clock.cancel(previous)
+    if clock.reduced_motion or duration_s <= 0:
+        setattr(node, attribute, target)
+        if on_update:
+            on_update(target)
+        return
+    elapsed = [0.0]
+
+    def step(dt: float) -> bool:
+        elapsed[0] += max(0.0, float(dt))
+        progress = min(1.0, elapsed[0] / duration_s)
+        eased = 1.0 - (1.0 - progress) ** 3
+        color = _lerp_color(start, target, eased)
+        setattr(node, attribute, color)
+        if on_update:
+            on_update(color)
+        if progress >= 1.0:
+            handles.pop(attribute, None)
+            return False
+        return True
+
+    handles[attribute] = clock.register(step)
+
+
+def _animate_node_border(node: LayoutNode, target: object | None, duration_s: float = 0.14) -> None:
     """Smoothly animate `node.border_color` toward `target` using LocalAnimationClock."""
-    start = node.border_color
+    start = _normalize_color(node.border_color)
+    target = _normalize_color(target)
     if start == target:
         return
     try:
@@ -275,7 +354,11 @@ def _interactive(node: LayoutNode, theme, *, disabled=False, on_click=None, tint
 
     def pointer_up(event=None):
         pointer = getattr(event, "pointer", None)
-        background = resting if getattr(pointer, "source", "mouse") == "touch" else hover
+        background = (
+            resting
+            if pointer is None or getattr(pointer, "source", "mouse") == "touch"
+            else hover
+        )
         _animate_node_bg(node, background, 0.12)
 
     node.on_pointer_up = pointer_up
@@ -295,4 +378,4 @@ def _column(*children, **kwargs):
     return LayoutNode.column(*children, **kwargs)
 
 
-__all__ = ["WidgetComponent", "_animate_node_bg", "_animate_node_border", "_animate_spring", "_blend_colors", "_box", "_column", "_interactive", "_lerp_color", "_row", "_state_colors", "_text_node"]
+__all__ = ["WidgetComponent", "_animate_node_bg", "_animate_node_border", "_animate_node_color", "_animate_spring", "_blend_colors", "_box", "_column", "_interactive", "_lerp_color", "_row", "_state_colors", "_text_node"]

@@ -3,11 +3,9 @@
 Run with: python examples/rust_public_api_demo.py
 """
 
-from compose.state import composable
-from compose.composition_local import LocalWindow
+from yuktara.app import AppWindow, LocalWindow, set_content
+from yuktara.state import composable, remember_state
 from yuktara.ui import Button, Column, Row, Text
-from yuktara.ui.lifecycle import remember_state
-from yuktara.ui.window import AppWindow, set_content
 
 
 @composable
@@ -24,7 +22,7 @@ def Demo():
         return activate
 
     root = Column(
-        children=(
+        content=(
             Text("Yuktara Rust renderer", role="headline"),
             Text(
                 "Desktop SDL uses the Rust Skia renderer. "
@@ -36,21 +34,20 @@ def Demo():
                 "(drag a window edge to test live resize)"
             ),
             Button(
-                "Increment",
-                on_click=lambda _event: clicks.update(lambda value: value + 1),
+                lambda: clicks.update(lambda value: value + 1), "Increment",
             ),
             Text("Window state test"),
             Row(
-                children=(
-                    Button("720 x 420", on_click=call_window("resize", 720, 420)),
-                    Button("960 x 600", on_click=call_window("resize", 960, 600)),
-                    Button("Minimize", on_click=call_window("minimize")),
-                    Button("Maximize", on_click=call_window("toggle_maximize")),
-                    Button("Fullscreen", on_click=call_window("toggle_fullscreen")),
+                content=(
+                    Button(call_window("resize", 720, 420), "720 x 420"),
+                    Button(call_window("resize", 960, 600), "960 x 600"),
+                    Button(call_window("minimize"), "Minimize"),
+                    Button(call_window("toggle_maximize"), "Maximize"),
+                    Button(call_window("toggle_fullscreen"), "Fullscreen"),
                 ),
-            ).build(),
+            ),
         ),
-    ).build()
+    )
     root.on_viewport_resize = lambda width, height: viewport.update(
         lambda _size: (round(width), round(height))
     )

@@ -23,7 +23,7 @@ def _get_native_shape_font():
         return _native_shape_font
     _native_shape_font_loaded = True
     try:
-        from layout import _layout_accel
+        import layout._layout_accel as _layout_accel  # type: ignore[import-untyped]
     except ModuleNotFoundError as exc:
         if exc.name != "layout._layout_accel":
             raise
@@ -93,7 +93,7 @@ class HarfBuzzShaper:
     def _module(self) -> Any:
         if self._hb is None:
             try:
-                import uharfbuzz as hb
+                import uharfbuzz as hb  # type: ignore[import-not-found]
             except ImportError as exc:
                 raise RuntimeError(
                     "HarfBuzz shaping requires the optional 'uharfbuzz' package. "
@@ -182,12 +182,18 @@ class HarfBuzzShaper:
         directions: list[str | None] = [
             cls._strong_direction(text[start:end]) for start, end in spans
         ]
-        previous = base_direction
+        # Neutral characters resolve to the embedding direction when surrounded
+        # by opposing directions or at paragraph edges (UAX #9 N1/N2 summary).
+        n = len(directions)
         for index, direction in enumerate(directions):
-            if direction is None:
-                directions[index] = previous
+            if direction is not None:
+                continue
+            prev_dir = next((directions[i] for i in range(index - 1, -1, -1) if directions[i] is not None), None)
+            next_dir = next((directions[i] for i in range(index + 1, n) if directions[i] is not None), None)
+            if prev_dir is not None and prev_dir == next_dir:
+                directions[index] = prev_dir
             else:
-                previous = direction
+                directions[index] = base_direction
         result: list[tuple[int, int, str]] = []
         for (start, end), direction in zip(spans, directions):
             resolved_dir = direction or base_direction
@@ -257,16 +263,17 @@ class HarfBuzzShaper:
                 ),
                 cached_run.width,
             )
+        shaped_glyphs: Any
         native_shape = _get_native_shape_font()
         if native_shape is not None:
             font_data = self._font_data_cache.get(resolved)
             if font_data is None:
                 font_data = Path(resolved).read_bytes()
                 self._font_data_cache[resolved] = font_data
-            glyph_ids, clusters, positions, upem = native_shape(
+            raw_glyph_ids, raw_clusters, raw_positions, upem = native_shape(
                 font_data, text, direction
             )
-            shaped_glyphs = zip(glyph_ids, clusters, positions)
+            shaped_glyphs = zip(raw_glyph_ids, raw_clusters, raw_positions)
         else:
             hb = self._module()
             _face, font, upem = self._font(path)
@@ -292,6 +299,8 @@ class HarfBuzzShaper:
                 )
                 for info, position in zip(infos, positions)
             )
+        if not upem or upem <= 0:
+            raise ValueError("Shaping font has an invalid units-per-em value")
         scale = float(size) / float(upem)
         cursor_x = 0.0
         glyph_ids: list[int] = []
@@ -392,10 +401,10 @@ class HarfBuzzShaper:
             return ShapedText((), (), 0.0)
         shape_key: tuple[str, Any, int, str] | None = (text, config, id(resolver), base)
         try:
-            cached = self._shape_cache.get(shape_key)
+            hash(shape_key)
         except TypeError:
             shape_key = None
-            cached = None
+        cached = self._shape_cache.get(shape_key) if shape_key is not None else None
         if cached is not None and cached[0] is resolver:
             return cached[1]
         font_runs = resolver.resolve_runs(config, text)

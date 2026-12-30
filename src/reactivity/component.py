@@ -92,9 +92,9 @@ class ComponentInstance:
                     apply(new, old)
                 self.invalidate()
 
-            # Use a unique queue key so each apply callback is delivered, while
-            # component invalidations themselves remain coalesced by `self`.
-            self.scheduler.schedule(object(), apply_and_invalidate)
+            # Coalesce by (component, state) so rapid bursts cannot grow the
+            # scheduler queue without bound while still applying the update.
+            self.scheduler.schedule((self, state), apply_and_invalidate)
 
         subscription = state.subscribe(changed)
         with self._lock:

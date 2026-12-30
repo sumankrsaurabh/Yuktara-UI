@@ -1,5 +1,9 @@
 """Selectable rich text editing built on Yuktara UI's native text input."""
 from __future__ import annotations
+from core.units import dp
+from . import button as _buttons
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 
 from dataclasses import dataclass
 from typing import Callable
@@ -7,7 +11,6 @@ from typing import Callable
 from layout import Alignment, LayoutNode
 from text.measure import TextMeasurer, TextStyleSpan
 from ._component_base import WidgetComponent
-from .button import Button
 from .text_input import TextArea
 
 
@@ -77,7 +80,7 @@ class RichTextEditor(WidgetComponent):
     on_spans_change: Callable[[tuple[TextStyleSpan, ...]], None] | None = None
     label: str = "Document text"
     placeholder: str = "Start writing…"
-    width: float = 720
+    width = LayoutDimension(720)
     rows: int = 18
     show_toolbar: bool = True
 
@@ -235,8 +238,8 @@ class RichTextEditor(WidgetComponent):
             return LayoutNode.box(width=layout.page_size.width, height=layout.page_size.height,
                                   accessibility_label=f"Page {index+1}", paint_callback=paint)
         return LazyColumn(item_count=layout.page_count, item_builder=page,
-                          item_extent=layout.page_size.height, width=layout.page_size.width,
-                          height=height, theme=self.theme).build()
+                          item_extent=layout.page_size.height, modifier=Modifier().size(dp(layout.page_size.width), dp(height)),
+                          theme=self.theme).build()
 
     def build(self) -> LayoutNode:
         theme = self.theme
@@ -244,7 +247,7 @@ class RichTextEditor(WidgetComponent):
             value=self.value,
             label=self.label,
             placeholder=self.placeholder,
-            width=self.width,
+            modifier=Modifier().width(dp(self.width)),
             rows=self.rows,
             on_change=self._text_changed,
             theme=theme,
@@ -256,9 +259,9 @@ class RichTextEditor(WidgetComponent):
         children = []
         if self.show_toolbar:
             children.append(LayoutNode.row(
-                Button("Bold", variant="outline", on_click=lambda _e=None: self._toggle_style("font_weight"), theme=theme).build(),
-                Button("Italic", variant="outline", on_click=lambda _e=None: self._toggle_style("italic"), theme=theme).build(),
-                Button("Underline", variant="outline", on_click=lambda _e=None: self._toggle_style("underline"), theme=theme).build(),
+                _buttons.OutlinedButton(lambda: self._toggle_style('font_weight'), 'Bold', theme=theme),
+                _buttons.OutlinedButton(lambda: self._toggle_style('italic'), 'Italic', theme=theme),
+                _buttons.OutlinedButton(lambda: self._toggle_style('underline'), 'Underline', theme=theme),
                 spacing=theme.space_2,
                 cross_align=Alignment.CENTER,
             ))

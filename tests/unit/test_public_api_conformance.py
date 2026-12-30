@@ -1,5 +1,6 @@
 """Conformance suite for the canonical yuktara.ui public API surface."""
 from __future__ import annotations
+from components import Text
 
 import pytest
 
@@ -64,9 +65,9 @@ def test_yuktara_ui_window_exports_expected_surface():
     "factory",
     [
         lambda: ui.Box(),
-        lambda: ui.Button("Click"),
-        lambda: ui.Column(children=(ui.Text("Title"),)),
-        lambda: ui.Row(children=(ui.Spacer(),)),
+        lambda: ui.Button(lambda: None, "Click"),
+        lambda: ui.Column(content=(ui.Text("Title"),)),
+        lambda: ui.Row(content=(ui.Spacer(),)),
         lambda: ui.Spacer(),
         lambda: ui.Surface(),
         lambda: ui.Text("Hello"),
@@ -74,7 +75,7 @@ def test_yuktara_ui_window_exports_expected_surface():
 )
 def test_core_widgets_build_and_layout_cleanly(factory):
     widget = factory()
-    node = widget.build()
+    node = widget.build() if hasattr(widget, "build") else widget
     assert isinstance(node, LayoutNode)
     LayoutEngine().layout(node, Rect(0, 0, 200, 60))
     assert node.bounds.width >= 0 and node.bounds.height >= 0

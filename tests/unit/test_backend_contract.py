@@ -1,4 +1,6 @@
 """The same host contract applies regardless of the device scale or event loop."""
+from yuktara.theme import dp
+from yuktara.ui import Modifier
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -12,7 +14,7 @@ from backends.web_canvaskit import WebBackend
 from core.events import PointerEvent, ResizeEvent, KeyEvent
 from core.layout import LayoutEngine
 from core.types import Rect, Stroke, SafeArea, TextStyle
-from components import Button
+from yuktara.ui import Button
 from integrations.events import EventType, InputEvent, PointerEvent as RawPointer, WindowEvent
 from layout import LayoutNode
 from rendering import RenderSize, SkiaRenderer
@@ -49,7 +51,7 @@ def test_drawing_contract_logical_units(host, scale):
     backend.draw_rect(4,4,280,64,8,0xffdddddd,Stroke(0xff111111))
     backend.draw_text("Yuktara",12,36,style)
     backend.pop_clip()
-    root = LayoutNode.column(Button("Review",width=140).build())
+    root = LayoutNode.column(Button(lambda: None, "Review", modifier=Modifier().width(dp(140))))
     LayoutEngine(text_measurer=backend.metrics).layout(root,Rect(0,0,*backend.get_window_size()))
     rect = root.children[0].bounds
     assert (rect.width, rect.height) == (140,48)

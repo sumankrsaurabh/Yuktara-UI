@@ -6,20 +6,17 @@ from compose.composition_local import LocalTheme, LocalWindow
 from compose.runtime import DesktopApp
 from compose.state import composable, flush_recompositions
 from core.theme import NativeTheme
-pytest.importorskip("examples.borderless_design")
-pytest.importorskip("examples.weather_app")
-from examples.borderless_design import screen as borderless_screen
-from examples.weather_app import build_weather_app
 from yuktara.ui.lifecycle import LifecycleOwner, ViewModel, remember_state
-from yuktara.ui.material3 import Card, Dropdown, SegmentedControl, TextField
+from yuktara.ui.material3 import Card, Dropdown, SegmentedButton, TextField
 from yuktara.ui.window import AppWindow, set_content
 
 
 def test_core_and_material3_namespaces_export_the_expected_components():
     assert {"Button", "Text", "Row", "Column", "Box", "Spacer"} <= set(ui.__all__)
-    assert all(callable(value) for value in (Card, Dropdown, SegmentedControl, TextField))
-    assert callable(SegmentedControl.build)
-    assert not any(hasattr(ui, name) for name in ("LayoutNode", "Alignment", "Rect", "Constraints"))
+    assert all(callable(value) for value in (Card, Dropdown, SegmentedButton, TextField))
+    assert callable(SegmentedButton)
+    assert {"Alignment", "Arrangement"} <= set(ui.__all__)
+    assert not any(hasattr(ui, name) for name in ("LayoutNode", "MainAxisAlignment", "Rect", "Constraints"))
 
 
 def test_lifecycle_namespace_remembers_mutable_state():
@@ -29,7 +26,7 @@ def test_lifecycle_namespace_remembers_mutable_state():
     def screen():
         state = remember_state(4)
         values.append(state)
-        return ui.Text(str(state.value)).build()
+        return ui.Text(str(state.value))
 
     root = screen()
     scope = root._recompose_scope
@@ -68,11 +65,16 @@ def test_app_window_requires_content_and_rejects_noncomponents():
         set_content(object(), ui.Text("Not a window"))
 
 
-def test_public_component_examples_build_without_layout_imports():
+def test_borderless_example_builds():
+    from examples.borderless_design import screen as borderless_screen
     theme = NativeTheme.light()
     with LocalTheme.provides(theme), LocalWindow.provides(Mock()):
         borderless = borderless_screen()
-    weather = build_weather_app(theme)
-
     assert borderless.kind == "column"
+
+
+def test_weather_example_builds():
+    from examples.weather_app import build_weather_app
+
+    weather = build_weather_app(NativeTheme.light())
     assert weather.kind == "box"

@@ -1,4 +1,8 @@
 """Collection components built on shared row and grid patterns."""
+from core.units import dp
+from . import button as _buttons
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
@@ -69,7 +73,7 @@ class SelectableListItem(CatalogComponent):
 
         node = _interactive(node, self.theme, disabled=disabled,
                             on_click=activate if on_select is not None or on_click is not None else None)
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -92,11 +96,11 @@ class ReorderableList(WidgetComponent):
     items: Sequence[Any]
     on_move: Callable[[int, int], None] | None = None
     row_height: float = 48
-    height: float = 240
+    height = LayoutDimension(240)
 
     def build(self):
         rows = Reorderable(self.items, on_move=self.on_move, row_height=self.row_height, theme=self.theme)
-        return ScrollContainer(rows, height=self.height, key=self.key, theme=self.theme).build()
+        return ScrollContainer(rows, modifier=Modifier().height(dp(self.height)), key=self.key, theme=self.theme).build()
 
 
 @dataclass
@@ -108,7 +112,6 @@ class ExpandableList(WidgetComponent):
 
     def build(self):
         from layout import LayoutNode
-        from .button import Button
         from .display import _as_node
         def toggle(event=None):
             self.expanded = not self.expanded
@@ -118,7 +121,7 @@ class ExpandableList(WidgetComponent):
         def refresh():
             header.accessibility_expanded = self.expanded
             root.children[1:] = list(map(_as_node, self.items)) if self.expanded else []
-        header = Button(self.title, on_click=toggle, theme=self.theme).build()
+        header = _buttons.Button(toggle, self.title, theme=self.theme)
         root = LayoutNode.column(header, key=self.key)
         refresh()
         return root

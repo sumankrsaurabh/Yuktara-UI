@@ -1,13 +1,14 @@
 """Gesture and touch affordance components."""
 from __future__ import annotations
 
+from . import button as _buttons
+from ._component_base import LayoutDimension
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Any, Callable, Sequence
 
 from layout import Alignment, Constraints, CustomLayout, LayoutNode, Rect
 from ._base import WidgetComponent, _interactive
-from .button import IconButton
 from ._keys import _ACTIVATE_KEYS, _KEY_DELETE, _KEY_DOWN, _KEY_LEFT, _KEY_RIGHT, _KEY_UP
 from .display import Text, _as_node
 
@@ -215,8 +216,8 @@ class PullToRefresh(WidgetComponent):
 class ScrollContainer(WidgetComponent):
     child: Any
     axis: str = "vertical"
-    width: float | None = None
-    height: float | None = None
+    width = LayoutDimension(None)
+    height = LayoutDimension(None)
 
     def build(self):
         return LayoutNode.scroll(_content(self.child), scroll_axis=self.axis,
@@ -421,8 +422,13 @@ class Dismissible(WidgetComponent):
     label: str = "Dismiss"
 
     def build(self):
-        close = IconButton("x", self.label, on_click=lambda _: self.on_dismiss(), theme=self.theme)
-        return LayoutNode.row(LayoutNode.box(_content(self.child), weight=1), close.build(),
+        close = _buttons.IconButton(
+            lambda: self.on_dismiss(),
+            'x',
+            content_description=self.label,
+            theme=self.theme,
+        )
+        return LayoutNode.row(LayoutNode.box(_content(self.child), weight=1), close,
                               cross_align=Alignment.CENTER, key=self.key)
 
 

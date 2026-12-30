@@ -1240,6 +1240,28 @@ class SkiaRenderer:
         skia = self._module()
         self._canvas.clipRect(skia.Rect.MakeXYWH(x, y, width, height))
 
+    def _polygon(self, points):
+        path = self._module().Path()
+        path.moveTo(*points[0])
+        for point in points[1:]:
+            path.lineTo(*point)
+        path.close()
+        return path
+
+    def clip_polygon(self, points):
+        self._canvas.clipPath(self._polygon(points), True)
+
+    def draw_polygon(self, points, color, *, stroke_width=0.0, blur=0.0):
+        skia = self._module()
+        paint = skia.Paint(AntiAlias=True, Color=color)
+        if stroke_width:
+            paint.setStyle(skia.Paint.kStroke_Style)
+            paint.setStrokeWidth(stroke_width)
+            paint.setStrokeJoin(skia.Paint.kRound_Join)
+        if blur:
+            paint.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, blur))
+        self._canvas.drawPath(self._polygon(points), paint)
+
     def clip_rounded_rect(
         self,
         x: float,

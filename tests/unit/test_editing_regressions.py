@@ -3,7 +3,7 @@ import ctypes
 import pytest
 
 from components.text_input import NumberField, SecureField, TextField
-from component._keys import _KEY_HOME, _KEY_LEFT, _KEY_RIGHT, _MOD_SHIFT
+from components._keys import _KEY_HOME, _KEY_LEFT, _KEY_RIGHT, _MOD_SHIFT
 from integrations.events import EventType, InputEvent, KeyEvent
 from integrations.dispatcher import InputDispatcher
 from integrations import sdl3_events as sdl

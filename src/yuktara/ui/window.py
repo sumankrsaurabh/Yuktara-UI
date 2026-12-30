@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from compose.runtime import DesktopApp
+from layout import LayoutNode
 from core.theme import detect_system_dark
 
 
@@ -13,6 +14,9 @@ class AppWindow(DesktopApp):
     _content: Callable[[], Any] | None = field(default=None, init=False, repr=False)
 
     def set_content(self, content):
+        if isinstance(content, LayoutNode):
+            self._content = lambda: content
+            return
         if callable(content):
             self._content = content
             return

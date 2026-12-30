@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-import runpy
+from dependencies.entry import run_entry
 import sys
 
-import component as ui
+import components.material3 as ui
+from components.button import _MobileButton
 from components.text_input import EmailField, NumberField, SecureField, TextArea
 from compose.mobile import BindText, Increment
 from core.mobile import mobile_build
@@ -51,13 +52,9 @@ class ScreenCompiler:
             item["disabled"] = bool(getattr(widget, "disabled", False))
             if type(widget) is ui.Text:
                 item.update(kind="text", value=widget.text, role=widget.role)
-            elif type(widget) is ui.Button:
-                if widget.on_selected_change or widget.loading:
-                    raise MobileBuildError("Mobile buttons require a simple click action")
-                item.update(kind="button", label=widget.label,
-                            disabled=widget.disabled or widget.enabled is False or widget.on_click is None)
-                if widget.on_click is not None:
-                    actions.append((item, widget.on_click, Increment))
+            elif isinstance(widget, _MobileButton):
+                item.update(kind="button", label=widget.label, disabled=widget.disabled)
+                actions.append((item, widget.on_click, Increment))
             elif type(widget) is ui.ScrollField:
                 if widget.mode != "input":
                     raise MobileBuildError("Mobile ScrollField requires input mode")
@@ -127,7 +124,7 @@ def compile_screen(entry: Path):
     try:
         sys.path = [str(entry.parent), *old_path]
         sys.argv = [str(entry)]
-        runpy.run_path(str(entry), run_name="__main__")
+        run_entry(entry)
     finally:
         sys.path, sys.argv = old_path, old_args
         mobile_build.reset(token)

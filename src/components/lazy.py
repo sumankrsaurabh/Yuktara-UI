@@ -1,7 +1,10 @@
 """Collection components and adapters over the retained layout engine."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from core.units import dp
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
+from dataclasses import KW_ONLY, dataclass
 from math import ceil, isfinite
 from typing import Any, Callable, Sequence
 
@@ -31,13 +34,14 @@ def _deferred_builder(builder, theme):
 @dataclass
 class LazyColumn(WidgetComponent):
     items: Sequence[Any] = ()
+    _: KW_ONLY
     spacing: float | None = None
     item_count: int | None = None
     item_builder: Callable[[int], Any] | None = None
     item_extent: float = 48
     overscan: int = 2
-    width: float | None = None
-    height: float | None = None
+    width = LayoutDimension(None)
+    height = LayoutDimension(None)
     native_colors: Sequence[int] | None = None
 
     def build(self):
@@ -67,7 +71,7 @@ class LazyColumn(WidgetComponent):
             )
             viewport._native_lazy_boxes = source
             viewport.accessibility_label = "List"
-            return self.apply_modifier(viewport)
+            return viewport
         if self.item_builder is not None:
             _validate_lazy_source(self.item_count, self.item_builder, self.item_extent, self.overscan)
             viewport._lazy_collection = (
@@ -79,7 +83,7 @@ class LazyColumn(WidgetComponent):
                 self.overscan,
             )
             viewport.accessibility_label = "List"
-            return self.apply_modifier(viewport)
+            return viewport
         if self.item_count is not None:
             raise ValueError("item_count requires item_builder")
         content = LayoutNode.column(
@@ -87,19 +91,20 @@ class LazyColumn(WidgetComponent):
             spacing=spacing,
         )
         viewport.children = [content]
-        return self.apply_modifier(viewport)
+        return viewport
 
 
 @dataclass
 class LazyRow(WidgetComponent):
     items: Sequence[Any] = ()
+    _: KW_ONLY
     spacing: float | None = None
     item_count: int | None = None
     item_builder: Callable[[int], Any] | None = None
     item_extent: float = 120
     overscan: int = 2
-    width: float | None = None
-    height: float | None = None
+    width = LayoutDimension(None)
+    height = LayoutDimension(None)
     native_colors: Sequence[int] | None = None
 
     def build(self):
@@ -129,7 +134,7 @@ class LazyRow(WidgetComponent):
             )
             viewport._native_lazy_boxes = source
             viewport.accessibility_label = "Horizontal list"
-            return self.apply_modifier(viewport)
+            return viewport
         if self.item_builder is not None:
             _validate_lazy_source(self.item_count, self.item_builder, self.item_extent, self.overscan)
             viewport._lazy_collection = (
@@ -141,7 +146,7 @@ class LazyRow(WidgetComponent):
                 self.overscan,
             )
             viewport.accessibility_label = "Horizontal list"
-            return self.apply_modifier(viewport)
+            return viewport
         if self.item_count is not None:
             raise ValueError("item_count requires item_builder")
         content = LayoutNode.row(
@@ -149,7 +154,7 @@ class LazyRow(WidgetComponent):
             spacing=spacing,
         )
         viewport.children = [content]
-        return self.apply_modifier(viewport)
+        return viewport
 
 
 def _validate_lazy_source(item_count, item_builder, item_extent, overscan):
@@ -180,22 +185,32 @@ def _validate_spacing(spacing):
         raise ValueError("spacing must be a finite non-negative number")
 
 
-class LazyVerticalGrid(CatalogComponent):
+@dataclass
+class LazyVerticalGrid(WidgetComponent):
     """Responsive grid; item-builder mode materializes visible rows only."""
 
-    role = "row"
+    items: Sequence[Any] = ()
+    _: KW_ONLY
+    columns: int = 2
+    item_count: int | None = None
+    item_builder: Callable[[int], Any] | None = None
+    item_extent: float = 160
+    overscan: int = 1
+    gap: float | None = None
+    title: str | None = None
+    min_column_width: float | None = None
 
     def build(self):
-        item_builder = getattr(self, "item_builder", None)
+        item_builder = self.item_builder
         if item_builder is not None:
-            item_count = getattr(self, "item_count", None)
-            columns = getattr(self, "columns", 2)
+            item_count = self.item_count
+            columns = self.columns
             if isinstance(columns, bool) or not isinstance(columns, int) or columns < 1:
                 raise ValueError("columns must be a positive integer")
-            item_extent = getattr(self, "item_extent", 160)
-            overscan = getattr(self, "overscan", 1)
+            item_extent = self.item_extent
+            overscan = self.overscan
             _validate_lazy_source(item_count, item_builder, item_extent, overscan)
-            gap = getattr(self, "gap", self.theme.space_2)
+            gap = self.theme.space_2 if self.gap is None else self.gap
             _validate_spacing(gap)
             row_count = ceil(item_count / columns)
 
@@ -217,55 +232,60 @@ class LazyVerticalGrid(CatalogComponent):
                 item_extent=item_extent,
                 overscan=overscan,
                 spacing=gap,
-                width=getattr(self, "width", None),
-                height=getattr(self, "height", None),
                 theme=self.theme,
                 key=self.key,
             ).build()
-            result.accessibility_label = getattr(self, "title", None) or "Grid"
-            return self.apply_modifier(result)
-        items = getattr(self, "items", None)
-        if items is None:
-            items = getattr(self, "children", ())
+            result.accessibility_label = self.title or "Grid"
+            return result
+        items = self.items
         nodes = [_as_node(item) for item in (items or ())]
-        columns = getattr(self, "columns", 2)
+        columns = self.columns
         if isinstance(columns, bool) or not isinstance(columns, int) or columns < 1:
             raise ValueError("columns must be a positive integer")
-        gap = getattr(self, "gap", self.theme.space_2)
+        gap = self.theme.space_2 if self.gap is None else self.gap
         grid = LayoutNode(
             "grid", nodes, grid_columns=columns,
-            grid_min_column_width=getattr(self, "min_column_width", None),
+            grid_min_column_width=self.min_column_width,
             grid_column_gap=gap, grid_row_gap=gap,
-            width=getattr(self, "width", None), key=self.key,
+            key=self.key,
             accessibility_role="list",
-            accessibility_label=getattr(self, "title", None) or "Grid",
+            accessibility_label=self.title or "Grid",
         )
-        title = getattr(self, "title", None)
+        title = self.title
         if title:
             grid = LayoutNode.column(
                 Text(str(title), role="title-small", theme=self.theme).build(),
                 grid, spacing=self.theme.space_2, key=self.key,
                 accessibility_role="group",
             )
-        return self.apply_modifier(grid)
+        return grid
 
 
-class LazyHorizontalGrid(CatalogComponent):
+@dataclass
+class LazyHorizontalGrid(WidgetComponent):
     """Horizontally scrolling grid; item-builder mode materializes visible columns."""
 
-    role = "row"
+    items: Sequence[Any] = ()
+    _: KW_ONLY
+    rows: int = 2
+    item_count: int | None = None
+    item_builder: Callable[[int], Any] | None = None
+    item_extent: float = 160
+    overscan: int = 1
+    gap: float | None = None
+    title: str | None = None
 
     def build(self):
-        item_builder = getattr(self, "item_builder", None)
+        item_builder = self.item_builder
         if item_builder is not None:
-            item_count = getattr(self, "item_count", None)
-            rows = getattr(self, "rows", 2)
+            item_count = self.item_count
+            rows = self.rows
             if isinstance(rows, bool) or not isinstance(rows, int) or rows < 1:
                 raise ValueError("rows must be a positive integer")
-            item_extent = getattr(self, "item_extent", 160)
-            overscan = getattr(self, "overscan", 1)
+            item_extent = self.item_extent
+            overscan = self.overscan
             _validate_lazy_source(item_count, item_builder, item_extent, overscan)
-            gap = getattr(self, "gap", self.theme.space_2)
+            gap = self.theme.space_2 if self.gap is None else self.gap
             _validate_spacing(gap)
             column_count = ceil(item_count / rows)
 
@@ -286,21 +306,17 @@ class LazyHorizontalGrid(CatalogComponent):
                 item_extent=item_extent,
                 overscan=overscan,
                 spacing=gap,
-                width=getattr(self, "width", None),
-                height=getattr(self, "height", None),
                 theme=self.theme,
                 key=self.key,
             ).build()
-            result.accessibility_label = getattr(self, "title", None) or "Horizontal grid"
-            return self.apply_modifier(result)
-        items = getattr(self, "items", None)
-        if items is None:
-            items = getattr(self, "children", ())
+            result.accessibility_label = self.title or "Horizontal grid"
+            return result
+        items = self.items
         nodes = [_as_node(item) for item in (items or ())]
-        rows = getattr(self, "rows", 2)
+        rows = self.rows
         if isinstance(rows, bool) or not isinstance(rows, int) or rows < 1:
             raise ValueError("rows must be a positive integer")
-        gap = getattr(self, "gap", self.theme.space_2)
+        gap = self.theme.space_2 if self.gap is None else self.gap
         # A fixed row count is represented by a grid whose column count grows
         # with the supplied content, then clipped and scrolled horizontally.
         columns = max(1, (len(nodes) + rows - 1) // rows)
@@ -308,23 +324,19 @@ class LazyHorizontalGrid(CatalogComponent):
             "grid", nodes, grid_columns=columns,
             grid_column_gap=gap, grid_row_gap=gap,
             key=self.key, accessibility_role="list",
-            accessibility_label=getattr(self, "title", None) or "Horizontal grid",
+            accessibility_label=self.title or "Horizontal grid",
         )
         viewport = LayoutNode.scroll(
-            grid, width=getattr(self, "width", None),
-            height=getattr(self, "height", None), scroll_axis="horizontal",
+            grid,
+            scroll_axis="horizontal",
             key=self.key,
         )
-        return self.apply_modifier(viewport)
+        return viewport
 
 
+@dataclass
 class Gallery(LazyVerticalGrid):
-    """Simple eager gallery layout with a three-column default."""
-
-    def build(self):
-        if not hasattr(self, "columns"):
-            self.columns = 3
-        return super().build()
+    columns: int = 3
 
 
 class BoxWithConstraints(CatalogComponent):
@@ -368,8 +380,8 @@ class LazyStaggeredGrid(CatalogComponent):
             return MasonryGrid(columns=columns, theme=self.theme,
                 items=[builder(j) for j in range(i*batch, min(count, (i+1)*batch))])
         return LazyColumn(item_count=ceil(count/batch), item_builder=build_batch,
-            item_extent=getattr(self, "batch_extent", 240), height=getattr(self, "height", 480),
-            width=getattr(self, "width", None), theme=self.theme, key=self.key).build()
+            item_extent=getattr(self, "batch_extent", 240), modifier=Modifier().height(dp(getattr(self, "height", 480))),
+            theme=self.theme, key=self.key).build()
 
 
 class StickyHeader(CatalogComponent):

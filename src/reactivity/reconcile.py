@@ -35,6 +35,7 @@ _RUNTIME_STATE_FIELDS = frozenset({
     "_spinner_phase",
     "_bg_anim_handle",
     "_border_anim_handle",
+    "_color_anim_handles",
     "_spring_handles",
     "_spring_velocities",
 })

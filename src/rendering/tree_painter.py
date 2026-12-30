@@ -1,6 +1,7 @@
 """Paint arranged Yuktara UI layout trees through the RenderBackend interface."""
 from __future__ import annotations
 
+from core.units import sp
 from math import isfinite
 from typing import Any
 
@@ -60,7 +61,7 @@ def _get_font_config(family: str, size: float, weight: str) -> FontConfig:
     cached = _FONT_CONFIG_CACHE.get(key)
     if cached is not None:
         return cached
-    config = FontConfig(family=family, size=size, weight=weight)
+    config = FontConfig(family=family, size=sp(size), weight=weight)
     if len(_FONT_CONFIG_CACHE) < _MAX_FONT_CONFIG_CACHE:
         _FONT_CONFIG_CACHE[key] = config
     return config
@@ -141,6 +142,8 @@ class LayoutTreePainter:
         self._clip_rect: Any = getattr(renderer, "clip_rect", None)
         if not callable(self._clip_rect):
             self._clip_rect = None
+        self._draw_polygon: Any = getattr(renderer, "draw_polygon", None)
+        self._clip_polygon: Any = getattr(renderer, "clip_polygon", None)
         self._draw_rect: Any = getattr(renderer, "draw_rect", None)
         if not callable(self._draw_rect):
             self._draw_rect = None
@@ -258,6 +261,7 @@ class LayoutTreePainter:
             opacity = parent_opacity * node_opacity
             child_opacity = opacity
 
+        path_clipped = False
         try:
             background_bounds = (
                 node.background_bounds
@@ -266,6 +270,22 @@ class LayoutTreePainter:
             )
             node_radius = node.radius
             corner_radii = node.corner_radii or node_radius
+            points: tuple[tuple[float, float], ...] = ()
+            if node.outline is not None and rw > 0 and rh > 0:
+                b = background_bounds
+                points = tuple((b.x + x, b.y + y) for x, y in node.outline.points(b.width, b.height))
+                if points and self._draw_polygon and self._clip_polygon and self._save and self._restore:
+                    if node.shadow_elevation > 0:
+                        from themes.elevation import Elevation
+
+                        for layer in Elevation.from_level(node.shadow_elevation).layers:
+                            shadow = tuple((x, y + layer.offset_y) for x, y in points)
+                            self._draw_polygon(shadow, apply_opacity(node.shadow_color, opacity * layer.alpha),
+                                               blur=layer.sigma)
+                    self._save()
+                    path_clipped = True
+                    self._clip_polygon(points)
+                    node_radius = corner_radii = 0
             if (node.backdrop_blur > 0 or node.backdrop_refraction) and rw > 0 and rh > 0:
                 if self._draw_backdrop_blur is not None:
                     self._draw_backdrop_blur(
@@ -277,7 +297,7 @@ class LayoutTreePainter:
                         radius=node_radius,
                         refraction=node.backdrop_refraction,
                     )
-            if node.shadow_elevation > 0 and rw > 0 and rh > 0:
+            if not path_clipped and node.shadow_elevation > 0 and rw > 0 and rh > 0:
                 if self._draw_shadow_rect is not None:
                     self._draw_shadow_rect(
                         background_bounds.x,
@@ -347,9 +367,27 @@ class LayoutTreePainter:
             else:
                 self._paint_children(node, child_opacity, viewport)
             if node.border_color is not None and node.border_width > 0:
-                self._paint_node_border(node, background_bounds, opacity)
-            self._paint_focus_ring(node, background_bounds, opacity)
+                if path_clipped:
+                    # The active clip keeps the inner half of the centered stroke.
+                    self._draw_polygon(points, apply_opacity(node.border_color, opacity),
+                                       stroke_width=2 * node.border_width)
+                else:
+                    self._paint_node_border(node, background_bounds, opacity)
+            if path_clipped:
+                path_clipped = False
+                self._restore()
+                visibility = getattr(node, "_focus_visibility_node", None) or node
+                if visibility.focus_visible and node.focus_ring_width > 0:
+                    color = node.focus_ring_color or 0xFF0088FF
+                    self._draw_polygon(points, apply_opacity(color, opacity * 0.14),
+                                       stroke_width=node.focus_ring_width + 5)
+                    self._draw_polygon(points, apply_opacity(color, opacity),
+                                       stroke_width=node.focus_ring_width)
+            else:
+                self._paint_focus_ring(node, background_bounds, opacity)
         finally:
+            if path_clipped:
+                self._restore()
             if layered:
                 self.renderer.restore()
 

@@ -1,7 +1,9 @@
 """Calendar and file/value picker components."""
 from __future__ import annotations
+from . import button as _buttons
+from ._component_base import LayoutDimension
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from datetime import date, datetime, timedelta
 import calendar as _calendar
 from typing import Callable, Sequence
@@ -9,7 +11,6 @@ from typing import Callable, Sequence
 from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
 from ._base import WidgetComponent, _interactive, _row, _text_node
 from ._catalog import CatalogComponent
-from .button import Button
 from .display import Text
 from ._lucide import paint_lucide_icon
 
@@ -21,7 +22,7 @@ class Calendar(WidgetComponent):
     max_date: date | None = None
     today: date | None = None
     on_change: Callable[[date], None] | None = None
-    width: float = 280
+    width = LayoutDimension(280)
     disabled: bool = False
 
     def __post_init__(self):
@@ -146,7 +147,7 @@ class Calendar(WidgetComponent):
                                accessibility_label="Calendar")
         root.shadow_elevation = 1
         self._root=root
-        return self.apply_modifier(root)
+        return root
 
     def build(self):
         return self._build_month()
@@ -186,6 +187,7 @@ class Calendar(WidgetComponent):
 @dataclass
 class DatePicker(WidgetComponent):
     value: date | str | None = None
+    _: KW_ONLY
     date_format: str = "%Y-%m-%d"
     label: str | None = None
     helper_text: str | None = None
@@ -430,13 +432,14 @@ class ColorPicker(WidgetComponent):
             accessibility_label=self.title,
         )
         root.shadow_elevation = 1
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
 class TimePicker(WidgetComponent):
     hour: int = 9
     minute: int = 30
+    _: KW_ONLY
     on_change: Callable[[int, int], None] | None = None
     title: str = "Time"
 
@@ -478,7 +481,7 @@ class TimePicker(WidgetComponent):
             accessibility_label=self.title,
         )
         root.shadow_elevation = 1
-        return self.apply_modifier(root)
+        return root
 
 
 @dataclass
@@ -509,7 +512,7 @@ class Timer(WidgetComponent):
             accessibility_label=f"{self.title}: {formatted}",
         )
         node.shadow_elevation = 1
-        return self.apply_modifier(node)
+        return node
 
 
 Countdown = Timer
@@ -535,8 +538,8 @@ class NumberPicker(_Picker):
             if value != self.value:
                 self.change(value)
                 label.text = root.accessibility_value = self.format_value()
-        root = _row(Button("-", on_click=lambda e=None: move(-1), theme=self.theme).build(),
-                    label, Button("+", on_click=lambda e=None: move(1), theme=self.theme).build(),
+        root = _row(_buttons.Button(lambda: move(-1), '-', theme=self.theme),
+                    label, _buttons.Button(lambda: move(1), '+', theme=self.theme),
                     spacing=self.theme.space_2, key=self.key, accessibility_role="spinbutton",
                     accessibility_label=getattr(self, "title", type(self).__name__),
                     accessibility_value=label.text)
@@ -579,8 +582,8 @@ class WheelPicker(_Picker):
             label.text = str(items[index])
             self.change(items[index])
         return LayoutNode.column(
-            Button("Previous", on_click=lambda e=None: move(-1), theme=self.theme).build(),
-            label, Button("Next", on_click=lambda e=None: move(1), theme=self.theme).build(),
+            _buttons.Button(lambda: move(-1), 'Previous', theme=self.theme),
+            label, _buttons.Button(lambda: move(1), 'Next', theme=self.theme),
             key=self.key, accessibility_role="spinbutton")
 
 
@@ -607,10 +610,12 @@ class Dial(NumberPicker):
 class CalendarDay(_Picker):
     def build(self):
         day = getattr(self, "value", getattr(self, "title", date.today()))
-        node = Button(str(day.day if isinstance(day, date) else day),
-                      variant="primary" if getattr(self, "selected", False) else "text",
-                      disabled=getattr(self, "disabled", False), theme=self.theme,
-                      on_click=lambda e=None: self.change(day)).build()
+        node = (_buttons.Button if getattr(self, 'selected', False) else _buttons.TextButton)(
+            lambda: self.change(day),
+            str(day.day if isinstance(day, date) else day),
+            enabled=not (getattr(self, 'disabled', False)),
+            theme=self.theme,
+        )
         node.accessibility_label = str(day)
         return node
 
@@ -624,8 +629,8 @@ class CalendarHeader(_Picker):
             if 1 <= year <= 9999:
                 self.change(date(year, month+1, 1))
                 label.text = self.value.strftime("%B %Y")
-        return _row(Button("Previous", on_click=lambda e=None: move(-1), theme=self.theme).build(),
-                    label, Button("Next", on_click=lambda e=None: move(1), theme=self.theme).build())
+        return _row(_buttons.Button(lambda: move(-1), 'Previous', theme=self.theme),
+                    label, _buttons.Button(lambda: move(1), 'Next', theme=self.theme))
 
 
 class DateRangeField(_Picker):
@@ -652,7 +657,14 @@ class DateRangeField(_Picker):
         return root
 
 
+@dataclass
 class DateRangePicker(DateRangeField):
+    value: tuple[date | None, date | None] = (None, None)
+    _: KW_ONLY
+    on_change: Callable[[tuple[date | None, date | None]], None] | None = None
+    min_date: date | None = None
+    max_date: date | None = None
+
     picker = Calendar
 
 

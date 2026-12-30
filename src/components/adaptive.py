@@ -115,7 +115,7 @@ class Responsive(CatalogComponent):
         node = LayoutNode("responsive", responsive_variants=_responsive_entries(self), key=self.key)
         node.accessibility_role = "group"
         node.accessibility_label = str(getattr(self, "title", "Responsive content"))
-        return self.apply_modifier(node)
+        return node
 
 
 class ResponsiveVariant(CatalogComponent):
@@ -137,7 +137,7 @@ class ResponsiveVariant(CatalogComponent):
         if node is None:
             raise ValueError("ResponsiveVariant requires content or child")
         node.responsive_min_width = self.minimum_width
-        return self.apply_modifier(node)
+        return node
 
 
 class AdaptiveVariant(CatalogComponent):
@@ -164,7 +164,7 @@ class AdaptiveVariant(CatalogComponent):
             raise ValueError("AdaptiveVariant requires content or child")
         node.adaptive_min_width = self.minimum_width
         node.adaptive_min_height = self.minimum_height
-        return self.apply_modifier(node)
+        return node
 
 
 class AdaptiveLayout(CatalogComponent):
@@ -176,7 +176,7 @@ class AdaptiveLayout(CatalogComponent):
         node = LayoutNode("adaptive", adaptive_variants=_adaptive_entries(self), key=self.key)
         node.accessibility_role = "group"
         node.accessibility_label = str(getattr(self, "title", "Adaptive content"))
-        return self.apply_modifier(node)
+        return node
 
 
 class ResponsiveGrid(CatalogComponent):
@@ -199,7 +199,7 @@ class ResponsiveGrid(CatalogComponent):
         ).build()
         grid.accessibility_role = "grid"
         grid.accessibility_label = str(getattr(self, "title", "Responsive grid"))
-        return self.apply_modifier(grid)
+        return grid
 
 
 class ResponsiveContainer(CatalogComponent):
@@ -221,7 +221,7 @@ class ResponsiveContainer(CatalogComponent):
             accessibility_role="group",
             accessibility_label=str(getattr(self, "title", "Responsive container")),
         )
-        return self.apply_modifier(node)
+        return node
 
 
 class AdaptiveNavigation(CatalogComponent):
@@ -253,7 +253,7 @@ class AdaptiveNavigation(CatalogComponent):
             key=self.key, accessibility_role="application",
             accessibility_label=str(getattr(self, "title", "Adaptive navigation")),
         )
-        return self.apply_modifier(node)
+        return node
 
 
 class WindowInsets(CatalogComponent):
@@ -280,7 +280,7 @@ class WindowInsets(CatalogComponent):
         node = LayoutNode.box(_as_node(child), padding=insets, key=self.key,
                               accessibility_role="group",
                               accessibility_label=str(getattr(self, "title", "Inset content")))
-        return self.apply_modifier(node)
+        return node
 
 
 class SafeArea(WindowInsets):

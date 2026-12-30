@@ -1,3 +1,4 @@
+from components import Text
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -5,9 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from components.button import Button
+from yuktara.ui import Button
 from components.text_input import SecureField
-from component import Text
 from compose.mobile import BindText, Increment
 from core.mobile import mobile_build
 from dependencies.mobile_screen import MobileBuildError, ScreenCompiler, compile_screen
@@ -41,15 +41,15 @@ def test_native_tree_and_portable_actions():
 
 def test_native_build_rejects_invalid_callbacks_targets_and_secrets():
     for create, message in (
-        (lambda: Button("No", on_click=lambda _: None), "arbitrary Python"),
-        (lambda: Button("No", on_click=Increment(Text("1").build())), "same screen"),
-        (lambda: SecureField(value="placeholder"), "passwords"),
+        (lambda: Button(lambda: None, "No"), "arbitrary Python"),
+        (lambda: Button(Increment(Text("1").build()), "No"), "same screen"),
+        (lambda: SecureField(value="placeholder").build(), "passwords"),
     ):
         compiler = ScreenCompiler()
         token = mobile_build.set(compiler)
         try:
             with pytest.raises(MobileBuildError, match=message):
-                compiler.screen("Test", LayoutNode.column(create().build()))
+                compiler.screen("Test", LayoutNode.column(create()))
         finally:
             mobile_build.reset(token)
 

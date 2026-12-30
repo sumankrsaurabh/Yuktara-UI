@@ -20,10 +20,10 @@ def test_public_registry_is_complete_and_disjoint():
     names = [n for _, group in studio.CATEGORIES for n in group]
     registered = [n for group in studio.REGISTRIES.values() for n in group]
     assert len(studio.CATEGORIES) == 13
-    assert sorted(names) == sorted(registered) == sorted(set(ui.__all__))
+    assert sorted(names) == sorted(registered) == sorted(set(ui.__all__) | set(studio.public.WIDGETS))
     assert set(studio.ADAPTERS) == set(names)
     assert studio.WIDGETS <= studio.RECIPES.keys()
-    assert "Button" in studio.search("loading")
+    assert "Button" in studio.search("enabled")
     assert "Spreadsheet" in studio.search("visible_columns")
 
 
@@ -55,7 +55,7 @@ def test_public_examples_and_previews():
 
 
 def test_errors_are_visible_and_a_fresh_preview_recovers():
-    node, error = studio.preview("Button", ui.NativeTheme(), {"label": ""})
+    node, error = studio.preview("Button", ui.NativeTheme(), {"content": ui.Text("")})
     assert error and node.text == error
     assert studio.preview("Button", ui.NativeTheme())[1] is None
     assert studio.preview("MapView", ui.NativeTheme())[1]
@@ -71,10 +71,10 @@ def test_responsive_inspector_and_live_edit(width, inspector):
     if inspector:
         stage = next(n for n in walk(root) if n.kind == "column" and n.accessibility_label == "Live preview")
         switch = next(n for n in walk(root) if n.accessibility_role == "switch"
-                      and n.accessibility_label == "disabled")
+                      and n.accessibility_label == "enabled")
         switch.on_click(None)
         assert stage.children[0].accessibility_disabled
-        assert "disabled=True" in studio.ADAPTERS["Button"].example(gallery.edits["Button"])
+        assert "enabled=False" in studio.ADAPTERS["Button"].example(gallery.edits["Button"])
     assert gallery._shortcut(SimpleNamespace(key=SimpleNamespace(keycode=1073741903, modifiers=192)))
     assert gallery.location.value.detail == "Switch"
 

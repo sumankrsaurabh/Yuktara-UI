@@ -1,6 +1,9 @@
 """Sparse sheets with a bounded arithmetic formula interpreter."""
 from __future__ import annotations
 
+from core.units import dp
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 import ast
 from dataclasses import dataclass, field
 import math
@@ -111,8 +114,8 @@ class Spreadsheet(WidgetComponent):
     rows: int = 10000
     columns: int = 26
     visible_columns: int = 8
-    width: float = 800
-    height: float = 420
+    width = LayoutDimension(800)
+    height = LayoutDimension(420)
     selected: tuple[int, int] = (0, 0)
 
     def build(self):
@@ -161,12 +164,12 @@ class Spreadsheet(WidgetComponent):
             r, c = self.selected
             return FormulaBar(column_name(c)+str(r+1), str(model.cells.get((r,c), "")),
                               on_submit=lambda text: edit(r, c, text), on_address_submit=jump,
-                              width=self.width, theme=self.theme).build()
+                              modifier=Modifier().width(dp(self.width)), theme=self.theme).build()
 
         grid = SpreadsheetGrid(headers=tuple(map(column_name, range(self.columns))),
             item_count=self.rows, item_builder=Row, visible_columns=self.visible_columns,
             first_column=min(self.selected[1], max(0, self.columns-self.visible_columns)),
-            selected=self.selected, width=self.width, height=self.height,
+            selected=self.selected, modifier=Modifier().size(dp(self.width), dp(self.height)),
             on_select=select, on_edit=edit, theme=self.theme,
             edit_value=lambda r,c: str(model.cells.get((r,c), "")))
         root = LayoutNode.column(bar(), grid.build(), key=self.key)

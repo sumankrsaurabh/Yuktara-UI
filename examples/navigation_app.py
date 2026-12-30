@@ -1,17 +1,10 @@
 """Composable navigation with destination-scoped ViewModels and saved state."""
+from yuktara.ui import Arrangement
+from yuktara.app import Activity
+from yuktara.lifecycle import SavedStateHandle, ViewModel, saved_state_view_model, view_model
+from yuktara.navigation import NavBackStackEntry, NavHost, current_nav_controller, remember_nav_controller
+from yuktara.state import composable
 from yuktara.ui import Button, Column, Text
-from compose import (
-    Activity,
-    NavBackStackEntry,
-    NavHost,
-    SavedStateHandle,
-    composable,
-    current_nav_controller,
-    remember_nav_controller,
-    saved_state_view_model,
-    view_model,
-)
-from yuktara.ui.lifecycle import ViewModel
 
 
 class HomeViewModel(ViewModel):
@@ -31,7 +24,7 @@ def HomeScreen(_entry: NavBackStackEntry):
     controller = current_nav_controller()
     model = view_model(HomeViewModel)
 
-    def open_details(_event) -> None:
+    def open_details() -> None:
         model.open_count += 1
         controller.navigate(
             "details",
@@ -39,12 +32,12 @@ def HomeScreen(_entry: NavBackStackEntry):
         )
 
     return Column(
-        children=(
+        content=(
             Text(f"Home · opened {model.open_count} detail screens", role="headline"),
-            Button("Open details", on_click=open_details),
+            Button(open_details, "Open details"),
         ),
-        spacing=12,
-    ).build()
+        verticalArrangement=Arrangement.spacedBy("12dp"),
+    )
 
 
 @composable
@@ -52,16 +45,16 @@ def DetailsScreen(entry: NavBackStackEntry):
     controller = current_nav_controller()
     model = saved_state_view_model(DetailViewModel)
     return Column(
-        children=(
+        content=(
             Text(f"Details for item {entry.arguments['item_id']}", role="headline"),
             Text(f"Saved note: {model.note.value}"),
-            Button("Save note", on_click=lambda _event: setattr(
+            Button(lambda: setattr(
                 model.note, "value", "Remembered for this destination"
-            )),
-            Button("Back", on_click=lambda _event: controller.pop_back_stack()),
+            ), "Save note"),
+            Button(controller.pop_back_stack, "Back"),
         ),
-        spacing=12,
-    ).build()
+        verticalArrangement=Arrangement.spacedBy("12dp"),
+    )
 
 
 @composable

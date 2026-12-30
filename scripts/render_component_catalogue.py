@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 sys.path.insert(0, str(EXAMPLES))
 
-from component import Text  # noqa: E402
+from components import Text  # noqa: E402
 from components.containers import column  # noqa: E402
 from core.theme import NativeTheme  # noqa: E402
 from layout import LayoutEngine, Rect  # noqa: E402

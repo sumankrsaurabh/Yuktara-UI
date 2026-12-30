@@ -12,10 +12,9 @@ compatibility facades have been removed.
 | `NavController`, `NavHost`, `NavBackStackEntry` | `compose.navigation` | Experimental |
 | `SavedStateHandle` | `compose.saved_state` | Experimental in-memory snapshots |
 | `State`, `DerivedState`, effects, `remember`, `composable` | `compose.state` | Experimental |
-| Widget configuration base | `component.WidgetComponent` | Experimental |
 | Mounted lifecycle/reconciliation base | `reactivity.ComponentInstance` | Experimental |
 | `Modifier` | `compose.modifier` | Experimental; supported operations listed in the [modifier guide](modifiers.md) |
-| Widget components | `component` and `component.*` | Mixed; generated shells are listed in the audit |
+| Composable widgets | `yuktara.ui` | [Public inventory](../architecture/DECLARATIVE_WIDGET_INVENTORY.md) |
 | `LayoutNode`, constraints, geometry | `layout` | Backend-neutral foundation |
 | Render protocols and painter | `rendering` | Experimental backend contract |
 | SDL3 and platform adapters | `integrations` | Platform-dependent |

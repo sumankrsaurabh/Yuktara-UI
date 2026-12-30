@@ -1,20 +1,24 @@
 """Dialogs, sheets, popovers, tooltips, and transient feedback surfaces."""
 from __future__ import annotations
+from core.units import dp
+from . import button as _buttons
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Any, Callable, Sequence
 
 from layout import Alignment, Insets, LayoutNode, MainAxisAlignment
 from ._base import WidgetComponent, _interactive, _row, _text_node
 from ._catalog import component_type
 from ._lucide import paint_lucide_icon
-from .button import Button
 from .display import Text, _as_node
 
 
 @dataclass
 class Dialog(WidgetComponent):
     title: str = "Dialog"
+    _: KW_ONLY
     subtitle: str | None = None
     content: Any = None
     icon: str | None = None
@@ -23,7 +27,7 @@ class Dialog(WidgetComponent):
     on_confirm: Callable | None = None
     on_cancel: Callable | None = None
     destructive: bool = False
-    width: float = 340
+    width = LayoutDimension(340)
     glass: bool = True
 
     def build(self):
@@ -47,13 +51,19 @@ class Dialog(WidgetComponent):
         actions = []
         if self.cancel_label:
             actions.append(
-                Button(self.cancel_label, variant="ghost", role="cancel",
-                       on_click=self.on_cancel, theme=t).build()
+                _buttons.TextButton(
+                    lambda action=self.on_cancel: action(None) if action else None,
+                    self.cancel_label,
+                    theme=t,
+                )
             )
         actions.append(
-            Button(self.confirm_label, variant="primary",
-                   role="destructive" if self.destructive else "default",
-                   on_click=self.on_confirm, theme=t).build()
+            _buttons.Button(
+                lambda action=self.on_confirm: action(None) if action else None,
+                self.confirm_label,
+                colors=_buttons.ButtonColors(t.danger, t.on_danger) if self.destructive else None,
+                theme=t,
+            )
         )
         children.append(_row(*actions, spacing=t.space_2, main_align=MainAxisAlignment.END))
         node = LayoutNode.column(
@@ -73,10 +83,10 @@ class Dialog(WidgetComponent):
         if self.glass:
             node.backdrop_blur = 20.0
             node.backdrop_refraction = True
-        return self.apply_modifier(node)
+        return node
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AlertDialog(Dialog):
     icon: str | None = "triangle-alert"
 
@@ -89,10 +99,11 @@ class ConfirmationDialog(Dialog):
 @dataclass
 class BottomSheet(WidgetComponent):
     title: str | None = None
+    _: KW_ONLY
     content: Any = None
     show_handle: bool = True
     glass: bool = True
-    width: float | None = 420
+    width = LayoutDimension(420)
 
     def build(self):
         t = self.theme
@@ -126,18 +137,19 @@ class BottomSheet(WidgetComponent):
         if self.glass:
             node.backdrop_blur = 20.0
             node.backdrop_refraction = True
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
 class SideSheet(BottomSheet):
     show_handle: bool = False
-    width: float | None = 340
+    width = LayoutDimension(340)
 
 
 @dataclass
 class Snackbar(WidgetComponent):
     message: str = ""
+    _: KW_ONLY
     action_label: str | None = None
     on_action: Callable | None = None
     icon: str | None = None
@@ -176,7 +188,7 @@ class Snackbar(WidgetComponent):
             accessibility_label=msg,
         )
         node.shadow_elevation = 3
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -187,6 +199,7 @@ class Toast(Snackbar):
 @dataclass
 class Tooltip(WidgetComponent):
     text: str = ""
+    _: KW_ONLY
     title: str | None = None
 
     def build(self):
@@ -207,7 +220,7 @@ class Tooltip(WidgetComponent):
             key=self.key,
         )
         node.shadow_elevation = 2
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -239,7 +252,7 @@ class Popover(WidgetComponent):
         if self.glass:
             node.backdrop_blur = 18.0
             node.backdrop_refraction = True
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -261,7 +274,7 @@ class Spotlight(WidgetComponent):
         ("Toggle Dark Mode", "Appearance", "settings", None),
     )
     placeholder: str = "Type a command or jump to page..."
-    width: float = 480
+    width = LayoutDimension(480)
     glass: bool = True
     on_select: Callable[[str], None] | None = None
 
@@ -314,7 +327,7 @@ class Spotlight(WidgetComponent):
         search = SearchBar(
             label=None,
             placeholder=self.placeholder,
-            width=self.width - t.space_4 * 2,
+            modifier=Modifier().width(dp(self.width - t.space_4 * 2)),
             on_change=_render_items,
             theme=t,
         ).build()
@@ -339,7 +352,7 @@ class Spotlight(WidgetComponent):
             card.backdrop_blur = 4.0
             card.backdrop_refraction = True
         card.shadow_elevation = 4
-        return self.apply_modifier(card)
+        return card
 
 
 Alert = AlertDialog
@@ -352,14 +365,13 @@ class CoachMark(WidgetComponent):
     on_dismiss: Callable | None = None
 
     def build(self):
-        from .button import Button
         from .display import _as_node
         def close(event=None):
             root.children.clear()
             if self.on_dismiss:
                 self.on_dismiss()
         root = LayoutNode.column(Text(self.title, weight="bold", theme=self.theme).build(),
-            _as_node(self.content or ""), Button("Got it", on_click=close, theme=self.theme).build(),
+            _as_node(self.content or ""), _buttons.Button(close, 'Got it', theme=self.theme),
             background=self.theme.surface, padding=Insets.all(self.theme.space_3),
             key=self.key, accessibility_role="dialog")
         return root

@@ -1,19 +1,20 @@
+from yuktara.ui import Text, Icon
 import pytest
 
 from component import Button
-from component.display import _as_node
+from components.display import _as_node
 from core.theme import NativeTheme
 
 
 def test_button_build_exposes_accessible_role_label_and_disabled_state():
     button = Button(
-        "Delete",
-        icon="sun",
-        disabled=True,
+        lambda: None,
+        content=lambda: (Icon("sun"), Text("Delete")),
+        enabled=False,
         theme=NativeTheme.light(),
     )
 
-    node = button.build()
+    node = button
 
     assert node.accessibility_role == "button"
     assert node.accessibility_label == "Delete"

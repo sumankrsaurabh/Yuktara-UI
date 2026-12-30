@@ -6,6 +6,7 @@ from math import isfinite
 from typing import Any
 
 from core.design_rules import LayoutRules
+from core.units import SpValue, require_sp, sp
 from themes import _generated_design_tokens as tokens
 from themes.colors import DARK as BRAND_DARK, LIGHT as BRAND_LIGHT, with_alpha
 from .typography import FontConfig
@@ -276,16 +277,20 @@ class NativeTheme:
                 return scheme
         return "dark" if self.is_dark else "light"
 
-    def text_font(self, size: float | None = None, *, weight: str = "normal") -> FontConfig:
+    def text_font(self, size: SpValue | None = None, *, weight: str = "normal") -> FontConfig:
         """Derive a FontConfig preserving registered font paths and fallbacks."""
-        target_size = float(size) if size is not None else self.font.size
+        target_size = self.font.size if size is None else require_sp(size, "text_font.size")
         if target_size == self.font.size and weight == self.font.weight:
             return self.font
         cache_key = (self.font, target_size, weight)
         cached = _TEXT_FONT_CACHE.get(cache_key)
         if cached is not None:
             return cached
-        derived = replace(self.font, size=target_size, weight=weight)
+        derived = FontConfig(
+            family=self.font.family, fallback_families=self.font.fallback_families,
+            size=sp(target_size), weight=weight, italic=self.font.italic,
+            font_path=self.font.font_path, font_files=self.font.font_files,
+        )
         if len(_TEXT_FONT_CACHE) < 256:
             _TEXT_FONT_CACHE[cache_key] = derived
         return derived

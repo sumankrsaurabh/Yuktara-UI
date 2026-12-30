@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 
+from core.units import Dp, Duration, Percent, TextUnit
+
 
 _isfinite = math.isfinite
 _isnan = math.isnan
@@ -12,6 +14,10 @@ _isnan = math.isnan
 
 def _number(value: float, name: str, *, allow_infinity: bool = False) -> float:
     """Validate a geometry scalar without silently accepting bool or NaN."""
+    if isinstance(value, Dp):
+        value = value.value
+    elif isinstance(value, (TextUnit, Percent, Duration)):
+        raise TypeError(f"{name} requires a layout dimension, not {type(value).__name__}")
     value_type = type(value)
     if value_type is float:
         if allow_infinity:
@@ -197,6 +203,19 @@ class Alignment(str, Enum):
     END = "end"
     STRETCH = "stretch"
     BASELINE = "baseline"
+    TOP_CENTER = "top-center"
+    TOP_END = "top-end"
+    CENTER_START = "center-start"
+    CENTER_END = "center-end"
+    BOTTOM_START = "bottom-start"
+    BOTTOM_CENTER = "bottom-center"
+
+    def axes(self) -> tuple[Alignment, Alignment]:
+        """Horizontal then vertical alignment for box positioning."""
+        if "-" not in self.value:
+            return self, self
+        vertical, horizontal = self.value.split("-")
+        return Alignment(horizontal), {"top": Alignment.START, "center": Alignment.CENTER, "bottom": Alignment.END}[vertical]
 
 
 class MainAxisAlignment(str, Enum):

@@ -1,6 +1,7 @@
 """Crisp, cached vector icon nodes with optically centered artwork."""
 from __future__ import annotations
 
+from enum import Enum
 from functools import lru_cache
 from importlib.resources import files
 
@@ -16,7 +17,92 @@ _SUPPORTED = frozenset({
 })
 
 
+class IconName(str, Enum):
+    ACTIVITY = "activity"
+    ARROW_LEFT = "arrow-left"
+    BELL = "bell"
+    CALENDAR_DAYS = "calendar-days"
+    CHECK = "check"
+    CHEVRON_DOWN = "chevron-down"
+    CLOUD = "cloud"
+    CLOUD_RAIN = "cloud-rain"
+    CLOUD_SUN = "cloud-sun"
+    CHEVRON_LEFT = "chevron-left"
+    CHEVRON_RIGHT = "chevron-right"
+    CHEVRON_UP = "chevron-up"
+    CIRCLE = "circle"
+    CIRCLE_CHECK = "circle-check"
+    CIRCLE_X = "circle-x"
+    ELLIPSIS = "ellipsis"
+    FILE_TEXT = "file-text"
+    FOLDER = "folder"
+    HOUSE = "house"
+    INFO = "info"
+    LAYOUT_GRID = "layout-grid"
+    EYE = "eye"
+    EYE_OFF = "eye-off"
+    MENU = "menu"
+    MINUS = "minus"
+    PLUS = "plus"
+    REFRESH_CW = "refresh-cw"
+    SAVE = "save"
+    SEARCH = "search"
+    SETTINGS = "settings"
+    SUN = "sun"
+    TRASH = "trash"
+    TRIANGLE_ALERT = "triangle-alert"
+    X = "x"
+    PLAY = "play"
+
+
+class _DefaultIcons:
+    Activity = IconName.ACTIVITY
+    ArrowLeft = IconName.ARROW_LEFT
+    Bell = IconName.BELL
+    CalendarDays = IconName.CALENDAR_DAYS
+    Check = IconName.CHECK
+    ChevronDown = IconName.CHEVRON_DOWN
+    ChevronLeft = IconName.CHEVRON_LEFT
+    ChevronRight = IconName.CHEVRON_RIGHT
+    ChevronUp = IconName.CHEVRON_UP
+    Circle = IconName.CIRCLE
+    CircleCheck = IconName.CIRCLE_CHECK
+    CircleX = IconName.CIRCLE_X
+    Cloud = IconName.CLOUD
+    CloudRain = IconName.CLOUD_RAIN
+    CloudSun = IconName.CLOUD_SUN
+    Ellipsis = IconName.ELLIPSIS
+    Eye = IconName.EYE
+    EyeOff = IconName.EYE_OFF
+    FileText = IconName.FILE_TEXT
+    Folder = IconName.FOLDER
+    Home = IconName.HOUSE
+    Info = IconName.INFO
+    LayoutGrid = IconName.LAYOUT_GRID
+    Menu = IconName.MENU
+    Minus = IconName.MINUS
+    More = IconName.ELLIPSIS
+    Play = IconName.PLAY
+    Plus = IconName.PLUS
+    Refresh = IconName.REFRESH_CW
+    Save = IconName.SAVE
+    Search = IconName.SEARCH
+    Settings = IconName.SETTINGS
+    Sun = IconName.SUN
+    Trash = IconName.TRASH
+    Warning = IconName.TRIANGLE_ALERT
+    Close = IconName.X
+
+
+class Icons:
+    """Typed handles for the bundled vector icon catalog."""
+
+    Default = _DefaultIcons()
+
+
 def canonical_icon_name(name: str) -> str:
+    if isinstance(name, IconName):
+        return name.value
     if not isinstance(name, str) or not name.strip():
         raise ValueError("icon name must be a non-empty string")
     canonical = name.strip().lower()
@@ -59,4 +145,11 @@ def lucide_icon_node(name: str, size: float, color: int) -> LayoutNode:
     return node
 
 
-__all__ = ["canonical_icon_name", "lucide_icon_node", "lucide_svg", "paint_lucide_icon"]
+__all__ = [
+    "IconName",
+    "Icons",
+    "canonical_icon_name",
+    "lucide_icon_node",
+    "lucide_svg",
+    "paint_lucide_icon",
+]

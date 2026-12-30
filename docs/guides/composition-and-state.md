@@ -5,21 +5,36 @@ state. A scope retains values created with `remember()` and subscribes to state
 read through `.value` during composition.
 
 ```python
-from yuktara.ui import Button, Column, Text
-from yuktara.ui.lifecycle import remember_state
-from compose.state import composable
+from yuktara.theme import dp
+from yuktara.ui import Modifier
+from yuktara.ui.compose import Arrangement, Button, Column, Text
+from yuktara.ui.lifecycle import composable, remember_state
 
 
 @composable
 def Counter():
     count = remember_state(0)
     return Column(
-        children=(
-            Text(f"Count: {count.value}"),
-            Button("Increment", on_click=lambda _event: count.update(lambda n: n + 1)),
+        Text(f"Count: {count.value}"),
+        Button(
+            lambda: count.update(lambda n: n + 1), "Increment",
+            modifier=Modifier().fillMaxWidth(),
         ),
-        spacing=12,
-    ).build()
+        verticalArrangement=Arrangement.spacedBy("12dp"),
+    )
+```
+
+The functional API also exposes the Material-style component catalog as
+composable functions. Bundled icons use typed identifiers instead of arbitrary
+asset paths; an omitted description marks an icon as decorative:
+
+```python
+from yuktara.theme import dp
+from yuktara.ui.compose import Arrangement, Icon, Icons, Row, Text
+
+with Row(horizontalArrangement=Arrangement.spacedBy("8dp")):
+    Icon(Icons.Default.Home, content_description="Home")
+    Text("Dashboard")
 ```
 
 Nested composable identity follows parent scope, Python call site, and optional
@@ -46,4 +61,5 @@ effect loop thread.
 
 Composition and tree updates run on the scope's owner/UI thread. State may be
 updated from workers; runtime scheduling returns recomposition to the UI
-thread. Multi-state snapshot transactions are not provided.
+thread. Use `snapshot_transaction()` from `yuktara.ui.lifecycle` to commit
+multiple changes together. An exception rolls back the changes.

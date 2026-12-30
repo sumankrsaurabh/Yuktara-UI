@@ -1,10 +1,12 @@
 """Typography and small visual primitives in the Yuktara Clarity system."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._component_base import LayoutDimension
+from dataclasses import KW_ONLY, dataclass
 from math import isfinite
 from typing import Any
 
+from core.units import DpValue, SpValue, dp, require_dp, require_sp, sp
 from layout import Alignment, Insets, LayoutNode, Size
 from rendering.design_math import tracking_em
 from ._base import WidgetComponent, _text_node
@@ -77,10 +79,11 @@ _HEADING_ROLES = frozenset({
 @dataclass
 class Text(WidgetComponent):
     text: str
-    role: str = "body"
+    _: KW_ONLY
+    role: str | None = None
     color: int | None = None
-    size: float | None = None
-    weight: str = "normal"
+    size: SpValue | None = None
+    weight: str | None = None
     align: str = "start"
     wrap: bool = True
     letter_spacing: float | None = None
@@ -94,18 +97,20 @@ class Text(WidgetComponent):
         super().__post_init__()
         if not isinstance(self.text, str):
             raise TypeError("Text content must be a string")
-        if not isinstance(self.role, str) or not self.role.strip():
-            raise ValueError("Text role must be a non-empty string")
+        if self.role is not None and (
+            not isinstance(self.role, str) or not self.role.strip()
+        ):
+            raise ValueError("Text role must be a non-empty string or None")
         if self.align not in {"start", "center", "end"}:
             raise ValueError("align must be start, center or end")
-        if self.weight not in {"normal", "medium", "semibold", "bold"}:
-            raise ValueError("weight must be normal, medium, semibold or bold")
+        if self.weight is not None and self.weight not in {
+            "normal", "medium", "semibold", "bold",
+        }:
+            raise ValueError("weight must be normal, medium, semibold, bold, or None")
         if not isinstance(self.wrap, bool):
             raise TypeError("wrap must be a bool")
-        if self.size is not None and (
-            isinstance(self.size, bool) or not isfinite(float(self.size)) or self.size <= 0
-        ):
-            raise ValueError("size must be finite and positive")
+        if self.size is not None:
+            require_sp(self.size, "Text.size")
         if self.letter_spacing is not None and (isinstance(self.letter_spacing, bool) or not isfinite(float(self.letter_spacing))):
             raise ValueError("letter_spacing must be finite")
         if self.line_height is not None and (
@@ -124,9 +129,14 @@ class Text(WidgetComponent):
 
     def build(self):
         t = self.theme
-        role = self.role
+        role = self.role or "body"
+        weight = self.weight or "normal"
         size_attr = _TEXT_ROLE_ATTRS.get(role)
-        size = self.size or (getattr(t, size_attr) if size_attr is not None else t.type_body_medium)
+        size = (
+            require_sp(self.size, "Text.size")
+            if self.size is not None
+            else (getattr(t, size_attr) if size_attr is not None else t.type_body_medium)
+        )
         lh_attr = _TEXT_LINE_HEIGHT_ATTRS.get(role)
         default_lh = getattr(t, lh_attr) if lh_attr is not None else round(size * 1.45)
         line_height = max(size, self.line_height or default_lh)
@@ -139,8 +149,8 @@ class Text(WidgetComponent):
             self.text,
             color=t.foreground if self.color is None else self.color,
             size=size,
-            weight=self.weight,
-            font=t.text_font(size, weight=self.weight) if hasattr(t, "text_font") else t.font,
+            weight=weight,
+            font=t.text_font(sp(size), weight=weight) if hasattr(t, "text_font") else t.font,
             align=self.align,
             vertical_align="center",
             letter_spacing=spacing,
@@ -155,7 +165,7 @@ class Text(WidgetComponent):
         node.text_max_lines = 1 if self.truncate else self.max_lines
         if self.truncate:
             node.text_clip = True
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -212,16 +222,20 @@ class OverlineText(Text):
 @dataclass
 class Icon(WidgetComponent):
     name: str
-    size: float = 22
+    _: KW_ONLY
+    size: DpValue = dp(22)
     color: int | None = None
     label: str | None = None
 
     def build(self):
         canonical = canonical_icon_name(self.name)
+        size = require_dp(self.size, "Icon.size")
+        if size <= 0:
+            raise ValueError("Icon.size must be positive")
         node = LayoutNode.box(
-            width=self.size,
-            height=self.size,
-            intrinsic_size=Size(self.size, self.size),
+            width=size,
+            height=size,
+            intrinsic_size=Size(size, size),
             key=self.key,
             accessibility_role="image" if self.label else None,
             accessibility_label=self.label,
@@ -229,7 +243,7 @@ class Icon(WidgetComponent):
         )
         node.text_color = self.theme.foreground if self.color is None else self.color
         node.paint_callback = lambda renderer, target: paint_lucide_icon(
-            renderer, canonical, target.bounds, target.text_color, self.size
+            renderer, canonical, target.bounds, target.text_color, size
         )
         return node
 
@@ -237,6 +251,7 @@ class Icon(WidgetComponent):
 @dataclass
 class Divider(WidgetComponent):
     orientation: str = "horizontal"
+    _: KW_ONLY
     inset: float = 0
     color: int | None = None
     vertical: bool = False
@@ -268,22 +283,13 @@ class Divider(WidgetComponent):
 @dataclass
 class Box(WidgetComponent):
     child: Any = None
-    width: float | str | None = None
-    height: float | str | None = None
-    padding: Insets = Insets()
-    background: int | None = None
-    radius: float | None = None
+    _: KW_ONLY
     align: Alignment = Alignment.CENTER
 
     def build(self):
         child = _as_node(self.child)
         return LayoutNode.box(
             child,
-            width=self.width,
-            height=self.height,
-            padding=self.padding,
-            background=self.background,
-            radius=self.theme.radius_medium if self.radius is None else self.radius,
             align=self.align,
             key=self.key,
         )
@@ -354,8 +360,8 @@ class Avatar(WidgetComponent):
                 accessibility_role="image",
                 accessibility_label=f"{self.name or 'Avatar'} ({self.status})",
             )
-            return self.apply_modifier(wrapper)
-        return self.apply_modifier(node)
+            return wrapper
+        return node
 
 
 @dataclass
@@ -396,7 +402,7 @@ class AvatarGroup(WidgetComponent):
             item.top = 0.0
             positioned.append(item)
         total_w = self.size + max(0, len(items) - 1) * step if items else self.size
-        return self.apply_modifier(
+        return (
             LayoutNode.stack(*positioned, width=total_w, height=self.size, key=self.key,
                              accessibility_role="group", accessibility_label="Avatars")
         )
@@ -405,8 +411,9 @@ class AvatarGroup(WidgetComponent):
 @dataclass
 class Image(WidgetComponent):
     source: Any = None
-    width: float = 120
-    height: float = 80
+    width = LayoutDimension(120)
+    height = LayoutDimension(80)
+    _: KW_ONLY
     alt: str = ""
     radius: float | None = None
     fit: str = "contain"
@@ -449,7 +456,7 @@ class Image(WidgetComponent):
             node.paint_callback = lambda renderer, target: paint_lucide_icon(
                 renderer, "layout-grid", target.bounds, t.muted, min(28.0, min(target.bounds.width, target.bounds.height) * 0.35)
             )
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass

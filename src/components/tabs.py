@@ -1,7 +1,7 @@
 """Tabs with a clear selected indicator and shared baseline typography."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Callable, Sequence
 
 from layout import Alignment, Insets, LayoutNode
@@ -20,6 +20,7 @@ class TabItem:
 @dataclass
 class Tabs(WidgetComponent):
     items: Sequence[str | TabItem] = ()
+    _: KW_ONLY
     selected: int = 0
     on_change: Callable[[int], None] | None = None
     scrollable: bool = False
@@ -99,10 +100,12 @@ class Tabs(WidgetComponent):
                 target.bounds.right, target.bounds.bottom - 0.5,
                 t.outline_variant, stroke_width=1,
             )
-        return self.apply_modifier(root)
+        return root
 
     def _select(self, index):
         if not 0 <= index < len(self.items):
+            return
+        if self._request_change(index):
             return
         self.selected = index
         t = self.theme

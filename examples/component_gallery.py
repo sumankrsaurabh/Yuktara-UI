@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from yuktara.ui import Arrangement
+from yuktara.theme import dp
 from pathlib import Path
 import sys
 
@@ -19,7 +21,7 @@ from pathlib import Path
 import sys
 from tempfile import NamedTemporaryFile
 
-import component as public_ui
+from yuktara.ui import compose as public_ui
 import components as ui
 from components import _studio as studio
 from compose.dsl import UI
@@ -50,7 +52,7 @@ def _text(
         text,
         role=role,
         color=theme.foreground if color is None else color,
-        weight=weight,
+        font_weight=weight,
         wrap=False,
         theme=theme,
     )
@@ -361,17 +363,17 @@ def _panel(
         _text(title, role="label", color=theme.muted, weight="semibold", theme=theme),
         UI.Row(
             *children,
-            spacing=12,
-            flex_wrap=True,
-            wrap_spacing=12,
+            horizontalArrangement=Arrangement.spacedBy("12dp"),
+            flexWrap=True,
+            wrapSpacing=dp(12),
         ),
-        spacing=12,
+        verticalArrangement=Arrangement.spacedBy("12dp"),
     )
     node = (
         Modifier()
-        .padding(18)
-        .background(theme.surface, radius=theme.radius_large)
-        .border(1, theme.outline_variant, radius=theme.radius_large)
+        .padding(dp(18))
+        .background(theme.surface, radius=dp(theme.radius_large))
+        .border(dp(1), theme.outline_variant, radius=dp(theme.radius_large))
         .apply(node, theme)
     )
     node.shadow_elevation = 1
@@ -675,19 +677,21 @@ class ComponentGallery:
 
     def _pin_button(self, name):
         pinned = name in self.workspace.value.pins
-        return ui.Button(
-            "Unpin" if pinned else "Pin",
-            variant="secondary" if pinned else "outline",
-            size="small",
-            on_click=lambda _: self.toggle_pin(name),
+        return (public_ui.FilledTonalButton if pinned else public_ui.OutlinedButton)(
+            lambda: self.toggle_pin(name),
+            'Unpin' if pinned else 'Pin',
+            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
             theme=self.theme,
-        ).build()
+        )
 
     def _review_button(self, name):
         label = "Edit review" if name in self.workspace.value.reviews else "Review"
-        return ui.Button(
-            label, size="small", on_click=lambda _: self.review(name), theme=self.theme
-        ).build()
+        return public_ui.Button(
+            lambda: self.review(name),
+            label,
+            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+            theme=self.theme,
+        )
 
     def _actions(self, name):
         return LayoutNode.row(
@@ -707,7 +711,7 @@ class ComponentGallery:
         return ui.SearchBar(
             value=value,
             label=None,
-            width=224,
+            modifier=Modifier().width(dp(224)),
             placeholder="Name or property",
             on_change=self._filter,
             theme=theme,
@@ -799,12 +803,11 @@ class ComponentGallery:
                         theme=self.theme,
                     ),
                     _text(f"Renderer  {RENDERER_NAME}", theme=self.theme),
-                    ui.Button(
-                        "Done",
-                        icon="check",
-                        on_click=lambda _e=None: close(),
+                    public_ui.Button(
+                        lambda: close(),
+                        content=lambda: (public_ui.Icon('check', size=dp(18)), public_ui.Text('Done')),
                         theme=self.theme,
-                    ).build(),
+                    ),
                     spacing=12,
                 ),
                 theme=self.theme,
@@ -893,29 +896,23 @@ class ComponentGallery:
 
     def _next_button(self):
         pending = self._next_pending()
-        return ui.Button(
-            "Next pending" if pending else "No other pending",
-            disabled=pending is None,
-            on_click=lambda _: self.review(pending),
+        return public_ui.Button(
+            lambda: self.review(pending),
+            'Next pending' if pending else 'No other pending',
+            enabled=pending is not None,
             theme=self.theme,
-        ).build()
+        )
 
     def _export_button(self):
-        return ui.Button(
-            "Export JSON",
-            variant="outline",
-            on_click=lambda _: self.export(),
-            theme=self.theme,
-        ).build()
+        return public_ui.OutlinedButton(lambda: self.export(), 'Export JSON', theme=self.theme)
 
     def _delete_button(self):
-        return ui.Button(
-            "Delete review",
-            disabled=self.selected.value not in self.workspace.value.reviews,
-            variant="outline",
-            on_click=lambda _: self.open_alert(),
+        return public_ui.OutlinedButton(
+            lambda: self.open_alert(),
+            'Delete review',
+            enabled=not (self.selected.value not in self.workspace.value.reviews),
             theme=self.theme,
-        ).build()
+        )
 
     def _cards(self, title, names, empty):
         t = self.theme
@@ -924,8 +921,12 @@ class ComponentGallery:
         return _inventory_panel(title, names, theme=t, actions=self._actions)
 
     def _button(self, label, action, *, active=False):
-        return ui.Button(label, size="small", variant="primary" if active else "outline",
-                         theme=self.theme, on_click=lambda e=None: action()).build()
+        return (public_ui.Button if active else public_ui.OutlinedButton)(
+            lambda: action(),
+            label,
+            content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+            theme=self.theme,
+        )
 
     def _links(self, names):
         return LayoutNode.row(*(self._button(n, lambda n=n: self.show(n)) for n in names),
@@ -948,7 +949,7 @@ class ComponentGallery:
             return studio.search(loc.query)
         if loc.page == "All Components":
             return CATEGORIES[loc.family][1]
-        featured = ("Button", "Switch", "Slider", "TextField", "Checkbox", "SegmentedControl",
+        featured = ("Button", "Switch", "Slider", "TextField", "Checkbox", "SegmentedButton",
                     "Dropdown", "Stepper", "Tabs", "Badge", "AvatarGroup", "BarChart")
         return [*featured, *sorted(studio.WIDGETS.difference(featured))]
 
@@ -1060,7 +1061,7 @@ class ComponentGallery:
                                      border_width=1, border_color=t.outline_variant, radius=t.radius_large)
         def copy(label, get):
             return self._button(label, lambda: self._copy(get()))
-        imports = f"from components import {name}"
+        imports = f"from {'yuktara.ui' if name in public_ui.WIDGETS else 'components'} import {name}"
         docs = [ui.Text(f"{k}  ·  {studio.parameter_help(k, p)}", theme=t, role="body-small").build()
                 for k,p in meta.properties]
         content = [
@@ -1090,10 +1091,10 @@ class ComponentGallery:
                 node = ui.Switch(key, checked=value, on_change=update, theme=t).build()
             elif choices:
                 node = ui.Dropdown(options=choices, value=str(value), label=key,
-                                   on_change=update, width=220, theme=t).build()
+                                   on_change=update, modifier=Modifier().width(dp(220)), theme=t).build()
             else:
                 text = studio.display_value(key, value)
-                node = ui.TextField(label=key, value=text, on_change=update, width=220, theme=t).build()
+                node = ui.TextField(label=key, value=text, on_change=update, modifier=Modifier().width(dp(220)), theme=t).build()
             editors.append(node)
         return editors or [ui.Text("No editable scalar properties.", theme=t, role="caption").build()]
 
@@ -1106,28 +1107,17 @@ class ComponentGallery:
             platform.append(
                 _panel(
                     "Device controls",
-                    ui.Button(
-                        "Copy import",
-                        on_click=lambda _: self.services.copy_text(
-                            f"from {'component' if name in public_ui.__all__ else 'components'} import {name}",
-                            self._completed("Import copied"),
-                        ),
+                    public_ui.Button(
+                        lambda: self.services.copy_text(f"from {('component' if name in public_ui.__all__ else 'components')} import {name}", self._completed('Import copied')),
+                        'Copy import',
                         theme=t,
-                    ).build(),
-                    ui.Button(
-                        "Toggle fullscreen",
-                        variant="secondary",
-                        on_click=lambda _: self.services.toggle_fullscreen(
-                            self._completed("Fullscreen change requested")
-                        ),
+                    ),
+                    public_ui.FilledTonalButton(
+                        lambda: self.services.toggle_fullscreen(self._completed('Fullscreen change requested')),
+                        'Toggle fullscreen',
                         theme=t,
-                    ).build(),
-                    ui.Button(
-                        "Use system theme",
-                        variant="outline",
-                        on_click=lambda _: self._apply_system_theme(),
-                        theme=t,
-                    ).build(),
+                    ),
+                    public_ui.OutlinedButton(lambda: self._apply_system_theme(), 'Use system theme', theme=t),
                     theme=t,
                 )
             )
@@ -1143,18 +1133,8 @@ class ComponentGallery:
             _panel(
                 "Workspace",
                 self._export_button(),
-                ui.Button(
-                    "Theme details",
-                    variant="secondary",
-                    on_click=lambda _: self.open_sheet(),
-                    theme=t,
-                ).build(),
-                ui.Button(
-                    "Activity log",
-                    variant="outline",
-                    on_click=lambda _: self.navigate("Overlays & Dialogs"),
-                    theme=t,
-                ).build(),
+                public_ui.FilledTonalButton(lambda: self.open_sheet(), 'Theme details', theme=t),
+                public_ui.OutlinedButton(lambda: self.navigate('Overlays & Dialogs'), 'Activity log', theme=t),
                 theme=t,
             ),
             *platform,
@@ -1204,15 +1184,12 @@ class ComponentGallery:
         def picker(label, key, options):
             def option(mode):
                 selected = getattr(settings, key) == mode
-                return ui.Button(
-                    mode.value.replace("_", " ").title(),
-                    size="small",
-                    variant="primary" if selected else "outline",
-                    on_click=lambda _: self.preview_appearance(
-                        replace(settings, **{key: mode})
-                    ),
+                return (public_ui.Button if selected else public_ui.OutlinedButton)(
+                    lambda: self.preview_appearance(replace(settings, **{key: mode})),
+                    mode.value.replace('_', ' ').title(),
+                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
                     theme=t,
-                ).build()
+                )
 
             return LayoutNode.row(
                 _text(label, role="label", theme=t),
@@ -1224,40 +1201,34 @@ class ComponentGallery:
             )
 
         controls = [
-            ui.Button(
-                "Save appearance",
-                size="small",
-                on_click=lambda _: self.save_appearance(),
+            public_ui.Button(
+                lambda: self.save_appearance(),
+                'Save appearance',
+                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
                 theme=t,
-            ).build(),
-            ui.Button(
-                "Revert",
-                size="small",
-                variant="outline",
-                disabled=settings == saved
-                and self.appearance_base == self.workspace.value.appearance,
-                on_click=lambda _: self.revert_appearance(),
+            ),
+            public_ui.OutlinedButton(
+                lambda: self.revert_appearance(),
+                'Revert',
+                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                enabled=not (settings == saved and self.appearance_base == self.workspace.value.appearance),
                 theme=t,
-            ).build(),
-            ui.Button(
-                "Reset defaults",
-                size="small",
-                variant="outline",
-                on_click=lambda _: self.preview_appearance(Appearance()),
+            ),
+            public_ui.OutlinedButton(
+                lambda: self.preview_appearance(Appearance()),
+                'Reset defaults',
+                content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
                 theme=t,
-            ).build(),
+            ),
         ]
         if self.services is not None:
             controls.append(
-                ui.Button(
-                    "Copy code",
-                    variant="secondary",
-                    size="small",
-                    on_click=lambda _: self.services.copy_text(
-                        settings.snippet(), self._completed("Window setup copied")
-                    ),
+                public_ui.FilledTonalButton(
+                    lambda: self.services.copy_text(settings.snippet(), self._completed('Window setup copied')),
+                    'Copy code',
+                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
                     theme=t,
-                ).build()
+                )
             )
         return _panel(
             f"Window appearance   /   {active}",
@@ -1277,12 +1248,12 @@ class ComponentGallery:
         names = self._queue()
         filters = _panel(
             "Review queue",
-            ui.SegmentedControl(
-                ("All", "Pending", *VERDICTS),
-                value=self.filter_by.value,
-                on_change=lambda value: setattr(self.filter_by, "value", value),
+            public_ui.SegmentedButton(
+                self.filter_by.value,
+                lambda value: setattr(self.filter_by, 'value', value),
+                options=('All', 'Pending', *VERDICTS),
                 theme=t,
-            ).build(),
+            ),
             ui.Switch(
                 "Pinned only",
                 checked=self.pinned_only.value,
@@ -1308,7 +1279,7 @@ class ComponentGallery:
         grid = ui.DataGrid(
             headers=("Component", "Family", "Review"),
             rows=[(n, FAMILY[n], self._status(n)) for n in names],
-            width=660,
+            modifier=Modifier().width(dp(660)),
             body_height=44 * self.visible_rows.value,
             striped=True,
             sort_column=self.queue_sort[0],
@@ -1339,7 +1310,7 @@ class ComponentGallery:
         name = self.selected.value
         draft = self.form_values
         saved = self.workspace.value.reviews.get(name)
-        kind = getattr(ui, name)
+        kind = studio.target_for(name)
         summary = (
             f"Saved as {saved.verdict} by {saved.reviewer}"
             if saved
@@ -1350,17 +1321,12 @@ class ComponentGallery:
             conflicts.append(
                 _panel(
                     "Review changed in another session. Your draft is still below.",
-                    ui.Button(
-                        "Load saved version",
-                        variant="outline",
-                        on_click=lambda _: self.resolve_review(name, keep=False),
+                    public_ui.OutlinedButton(
+                        lambda: self.resolve_review(name, keep=False),
+                        'Load saved version',
                         theme=t,
-                    ).build(),
-                    ui.Button(
-                        "Keep my draft",
-                        on_click=lambda _: self.resolve_review(name, keep=True),
-                        theme=t,
-                    ).build(),
+                    ),
+                    public_ui.Button(lambda: self.resolve_review(name, keep=True), 'Keep my draft', theme=t),
                     theme=t,
                 )
             )
@@ -1372,18 +1338,18 @@ class ComponentGallery:
                     label="Full name",
                     placeholder="Your name",
                     required=True,
-                    width=320,
+                    modifier=Modifier().width(dp(320)),
                     value=draft.get("Full name", ""),
                     max_length=64,
                     on_change=lambda v: draft.update({"Full name": v}),
                     theme=t,
                 ).build(),
-                ui.SegmentedControl(
-                    VERDICTS,
-                    value=draft.get("Verdict", VERDICTS[0]),
-                    on_change=lambda v: draft.update(Verdict=v),
+                public_ui.SegmentedButton(
+                    draft.get('Verdict', VERDICTS[0]),
+                    lambda v: draft.update(Verdict=v),
+                    options=VERDICTS,
                     theme=t,
-                ).build(),
+                ),
                 theme=t,
             ),
             _panel(
@@ -1392,7 +1358,7 @@ class ComponentGallery:
                     label="Notes",
                     placeholder="What did you observe?",
                     rows=3,
-                    width=460,
+                    modifier=Modifier().width(dp(460)),
                     value=draft.get("Notes", ""),
                     on_change=lambda v: draft.update(Notes=v),
                     theme=t,
@@ -1401,9 +1367,7 @@ class ComponentGallery:
             ),
             _panel(
                 summary,
-                ui.Button(
-                    "Save review", on_click=lambda _: self.save_review(), theme=t
-                ).build(),
+                public_ui.Button(lambda: self.save_review(), 'Save review', theme=t),
                 self._pin_button(name),
                 self._delete_button(),
                 self._next_button(),
@@ -1431,11 +1395,7 @@ class ComponentGallery:
             ),
             _panel(
                 "Find more",
-                ui.Button(
-                    "All components",
-                    on_click=lambda _: self.navigate("All Components"),
-                    theme=self.theme,
-                ).build(),
+                public_ui.Button(lambda: self.navigate('All Components'), 'All components', theme=self.theme),
                 self._next_button(),
                 theme=self.theme,
             ),
@@ -1461,8 +1421,7 @@ class ComponentGallery:
                 ui.BarChart(
                     "Components per family",
                     data=[row[1] for row in rows],
-                    width=440,
-                    height=140,
+                    modifier=Modifier().size(dp(440), dp(140)),
                     theme=t,
                 ).build(),
                 self._export_button(),
@@ -1473,7 +1432,7 @@ class ComponentGallery:
                 ui.DataGrid(
                     headers=("Family", "Total", "Ready", "Needs work", "Pending"),
                     rows=rows,
-                    width=660,
+                    modifier=Modifier().width(dp(660)),
                     column_widths=(240, 90, 90, 130, 110),
                     striped=True,
                     on_select=self._select_family,
@@ -1502,12 +1461,7 @@ class ComponentGallery:
                 f"Workspace   /   {self.selected.value}",
                 self._delete_button(),
                 self._export_button(),
-                ui.Button(
-                    "Theme details",
-                    variant="secondary",
-                    on_click=lambda _: self.open_sheet(),
-                    theme=t,
-                ).build(),
+                public_ui.FilledTonalButton(lambda: self.open_sheet(), 'Theme details', theme=t),
                 theme=t,
             ),
             _panel("Recent activity   /   Last 100 changes", log, theme=t),
@@ -1540,13 +1494,12 @@ class ComponentGallery:
             def family_button(index, title):
                 selected = index == loc.family
                 label = title.split("·", 1)[-1].strip()
-                return ui.Button(
+                return (public_ui.Button if selected else public_ui.FilledTonalButton)(
+                    lambda: self._select_family(index),
                     label,
-                    size="small",
-                    variant="primary" if selected else "secondary",
-                    on_click=lambda _: self._select_family(index),
+                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
                     theme=t,
-                ).build()
+                )
 
             panels.append(
                 _panel(
@@ -1637,20 +1590,18 @@ class ComponentGallery:
             "Component Studio",
             leading=_company_brand(t),
             actions=(
-                ui.Button(
-                    "Commands · Ctrl+K",
-                    variant="glass",
-                    size="small",
-                    icon="search",
-                    on_click=lambda _: self.open_spotlight(),
+                public_ui.Button(
+                    lambda: self.open_spotlight(),
+                    content=lambda: (public_ui.Icon('search', size=dp(18)), public_ui.Text('Commands · Ctrl+K')),
+                    content_padding=public_ui.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
                     theme=t,
-                ).build(),
-                ui.SegmentedControl(
-                    ("Light", "Dark"),
-                    value="Dark" if t.is_dark else "Light",
-                    on_change=lambda value: self.switch_theme(value.lower()),
+                ),
+                public_ui.SegmentedButton(
+                    'Dark' if t.is_dark else 'Light',
+                    lambda value: self.switch_theme(value.lower()),
+                    options=('Light', 'Dark'),
                     theme=t,
-                ).build(),
+                ),
                 ui.Badge(
                     f"{len(_API_COMPONENT_NAMES)} exports", variant="primary", theme=t
                 ),
@@ -1730,10 +1681,12 @@ class ComponentGallery:
             side = LayoutNode.scroll(inspector, width=268, scroll_axis="vertical",
                                      accessibility_label="Inspector")
             wide.append(side)
-            tabs = ui.SegmentedControl(("Preview", "Properties"),
-                value="Properties" if self.inspecting.value else "Preview",
-                on_change=lambda value: setattr(self.inspecting, "value", value == "Properties"),
-                theme=self.theme).build()
+            tabs = public_ui.SegmentedButton(
+                'Properties' if self.inspecting.value else 'Preview',
+                lambda value: setattr(self.inspecting, 'value', value == 'Properties'),
+                options=('Preview', 'Properties'),
+                theme=self.theme,
+            )
             compact = LayoutNode.column(tabs, LayoutNode.scroll(inspector, scroll_axis="vertical", weight=1)
                 if self.inspecting.value else viewport, weight=1)
         desktop = LayoutNode.row(*wide, weight=1, cross_align=Alignment.STRETCH)

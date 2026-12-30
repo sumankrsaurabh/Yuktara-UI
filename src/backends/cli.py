@@ -100,7 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
         command = commands.add_parser(action, help=f"{action} an application")
         command.add_argument("target", choices=("web", "android", "ios") if action == "build"
                              else ("web", "windows", "macos", "linux"))
-        command.add_argument("entry", help="Python entry file calling run_app or Activity.run")
+        command.add_argument("entry", help="Python app entry (.py), including Yuktara dp and sp literals")
         command.add_argument("--output", default="build/yuktara")
         command.add_argument("--tools", default="build/web-tools")
         if action == "build":

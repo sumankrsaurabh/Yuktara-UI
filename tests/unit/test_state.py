@@ -1,3 +1,4 @@
+from yuktara.ui import Arrangement
 import asyncio
 from threading import Event, Thread, get_ident
 
@@ -11,6 +12,7 @@ from compose.state import (
     mutable_state_of,
     remember,
 )
+from components import Text as TextComponent
 from layout import LayoutNode
 
 
@@ -54,8 +56,8 @@ def test_composable_can_emit_ui_dsl_content_without_returning_it():
     def content():
         UI.Column(
             UI.Text(str(state.value)),
-            UI.Button("Increment"),
-            spacing=4,
+            UI.Button(lambda: None, "Increment"),
+            verticalArrangement=Arrangement.spacedBy("4dp"),
         )
 
     root = content()
@@ -76,7 +78,7 @@ def test_composable_collects_sibling_and_nested_composable_content():
     def content():
         UI.Text("Home")
         details()
-        UI.Button("Back")
+        UI.Button(lambda: None, "Back")
 
     root = content()
     assert [child.text for child in root.children] == ["Home", "Details", "Back"]

@@ -1,6 +1,7 @@
 """Data-visualization components with vector rendering and surface framing."""
 from __future__ import annotations
 
+from ._component_base import LayoutDimension
 from dataclasses import dataclass
 from math import cos, isfinite, pi, sin
 from typing import Sequence
@@ -37,15 +38,15 @@ def _chart_card(component: WidgetComponent, title: str, canvas: LayoutNode) -> L
         accessibility_label=title,
     )
     node.shadow_elevation = 1
-    return component.apply_modifier(node)
+    return node
 
 
 @dataclass
 class BarChart(WidgetComponent):
     title: str = "Bar chart"
     data: Sequence[float] = (28, 54, 42, 78, 62, 92)
-    width: float = 240
-    height: float = 110
+    width = LayoutDimension(240)
+    height = LayoutDimension(110)
 
     def build(self):
         t = self.theme
@@ -76,8 +77,8 @@ class BarChart(WidgetComponent):
 class LineChart(WidgetComponent):
     title: str = "Line chart"
     data: Sequence[float] = (24, 48, 35, 76, 58, 88)
-    width: float = 240
-    height: float = 110
+    width = LayoutDimension(240)
+    height = LayoutDimension(110)
     filled: bool = False
 
     def build(self):
@@ -116,8 +117,8 @@ class AreaChart(LineChart):
 @dataclass
 class Sparkline(WidgetComponent):
     data: Sequence[float] = (18, 32, 26, 48, 40, 64)
-    width: float = 120
-    height: float = 36
+    width = LayoutDimension(120)
+    height = LayoutDimension(36)
     color: int | None = None
     title: str | None = None
 
@@ -143,7 +144,7 @@ class Sparkline(WidgetComponent):
                 r.draw_line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], stroke, stroke_width=2.0)
 
         node.paint_callback = paint
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -211,8 +212,8 @@ class CandlestickChart(WidgetComponent):
         (42, 54, 38, 50), (50, 58, 46, 48), (48, 62, 45, 60),
         (60, 68, 55, 57), (57, 72, 54, 70),
     )
-    width: float = 240
-    height: float = 110
+    width = LayoutDimension(240)
+    height = LayoutDimension(110)
 
     def build(self):
         t = self.theme
@@ -436,7 +437,7 @@ class ChartLegend(CatalogComponent):
         else:
             root = _row(*nodes, spacing=self.theme.space_3, key=self.key,
                         accessibility_role="list")
-        return self.apply_modifier(root)
+        return root
 
 
 class ChartTooltip(CatalogComponent):
@@ -464,7 +465,7 @@ class ChartTooltip(CatalogComponent):
             accessibility_role="tooltip", accessibility_label=title,
             accessibility_value=None if value is None else str(value),
         )
-        return self.apply_modifier(root)
+        return root
 
 
 class Axis(CatalogComponent):
@@ -506,9 +507,9 @@ class Axis(CatalogComponent):
                            color=t.muted, theme=t).build(),
                       Text(str(end if end is not None else ""), role="label-small",
                            color=t.muted, theme=t).build()]
-            return self.apply_modifier(_row(*labels, node, spacing=t.space_1,
+            return (_row(*labels, node, spacing=t.space_1,
                                             key=self.key, accessibility_role="group"))
-        return self.apply_modifier(node)
+        return node
 
 
 class GridLines(CatalogComponent):
@@ -542,7 +543,7 @@ class GridLines(CatalogComponent):
         node.paint_callback = paint
         node.accessibility_role = "img"
         node.accessibility_label = f"Chart grid, {count} divisions"
-        return self.apply_modifier(node)
+        return node
 
 
 class Crosshair(CatalogComponent):
@@ -572,7 +573,7 @@ class Crosshair(CatalogComponent):
 
         node.paint_callback = paint
         node.accessibility_value = f"x={x:g}, y={y:g}"
-        return self.apply_modifier(node)
+        return node
 
 __all__ = [
     "AreaChart", "Axis", "BarChart", "BubbleChart", "CandlestickChart",

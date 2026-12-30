@@ -1,7 +1,11 @@
 """Image, avatar, and media presentation components."""
 from __future__ import annotations
+from core.units import dp
+from . import button as _buttons
+from ._component_base import LayoutDimension
+from compose.modifier import Modifier
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Any, Callable, Sequence
 
 from core.design_rules import inner_radius
@@ -21,8 +25,7 @@ class Thumbnail(WidgetComponent):
     def build(self):
         return Image(
             source=self.source,
-            width=self.size,
-            height=self.size,
+            modifier=Modifier().size(dp(self.size), dp(self.size)),
             alt=self.title or self.alt,
             radius=self.theme.radius_medium,
             border=True,
@@ -34,16 +37,15 @@ class Thumbnail(WidgetComponent):
 @dataclass
 class CoverImage(WidgetComponent):
     source: Any = None
-    width: float = 280
-    height: float = 132
+    width = LayoutDimension(280)
+    height = LayoutDimension(132)
     alt: str = "Cover"
     title: str | None = None
 
     def build(self):
         return Image(
             source=self.source,
-            width=self.width,
-            height=self.height,
+            modifier=Modifier().size(dp(self.width), dp(self.height)),
             alt=self.title or self.alt,
             radius=self.theme.radius_large,
             elevation=1,
@@ -56,8 +58,8 @@ class CoverImage(WidgetComponent):
 class ImageViewer(WidgetComponent):
     source: Any = None
     title: str | None = "Preview"
-    width: float = 260
-    height: float = 150
+    width = LayoutDimension(260)
+    height = LayoutDimension(150)
 
     def build(self):
         t = self.theme
@@ -66,8 +68,7 @@ class ImageViewer(WidgetComponent):
         img_r = inner_radius(outer_r, pad, minimum=t.radius_xs if hasattr(t, "radius_xs") else 4.0)
         img = Image(
             source=self.source,
-            width=self.width,
-            height=self.height,
+            modifier=Modifier().size(dp(self.width), dp(self.height)),
             alt=self.title or "Image",
             radius=img_r,
             theme=t,
@@ -82,7 +83,7 @@ class ImageViewer(WidgetComponent):
             accessibility_label=self.title or "Image viewer",
         )
         node.shadow_elevation = 1
-        return self.apply_modifier(node)
+        return node
 
 
 @dataclass
@@ -98,7 +99,6 @@ class AudioPlayer(WidgetComponent):
 
     def build(self):
         t = self.theme
-        from .button import IconButton
         from .selection import Slider
 
         def _fmt(sec: float) -> str:
@@ -108,26 +108,24 @@ class AudioPlayer(WidgetComponent):
         cur_sec = (self.progress / 100.0) * self.duration_seconds
         time_lbl = Text(f"{_fmt(cur_sec)} / {_fmt(self.duration_seconds)}", role="caption", color=t.muted, wrap=False, theme=t).build()
         art_r = inner_radius(t.radius_large, t.space_3, minimum=t.radius_small)
-        cover = Image(width=48, height=48, alt=self.title, radius=art_r, theme=t).build()
+        cover = Image(modifier=Modifier().size(dp(48), dp(48)), alt=self.title, radius=art_r, theme=t).build()
 
-        play_btn = IconButton(
-            "circle" if self.playing else "activity",
-            "Pause" if self.playing else "Play",
-            variant="filled",
-            size="small",
-            shape="circular",
+        btn_node = _buttons.IconButton(
+            lambda: _toggle(),
+            'circle' if self.playing else 'activity',
+            content_description='Pause' if self.playing else 'Play',
+            colors=_buttons.IconButtonColors(t.primary, t.on_primary),
             theme=t,
         )
-        btn_node = play_btn.build()
 
         def _toggle(_e=None):
             self.playing = not self.playing
-            play_btn.icon = "circle" if self.playing else "activity"
+            from ._lucide import lucide_icon_node
+            icon = "circle" if self.playing else "activity"
+            btn_node.paint_callback = lucide_icon_node(icon, 24, t.on_primary).paint_callback
             btn_node.accessibility_label = "Pause" if self.playing else "Play"
             if self.on_toggle:
                 self.on_toggle(self.playing)
-
-        btn_node.on_click = _toggle
 
         def _seek(val: float):
             self.progress = val
@@ -136,7 +134,7 @@ class AudioPlayer(WidgetComponent):
             if self.on_seek:
                 self.on_seek(val)
 
-        scrubber = Slider(value=self.progress, minimum=0, maximum=100, width=220, on_change=_seek, theme=t).build()
+        scrubber = Slider(value=self.progress, minimum=0, maximum=100, modifier=Modifier().width(dp(220)), on_change=_seek, theme=t).build()
         top = _row(
             cover,
             LayoutNode.column(
@@ -166,7 +164,7 @@ class AudioPlayer(WidgetComponent):
             card.backdrop_blur = 18.0
             card.backdrop_refraction = True
         card.shadow_elevation = 2
-        return self.apply_modifier(card)
+        return card
 
 
 @dataclass
@@ -176,13 +174,13 @@ class Carousel(WidgetComponent):
         ("60% Squircle", "Continuous corner geometry"),
         ("Spring Motion", "Critically damped physics"),
     )
+    _: KW_ONLY
     active_index: int = 0
-    width: float = 320
+    width = LayoutDimension(320)
     on_change: Callable[[int], None] | None = None
 
     def build(self):
         t = self.theme
-        from .button import IconButton
         slides = tuple(self.items) or (("Slide 1", "Preview"),)
         self.active_index = max(0, min(self.active_index, len(slides) - 1))
         title_node = Text(slides[self.active_index][0], role="title-medium", weight="semibold", wrap=False, theme=t).build()
@@ -199,7 +197,10 @@ class Carousel(WidgetComponent):
         ]
 
         def _go(delta: int):
-            self.active_index = (self.active_index + delta) % len(slides)
+            index = (self.active_index + delta) % len(slides)
+            if self._request_change(index):
+                return
+            self.active_index = index
             title_node.text, sub_node.text = slides[self.active_index]
             for i, d in enumerate(dots):
                 active = i == self.active_index
@@ -208,8 +209,20 @@ class Carousel(WidgetComponent):
             if self.on_change:
                 self.on_change(self.active_index)
 
-        prev_btn = IconButton("chevron-left", "Previous slide", variant="tonal", size="small", shape="circular", on_click=lambda _e=None: _go(-1), theme=t).build()
-        next_btn = IconButton("chevron-right", "Next slide", variant="tonal", size="small", shape="circular", on_click=lambda _e=None: _go(1), theme=t).build()
+        prev_btn = _buttons.IconButton(
+            lambda: _go(-1),
+            'chevron-left',
+            content_description='Previous slide',
+            colors=_buttons.IconButtonColors(t.primary_soft, t.primary),
+            theme=t,
+        )
+        next_btn = _buttons.IconButton(
+            lambda: _go(1),
+            'chevron-right',
+            content_description='Next slide',
+            colors=_buttons.IconButtonColors(t.primary_soft, t.primary),
+            theme=t,
+        )
 
         stage = LayoutNode.column(
             title_node,
@@ -235,7 +248,7 @@ class Carousel(WidgetComponent):
             accessibility_label="Carousel",
         )
         card.shadow_elevation = 1
-        return self.apply_modifier(card)
+        return card
 
 
 class ImageGallery(CatalogComponent):
@@ -264,7 +277,7 @@ class ImageGallery(CatalogComponent):
                 alt = str(item[1]) if len(item) > 1 else f"Image {index + 1}"
             else:
                 source, alt = item, f"Image {index + 1}"
-            nodes.append(Image(source=source, width=item_width, height=item_height,
+            nodes.append(Image(source=source, modifier=Modifier().size(dp(item_width), dp(item_height)),
                                fit=fit, alt=alt, theme=self.theme).build())
         title = getattr(self, "title", None)
         grid = Grid(
@@ -282,14 +295,13 @@ class ImageGallery(CatalogComponent):
         grid.key = self.key
         grid.accessibility_role = "list"
         grid.accessibility_label = str(title or "Image gallery")
-        return self.apply_modifier(grid)
+        return grid
 
 
 class ImageCarousel(ImageGallery):
     """Single-image carousel with previous/next controls and position text."""
 
     def build(self):
-        from .button import IconButton
 
         items = getattr(self, "items", None)
         if items is None:
@@ -309,8 +321,7 @@ class ImageCarousel(ImageGallery):
             source, alt = item, f"Image {active + 1}"
         image = Image(
             source=source,
-            width=getattr(self, "item_width", 320),
-            height=getattr(self, "item_height", 200),
+            modifier=Modifier().size(dp(getattr(self, "item_width", 320)), dp(getattr(self, "item_height", 200))),
             fit=getattr(self, "fit", "cover"), alt=alt, theme=self.theme,
         ).build()
         position = Text(
@@ -341,14 +352,20 @@ class ImageCarousel(ImageGallery):
             if callable(callback):
                 callback(self.active_index)
 
-        previous = IconButton(
-            "chevron-left", "Previous image", variant="tonal", size="small",
-            on_click=lambda _event=None: move(-1), theme=self.theme,
-        ).build()
-        following = IconButton(
-            "chevron-right", "Next image", variant="tonal", size="small",
-            on_click=lambda _event=None: move(1), theme=self.theme,
-        ).build()
+        previous = _buttons.IconButton(
+            lambda: move(-1),
+            'chevron-left',
+            content_description='Previous image',
+            colors=_buttons.IconButtonColors(self.theme.primary_soft, self.theme.primary),
+            theme=self.theme,
+        )
+        following = _buttons.IconButton(
+            lambda: move(1),
+            'chevron-right',
+            content_description='Next image',
+            colors=_buttons.IconButtonColors(self.theme.primary_soft, self.theme.primary),
+            theme=self.theme,
+        )
         node = LayoutNode.column(
             _row(previous, image, following, spacing=self.theme.space_2,
                  cross_align=Alignment.CENTER),
@@ -357,7 +374,7 @@ class ImageCarousel(ImageGallery):
             accessibility_role="group", accessibility_label="Image carousel",
             accessibility_value=f"{active + 1} of {len(items)}",
         )
-        return self.apply_modifier(node)
+        return node
 
 
 class AvatarBadge(CatalogComponent):
@@ -373,10 +390,14 @@ class AvatarBadge(CatalogComponent):
 
 class MediaControls(CatalogComponent):
     def build(self):
-        from .button import Button
         player = self.player
         def action(label, fn):
-            return Button(label, on_click=lambda e=None: fn(), theme=self.theme, size="small").build()
+            return _buttons.Button(
+                lambda: fn(),
+                label,
+                content_padding=_buttons.PaddingValues.symmetric(horizontal=dp(12), vertical=dp(6)),
+                theme=self.theme,
+            )
         return _row(action("Play", player.play), action("Pause", player.pause),
                     action("Stop", player.stop), spacing=self.theme.space_1,
                     accessibility_role="toolbar", key=self.key)

@@ -6,7 +6,6 @@ from core.design_rules import (
 from core.theme import NativeTheme
 from layout import Alignment, Constraints, Insets, LayoutNode, MainAxisAlignment, Rect, Size
 from ._component_base import WidgetComponent
-from ._button_support import ButtonColors, ButtonInteractionSource
 from .activity import NotificationCenter, NotificationItem, Timeline, TimelineEvent
 from .accessibility import (
     AccessibilityHeading, ContentDescription, ErrorBoundary, FocusManager, FocusRequester,
@@ -17,10 +16,7 @@ from .adaptive import (
     AdaptiveLayout, AdaptiveNavigation, AdaptiveVariant, Responsive, ResponsiveContainer,
     ResponsiveGrid, ResponsiveVariant, SafeArea, WindowInsets,
 )
-from .button import (
-    BackButton, Button, ButtonGroup, CloseButton, ExpandButton, FloatingActionButton, IconButton,
-    LinkButton, LoadingButton, MediaButton, OverflowButton, SplitButton, ToggleButton,
-)
+from ._button_groups import ButtonGroup, SplitButton
 from .charts import (
     AreaChart, Axis, BarChart, BubbleChart, CandlestickChart, ChartLegend, ChartTooltip,
     Crosshair, DonutChart, GaugeChart, GridLines, LineChart, PieChart, ProgressChart, RadarChart,
@@ -30,6 +26,7 @@ from .display import (
     AspectRatio, BodyText, Box, CaptionText, Center, DisplayText, Divider, HeadlineText, Icon,
     Label, OverlineText, RichText, Text, TitleText, VerticalDivider,
 )
+from ._lucide import IconName
 from .containers import (
     Column, ConstraintLayout, Container, FlowColumn, FlowRow, GoldenSplit, Grid, GridItem,
     Positioned, Row, Spacer, Stack, column, row, stack,
@@ -41,7 +38,7 @@ from .data_display import (
 )
 from .selection import (
     BrightnessSlider, Checkbox, Chip, ChoiceChip, FilterChip, InputChip, MultiSelect, RadioButton,
-    RadioGroup, RatingBar, RatingIndicator, SegmentedControl, SelectableCard, SelectionGroup,
+    RadioGroup, RatingBar, RatingIndicator, SelectableCard, SelectionGroup,
     Slider, SuggestionChip, Switch, Toggle, TriStateCheckbox, VerticalSlider, VolumeSlider,
 )
 from .patterns import (
@@ -120,13 +117,13 @@ __all__ = [
     "AdaptiveNavigation", "AdaptiveVariant", "AdaptiveWorkspace", "Alert", "AlertDialog",
     "Alignment", "AnimatedContainer", "AnimatedContent", "AnimatedIcon", "AnimatedVisibility",
     "AppBar", "AreaChart", "AspectRatio", "AsyncImage", "AudioPlayer", "Avatar", "AvatarBadge",
-    "AvatarGroup", "Axis", "BackButton", "BackNavigation", "Badge", "Banner", "BarChart",
+    "AvatarGroup", "Axis", "BackNavigation", "Badge", "Banner", "BarChart",
     "Barcode", "BiometricPrompt", "BodyText", "BottomSheet", "Box", "BoxWithConstraints",
-    "Breadcrumbs", "BrightnessSlider", "BubbleChart", "Button", "ButtonColors", "ButtonGroup",
-    "ButtonInteractionSource", "Calendar", "CalendarDay", "CalendarHeader", "CameraCapture",
+    "Breadcrumbs", "BrightnessSlider", "BubbleChart", "ButtonGroup",
+    "Calendar", "CalendarDay", "CalendarHeader", "CameraCapture",
     "CameraPreview", "CandlestickChart", "CaptionText", "Card", "Carousel", "Center",
     "CharacterCounter", "ChartCard", "ChartLegend", "ChartTooltip", "Checkbox", "Chip",
-    "ChoiceChip", "CircularProgressIndicator", "ClipboardAction", "CloseButton", "CoachMark",
+    "ChoiceChip", "CircularProgressIndicator", "ClipboardAction", "CoachMark",
     "CodeField", "ColorPicker", "Column", "ConfirmationDialog", "ConstraintLayout", "Constraints",
     "Container", "ContentDescription", "ContextMenu", "ContextPopup", "CountBadge", "Countdown",
     "CoverImage", "Crossfade", "Crosshair", "DataGrid", "DataTable", "DateInput", "DatePicker",
@@ -134,30 +131,30 @@ __all__ = [
     "Dismissible", "DisplayText", "Divider", "DocumentPicker", "DonutChart", "DotBadge",
     "DownloadProgress", "DragHandle", "Draggable", "Dropdown", "DropdownMenu", "DropdownMenuItem",
     "DropdownPopup", "ElevatedCard", "EmailField", "EmptyState", "ErrorBoundary", "ErrorState",
-    "ExpandButton", "ExpandTransition", "ExpandableCard", "ExpandableList", "FadeTransition",
-    "FilePicker", "FilterChip", "FilterControl", "FloatingActionButton", "FlowColumn", "FlowRow",
+    "ExpandTransition", "ExpandableCard", "ExpandableList", "FadeTransition",
+    "FilePicker", "FilterChip", "FilterControl", "FlowColumn", "FlowRow",
     "FocusManager", "FocusRequester", "Focusable", "Form", "FormField", "FormGroup", "FormulaBar", "Gallery",
     "GaugeChart", "GlassCard", "GoldenSplit", "Grid", "GridItem", "GridLines", "GroupBox",
     "GroupedList", "HapticFeedback", "HeadlineText", "HelperText", "HighContrastMode",
-    "HorizontalPager", "Hoverable", "INV_PHI", "INV_PHI_COMPLEMENT", "Icon", "IconButton",
-    "Image", "ImageCarousel", "ImageGallery", "ImageViewer", "InputAccessory", "InputChip",
+    "HorizontalPager", "Hoverable", "INV_PHI", "INV_PHI_COMPLEMENT", "Icon",
+    "IconName", "Image", "ImageCarousel", "ImageGallery", "ImageViewer", "InputAccessory", "InputChip",
     "Insets", "InteractionSource", "KeyValueList", "KeyboardActions", "KeyboardController",
     "Label", "LayoutNode", "LayoutRules", "LazyColumn", "LazyHorizontalGrid", "LazyRow",
-    "LazyStaggeredGrid", "LazyVerticalGrid", "LineChart", "LinkButton", "ListDetailItem",
-    "ListDetailPane", "ListTile", "LiveRegion", "LoadingButton", "LocationPicker", "Lottie",
-    "MainAxisAlignment", "MapView", "MasonryGrid", "MediaButton", "MediaCard", "MediaControls",
+    "LazyStaggeredGrid", "LazyVerticalGrid", "LineChart", "ListDetailItem",
+    "ListDetailPane", "ListTile", "LiveRegion", "LocationPicker", "Lottie",
+    "MainAxisAlignment", "MapView", "MasonryGrid", "MediaCard", "MediaControls",
     "MenuItem", "MetricCard", "Modal", "MonthPicker", "MotionLayout", "MultiSelect",
     "NativeTheme", "NavigationBar", "NavigationDrawer", "NavigationItem", "NavigationMenu", "OfficeRibbon",
     "NavigationRail", "NavigationScaffold", "NotificationCenter", "NotificationIndicator",
     "NotificationItem", "NumberField", "NumberPicker", "OTPField", "OutlinedCard",
-    "OverflowButton", "OverlineText", "PHI", "Pagination", "PermissionDialog", "PhoneField",
+    "OverlineText", "PHI", "Pagination", "PermissionDialog", "PhoneField",
     "PieChart", "Pill", "Popover", "Popup", "Positioned", "ProductCard", "ProfileCard",
     "ProgressBar", "ProgressChart", "PullToRefresh", "QRCode", "RTLContainer", "RadarChart",
     "RadioButton", "RadioGroup", "RangeSlider", "RatingBar", "RatingIndicator", "Rect",
     "ReducedMotion", "Reorderable", "ReorderableList", "Responsive", "ResponsiveContainer", "RibbonCommand", "RibbonGroup",
     "ResponsiveGrid", "ResponsiveVariant", "Ribbon", "RichText", "RichTextEditor", "Ripple", "RotationTransition",
     "Row", "SafeArea", "Scaffold", "ScaleTransition", "ScatterChart", "Scrim", "ScrollContainer",
-    "ScrollView", "SearchBar", "SecureField", "SegmentedControl", "SelectableCard",
+    "ScrollView", "SearchBar", "SecureField", "SelectableCard",
     "SelectableListItem", "SelectionGroup", "Semantics", "ShareSheet", "SharedElement", "Shimmer",
     "SideSheet", "Sidebar", "Size", "Skeleton", "SlideTransition", "Slider", "Snackbar",
     "SortControl", "Spacer", "Sparkline", "SplitButton", "SplitPane", "Spotlight",
@@ -168,7 +165,7 @@ __all__ = [
     "SystemBars", "TabItem", "Table", "TableCell", "TableFooter", "TableHeader", "TableRow",
     "Tabs", "Tag", "Text", "TextArea", "TextField", "TextScale", "Thumbnail", "TimeInput",
     "TimePicker", "Timeline", "TimelineEvent", "TimelineIndicator", "Timer", "TitleText", "Toast",
-    "Toggle", "ToggleButton", "Tooltip", "TooltipProvider", "TouchTarget", "TreeItem",
+    "Toggle", "Tooltip", "TooltipProvider", "TouchTarget", "TreeItem",
     "TreeTable", "TreeView", "TriStateCheckbox", "URLField", "UploadProgress",
     "ValidationMessage", "VerticalDivider", "VerticalPager", "VerticalSlider", "VideoPlayer",
     "VolumeSlider", "WebViewContainer", "WeekPicker", "WheelPicker", "WidgetComponent",
